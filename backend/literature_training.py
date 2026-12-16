@@ -78,17 +78,41 @@ def _build_interpretation(
     candidate_mae: float | None,
     rel_pct: float | None,
     groups_count: int,
+    cv_in_domain_samples: int | None = None,
+    cv_total_samples: int | None = None,
+    cv_in_domain_groups: int | None = None,
 ) -> str:
     if decision == "promote" and candidate_mae is not None and rel_pct is not None:
+        cov = (
+            f" (도메인 내 검증 {cv_in_domain_samples}/{cv_total_samples}건 · {cv_in_domain_groups}/{groups_count}군)"
+            if cv_in_domain_samples is not None and cv_total_samples is not None and cv_in_domain_groups is not None
+            else ""
+        )
         return (
-            f"승인됨 (LOGO-CV 통과): {groups_count}개 독립 논문/캠페인 교차검증에서 "
+            f"승인됨 (도메인 제한 LOGO-CV 통과): {groups_count}개 독립 논문/캠페인 교차검증{cov}에서 "
             f"물리 기준 오차(MAE {baseline_mae:.2f} wt%)를 보정 후 MAE {candidate_mae:.2f} wt%로 "
             f"{rel_pct:.1f}% 개선했습니다."
         )
     if decision == "keep_incumbent" and candidate_mae is not None and rel_pct is not None:
+        if cv_in_domain_samples == 0 and cv_total_samples:
+            return (
+                f"물리 기준 유지 (도메인 외 검증): 독립 논문 교차검증(LOGO-CV) {cv_total_samples}건 모두 "
+                f"학습 범위를 벗어나 실제 예측 시 보정이 적용되지 않으므로(개선율 0.0%) 물리 기준 모델을 유지합니다."
+            )
+        if (
+            cv_in_domain_samples is not None
+            and cv_total_samples is not None
+            and cv_in_domain_groups is not None
+            and (cv_in_domain_samples < 2 or cv_in_domain_groups < 2)
+        ):
+            return (
+                f"물리 기준 유지 (도메인 내 검증 표본 부족): 도메인 제한 LOGO-CV에서 학습 범위 내 검증 표본이 "
+                f"{cv_in_domain_samples}/{cv_total_samples}건({cv_in_domain_groups}/{groups_count}군)에 불과해 "
+                f"단일 지점 과적합을 방지하고자 물리 기준 모델을 유지합니다."
+            )
         if rel_pct > 0:
             return (
-                f"물리 기준 유지 (보수적 게이트): LOGO-CV에서 {rel_pct:.1f}% 소폭 개선되었으나 "
+                f"물리 기준 유지 (보수적 게이트): 도메인 제한 LOGO-CV에서 {rel_pct:.1f}% 소폭 개선되었으나 "
                 f"승인 기준(>=5% 및 >=0.05)에 미달하여 물리 기준 모델을 유지합니다."
             )
         return (
@@ -207,6 +231,12 @@ def evaluate_literature_dataset(*, save_report: bool = True) -> dict[str, Any]:
             })
             unique_groups = sorted({e["group_id"] for e in pair_entries})
 
+            cv_total_samples = val.get("cv_total_samples")
+            cv_in_domain_samples = val.get("cv_in_domain_samples")
+            cv_out_of_domain_samples = val.get("cv_out_of_domain_samples")
+            cv_in_domain_groups = val.get("cv_in_domain_groups")
+            cv_in_domain_coverage_pct = val.get("cv_in_domain_coverage_pct")
+
             evaluations.append({
                 "product_id": product_id,
                 "product_name_ko": product_name_ko,
@@ -220,10 +250,19 @@ def evaluate_literature_dataset(*, save_report: bool = True) -> dict[str, Any]:
                 "distinct_conditions": int(train_report.get("counts", {}).get("distinct_conditions", len(pair_entries))),
                 "independent_groups": len(unique_groups),
                 "group_ids": unique_groups,
+                "domain_guard_applied_in_cv": bool(val.get("domain_guard_applied_in_cv", False)),
+                "cv_total_samples": cv_total_samples,
+                "cv_in_domain_samples": cv_in_domain_samples,
+                "cv_out_of_domain_samples": cv_out_of_domain_samples,
+                "cv_in_domain_groups": cv_in_domain_groups,
+                "cv_in_domain_coverage_pct": cv_in_domain_coverage_pct,
                 "baseline_mae": round(baseline_mae, 4),
                 "baseline_rmse": round(baseline_rmse, 4),
                 "baseline_bias_obs_minus_physics": round(baseline_bias, 4),
                 "calibrated_logo_cv_mae": round(candidate_mae, 4) if candidate_mae is not None else None,
+                "in_domain_baseline_mae": val.get("in_domain_baseline_mae"),
+                "in_domain_calibrated_mae": val.get("in_domain_candidate_mae"),
+                "in_domain_relative_improvement_pct": val.get("in_domain_relative_improvement_pct"),
                 "absolute_improvement": round(abs_improv, 4) if abs_improv is not None else None,
                 "relative_improvement_pct": round(rel_pct, 2) if rel_pct is not None else None,
                 "decision": train_report.get("decision"),
@@ -238,6 +277,9 @@ def evaluate_literature_dataset(*, save_report: bool = True) -> dict[str, Any]:
                     candidate_mae,
                     rel_pct,
                     len(unique_groups),
+                    cv_in_domain_samples=cv_in_domain_samples,
+                    cv_total_samples=cv_total_samples,
+                    cv_in_domain_groups=cv_in_domain_groups,
                 ),
                 "sources": unique_sources,
                 "points": point_details,
@@ -250,10 +292,14 @@ def evaluate_literature_dataset(*, save_report: bool = True) -> dict[str, Any]:
         "schema_version": 1,
         "generated_at": _now(),
         "dataset_path": str(LITERATURE_DATASET_PATH.relative_to(ROOT)),
-        "validation_method": "Leave-One-Group-Out Cross-Validation (LOGO-CV) across independent peer-reviewed campaigns",
+        "validation_method": (
+            "Domain-guarded Leave-One-Group-Out Cross-Validation (LOGO-CV) across independent peer-reviewed campaigns "
+            "(matching live inference operating-domain bounds)"
+        ),
         "policy": (
-            "100% 실제 공개 학술논문·산업 플랜트 실측 데이터만 사용하며, "
-            "독립 논문 교차검증(LOGO-CV)에서 물리 기준 대비 MAE가 >=5% 및 >=0.05 개선된 모델만 승인합니다."
+            "100% 실제 공개 학술논문·산업 플랜트 실측 데이터만 사용하며, 실제 예측과 동일한 학습 도메인 제한을 적용한 "
+            "독립 논문 교차검증(LOGO-CV)에서 최소 도메인 내 검증(>=2조건 및 >=2독립 실험군)과 "
+            "물리 기준 대비 MAE >=5% 및 >=0.05 개선을 모두 충족한 모델만 승인합니다."
         ),
         "summary": {
             "total_experimental_rows": total_rows,
