@@ -1,0 +1,1576 @@
+{
+  "status": "completed",
+  "parameters": {
+    "inlet_temperature_c": 700.0,
+    "cot_c": 850.0,
+    "pressure_bar": 1.01325,
+    "pressure_drop_bar": 0.0,
+    "steam_ratio": 0.6,
+    "residence_time_s": 0.25,
+    "feed_rate_kg_h": 1000.0,
+    "tube_diameter_m": 0.08,
+    "coil_length_m": 65.2441,
+    "reactor_basis": "residence_time"
+  },
+  "composition": {
+    "NC5H12": 10.0,
+    "NC6H14": 30.0,
+    "NC7H16": 35.0,
+    "cC6H12": 15.0,
+    "C6H5CH3": 10.0
+  },
+  "mechanism": {
+    "name": "JetSurF 2.0 · Caltech NASA refit 2018",
+    "species": 348,
+    "reactions": 2163,
+    "sha256": "de9067d43ae20364546c05e53d9adf452b0894ea0116d2e745c9f9cf4d8ceb73"
+  },
+  "metrics": {
+    "conversion_pct": 82.18914511565868,
+    "ethylene_yield_pct": 38.79157160342463,
+    "propylene_yield_pct": 10.432445466728733,
+    "pe_ratio": 0.26893588054080614,
+    "ethylene_selectivity_mass_pct": 47.197925649227926,
+    "propylene_selectivity_mass_pct": 12.693215694174611,
+    "actual_residence_time_s": 0.25,
+    "coil_length_m": 65.24410854461871,
+    "enthalpy_change_kw": 786.6860475964879,
+    "mass_balance_error_pct": 2.9173038984531274e-09
+  },
+  "products": [
+    {
+      "species": "C2H4",
+      "label": "에틸렌",
+      "yield_pct": 38.79157160342463
+    },
+    {
+      "species": "C3H6",
+      "label": "프로필렌",
+      "yield_pct": 10.432445466728733
+    },
+    {
+      "species": "CH4",
+      "label": "메탄",
+      "yield_pct": 10.995784400181618
+    },
+    {
+      "species": "H2",
+      "label": "수소",
+      "yield_pct": 0.8857804063608311
+    },
+    {
+      "species": "C2H6",
+      "label": "에탄",
+      "yield_pct": 0.6759813951809946
+    },
+    {
+      "species": "C2H2",
+      "label": "아세틸렌",
+      "yield_pct": 0.39135929581489254
+    },
+    {
+      "species": "C4H6",
+      "label": "부타디엔",
+      "yield_pct": 6.102753084776792
+    },
+    {
+      "species": "C6H6",
+      "label": "벤젠",
+      "yield_pct": 1.5004294015505957
+    }
+  ],
+  "species": [
+    {
+      "species": "H2O",
+      "yield_pct": 59.998828916974084,
+      "mass_flow_kg_h": 599.9882891697408,
+      "mole_fraction": 0.4990303938675755
+    },
+    {
+      "species": "C2H4",
+      "yield_pct": 38.79157160342463,
+      "mass_flow_kg_h": 387.91571603424626,
+      "mole_fraction": 0.20718631806255972
+    },
+    {
+      "species": "CH4",
+      "yield_pct": 10.995784400181618,
+      "mass_flow_kg_h": 109.95784400181617,
+      "mole_fraction": 0.1026973228886463
+    },
+    {
+      "species": "C6H5CH3",
+      "yield_pct": 10.433542150581056,
+      "mass_flow_kg_h": 104.33542150581056,
+      "mole_fraction": 0.016966698553734314
+    },
+    {
+      "species": "C3H6",
+      "yield_pct": 10.432445466728733,
+      "mass_flow_kg_h": 104.32445466728734,
+      "mole_fraction": 0.03714655658944135
+    },
+    {
+      "species": "C4H6",
+      "yield_pct": 6.102753084776792,
+      "mass_flow_kg_h": 61.02753084776791,
+      "mole_fraction": 0.016904847207123735
+    },
+    {
+      "species": "C4H81",
+      "yield_pct": 4.111749125746829,
+      "mass_flow_kg_h": 41.11749125746829,
+      "mole_fraction": 0.010980454348042274
+    },
+    {
+      "species": "cC6H12",
+      "yield_pct": 3.2035563481107676,
+      "mass_flow_kg_h": 32.03556348110768,
+      "mole_fraction": 0.005703412855215982
+    },
+    {
+      "species": "C5H6",
+      "yield_pct": 1.9613766433400057,
+      "mass_flow_kg_h": 19.61376643340006,
+      "mole_fraction": 0.004445885971648549
+    },
+    {
+      "species": "CH3-2-C4H5-13",
+      "yield_pct": 1.9130874426916495,
+      "mass_flow_kg_h": 19.130874426916495,
+      "mole_fraction": 0.0042080902695372634
+    },
+    {
+      "species": "NC6H14",
+      "yield_pct": 1.7209986106546868,
+      "mass_flow_kg_h": 17.20998610654687,
+      "mole_fraction": 0.0029922825443672732
+    },
+    {
+      "species": "C6H6",
+      "yield_pct": 1.5004294015505957,
+      "mass_flow_kg_h": 15.004294015505959,
+      "mole_fraction": 0.002878095355196545
+    },
+    {
+      "species": "pC3H4",
+      "yield_pct": 1.2491489790754275,
+      "mass_flow_kg_h": 12.491489790754274,
+      "mole_fraction": 0.0046716207687231975
+    },
+    {
+      "species": "NC5H12",
+      "yield_pct": 1.2337154160223773,
+      "mass_flow_kg_h": 12.337154160223774,
+      "mole_fraction": 0.0025620708014316
+    },
+    {
+      "species": "NC7H16",
+      "yield_pct": 1.2190423589724488,
+      "mass_flow_kg_h": 12.19042358972449,
+      "mole_fraction": 0.0018228372483946914
+    },
+    {
+      "species": "H2",
+      "yield_pct": 0.8857804063608311,
+      "mass_flow_kg_h": 8.857804063608311,
+      "mole_fraction": 0.06583457432573363
+    },
+    {
+      "species": "C2H6",
+      "yield_pct": 0.6759813951809946,
+      "mass_flow_kg_h": 6.759813951809946,
+      "mole_fraction": 0.003368370113181978
+    },
+    {
+      "species": "C5H8-13",
+      "yield_pct": 0.524903789999965,
+      "mass_flow_kg_h": 5.24903789999965,
+      "mole_fraction": 0.0011545956979542539
+    },
+    {
+      "species": "aC3H4",
+      "yield_pct": 0.5014139690654117,
+      "mass_flow_kg_h": 5.014139690654116,
+      "mole_fraction": 0.0018752094032432186
+    },
+    {
+      "species": "C2H2",
+      "yield_pct": 0.39135929581489254,
+      "mass_flow_kg_h": 3.9135929581489255,
+      "mole_fraction": 0.00225209404121341
+    },
+    {
+      "species": "C4H82",
+      "yield_pct": 0.3119238447522887,
+      "mass_flow_kg_h": 3.1192384475228865,
+      "mole_fraction": 0.0008329947748809277
+    },
+    {
+      "species": "C5H5",
+      "yield_pct": 0.29042979332665225,
+      "mass_flow_kg_h": 2.9042979332665224,
+      "mole_fraction": 0.0006685163367129157
+    },
+    {
+      "species": "C3H8",
+      "yield_pct": 0.2222030092435288,
+      "mass_flow_kg_h": 2.222030092435288,
+      "mole_fraction": 0.0007550216095845936
+    },
+    {
+      "species": "iC4H8",
+      "yield_pct": 0.2136436433993122,
+      "mass_flow_kg_h": 2.136436433993122,
+      "mole_fraction": 0.0005705368205482325
+    },
+    {
+      "species": "C5H10",
+      "yield_pct": 0.19902585867351535,
+      "mass_flow_kg_h": 1.9902585867351539,
+      "mole_fraction": 0.0004251999406403492
+    },
+    {
+      "species": "C4H4",
+      "yield_pct": 0.13769756441708958,
+      "mass_flow_kg_h": 1.3769756441708958,
+      "mole_fraction": 0.00039619330322487574
+    },
+    {
+      "species": "C6H10-15",
+      "yield_pct": 0.13569751453155152,
+      "mass_flow_kg_h": 1.3569751453155152,
+      "mole_fraction": 0.00024751639012839696
+    },
+    {
+      "species": "C4H612",
+      "yield_pct": 0.1057638935510875,
+      "mass_flow_kg_h": 1.057638935510875,
+      "mole_fraction": 0.00029296981799436947
+    },
+    {
+      "species": "C5H8-14",
+      "yield_pct": 0.09092606838271332,
+      "mass_flow_kg_h": 0.9092606838271332,
+      "mole_fraction": 0.00020000398051342344
+    },
+    {
+      "species": "C6H5CH2",
+      "yield_pct": 0.07288298093817988,
+      "mass_flow_kg_h": 0.7288298093817989,
+      "mole_fraction": 0.00011983093565135973
+    },
+    {
+      "species": "C4H10",
+      "yield_pct": 0.040199551709109785,
+      "mass_flow_kg_h": 0.4019955170910979,
+      "mole_fraction": 0.00010362969170776562
+    },
+    {
+      "species": "aC3H5",
+      "yield_pct": 0.04006510179899326,
+      "mass_flow_kg_h": 0.4006510179899326,
+      "mole_fraction": 0.0001461599263869755
+    },
+    {
+      "species": "C8H14-13",
+      "yield_pct": 0.03808467290529221,
+      "mass_flow_kg_h": 0.3808467290529221,
+      "mole_fraction": 5.178299027110808e-05
+    },
+    {
+      "species": "C4H6-2",
+      "yield_pct": 0.03773176074560608,
+      "mass_flow_kg_h": 0.3773176074560608,
+      "mole_fraction": 0.00010451834465518923
+    },
+    {
+      "species": "cC6H10",
+      "yield_pct": 0.03696925970363834,
+      "mass_flow_kg_h": 0.36969259703638346,
+      "mole_fraction": 6.743305313404365e-05
+    },
+    {
+      "species": "CH2-3-1C7H12",
+      "yield_pct": 0.027507961822908135,
+      "mass_flow_kg_h": 0.2750796182290814,
+      "mole_fraction": 3.740204157709137e-05
+    },
+    {
+      "species": "C6H10-13",
+      "yield_pct": 0.02581797863442948,
+      "mass_flow_kg_h": 0.2581797863442948,
+      "mole_fraction": 4.709277759483365e-05
+    },
+    {
+      "species": "CH3-3-TAXC6H10",
+      "yield_pct": 0.02548527884756408,
+      "mass_flow_kg_h": 0.2548527884756408,
+      "mole_fraction": 3.929402493066685e-05
+    },
+    {
+      "species": "cC6H8-13",
+      "yield_pct": 0.025360729685568472,
+      "mass_flow_kg_h": 0.2536072968556848,
+      "mole_fraction": 4.7422570683589646e-05
+    },
+    {
+      "species": "C6H12",
+      "yield_pct": 0.021477359975433537,
+      "mass_flow_kg_h": 0.21477359975433538,
+      "mole_fraction": 3.82369584515744e-05
+    },
+    {
+      "species": "iC4H10",
+      "yield_pct": 0.018014661792279365,
+      "mass_flow_kg_h": 0.18014661792279366,
+      "mole_fraction": 4.643966831427425e-05
+    },
+    {
+      "species": "C7H12-16",
+      "yield_pct": 0.005660540135031632,
+      "mass_flow_kg_h": 0.05660540135031632,
+      "mole_fraction": 8.819078345222835e-06
+    },
+    {
+      "species": "CH2-3-1C5H8",
+      "yield_pct": 0.0042571110892803705,
+      "mass_flow_kg_h": 0.0425711108928037,
+      "mole_fraction": 7.765099993406615e-06
+    },
+    {
+      "species": "C5H5OH",
+      "yield_pct": 0.003598642195620508,
+      "mass_flow_kg_h": 0.035986421956205085,
+      "mole_fraction": 6.567550509705488e-06
+    },
+    {
+      "species": "PAXCH2-2-C4H5",
+      "yield_pct": 0.0028176863648161515,
+      "mass_flow_kg_h": 0.028176863648161517,
+      "mole_fraction": 6.2909673391746995e-06
+    },
+    {
+      "species": "C4H2",
+      "yield_pct": 0.0017240113238287996,
+      "mass_flow_kg_h": 0.017240113238288,
+      "mole_fraction": 5.160214550752222e-06
+    },
+    {
+      "species": "CH2-3-1C6H10",
+      "yield_pct": 0.0016046468503088547,
+      "mass_flow_kg_h": 0.016046468503088548,
+      "mole_fraction": 2.500027550676445e-06
+    },
+    {
+      "species": "iC4H7",
+      "yield_pct": 0.001406783561194489,
+      "mass_flow_kg_h": 0.014067835611944891,
+      "mole_fraction": 3.825552586156842e-06
+    },
+    {
+      "species": "C7H14-2",
+      "yield_pct": 0.0013182904263608999,
+      "mass_flow_kg_h": 0.013182904263609,
+      "mole_fraction": 2.0117163768542817e-06
+    },
+    {
+      "species": "C3H3",
+      "yield_pct": 0.0012886969454066054,
+      "mass_flow_kg_h": 0.012886969454066054,
+      "mole_fraction": 4.9439083091783265e-06
+    },
+    {
+      "species": "C7H12-13",
+      "yield_pct": 0.0012840174212907013,
+      "mass_flow_kg_h": 0.012840174212907013,
+      "mole_fraction": 2.0004893463988147e-06
+    },
+    {
+      "species": "SAXC4H7",
+      "yield_pct": 0.0012575673880790535,
+      "mass_flow_kg_h": 0.012575673880790537,
+      "mole_fraction": 3.4197799195545325e-06
+    },
+    {
+      "species": "C5H8-12",
+      "yield_pct": 0.0010031226901826063,
+      "mass_flow_kg_h": 0.010031226901826062,
+      "mole_fraction": 2.2065017716965094e-06
+    },
+    {
+      "species": "CH3",
+      "yield_pct": 0.0009249910698888514,
+      "mass_flow_kg_h": 0.009249910698888515,
+      "mole_fraction": 9.218337359535155e-06
+    },
+    {
+      "species": "C6H5CH2OH",
+      "yield_pct": 0.0008011568551884021,
+      "mass_flow_kg_h": 0.008011568551884021,
+      "mole_fraction": 1.1100682421360254e-06
+    },
+    {
+      "species": "CH2cC6H10",
+      "yield_pct": 0.0007308726423837359,
+      "mass_flow_kg_h": 0.007308726423837358,
+      "mole_fraction": 1.138694000890814e-06
+    },
+    {
+      "species": "C3H5cC6H11",
+      "yield_pct": 0.0006821697938562051,
+      "mass_flow_kg_h": 0.006821697938562052,
+      "mole_fraction": 8.228013166198861e-07
+    },
+    {
+      "species": "HOC6H4CH3",
+      "yield_pct": 0.000566490640103769,
+      "mass_flow_kg_h": 0.00566490640103769,
+      "mole_fraction": 7.849190392293684e-07
+    },
+    {
+      "species": "C2H5",
+      "yield_pct": 0.00047539900721232876,
+      "mass_flow_kg_h": 0.004753990072123289,
+      "mole_fraction": 2.4510448729420646e-06
+    },
+    {
+      "species": "C8H16",
+      "yield_pct": 0.0004517886598436408,
+      "mass_flow_kg_h": 0.004517886598436408,
+      "mole_fraction": 6.032523632476294e-07
+    },
+    {
+      "species": "C4H5-2",
+      "yield_pct": 0.00044516237633776394,
+      "mass_flow_kg_h": 0.004451623763377639,
+      "mole_fraction": 1.2565312726230288e-06
+    },
+    {
+      "species": "C7H14",
+      "yield_pct": 0.0004299926692912573,
+      "mass_flow_kg_h": 0.004299926692912574,
+      "mole_fraction": 6.56170504953434e-07
+    },
+    {
+      "species": "C2H3cC6H11",
+      "yield_pct": 0.0004102351271419557,
+      "mass_flow_kg_h": 0.004102351271419557,
+      "mole_fraction": 5.577887369673784e-07
+    },
+    {
+      "species": "iC4H5",
+      "yield_pct": 0.00035408635762828266,
+      "mass_flow_kg_h": 0.003540863576282826,
+      "mole_fraction": 9.99456839163646e-07
+    },
+    {
+      "species": "lC5H7",
+      "yield_pct": 0.0003437473109965229,
+      "mass_flow_kg_h": 0.003437473109965229,
+      "mole_fraction": 7.674747386405274e-07
+    },
+    {
+      "species": "PXCH2-3-1C6H11",
+      "yield_pct": 0.0001940468367119396,
+      "mass_flow_kg_h": 0.0019404683671193962,
+      "mole_fraction": 2.9918767163910366e-07
+    },
+    {
+      "species": "C5H4O",
+      "yield_pct": 0.00015059255287371373,
+      "mass_flow_kg_h": 0.0015059255287371372,
+      "mole_fraction": 2.8175094609219036e-07
+    },
+    {
+      "species": "CH3cC6H11",
+      "yield_pct": 0.00014969786927206182,
+      "mass_flow_kg_h": 0.001496978692720618,
+      "mole_fraction": 2.2843953742887474e-07
+    },
+    {
+      "species": "C6H5OH",
+      "yield_pct": 0.000121181776227117,
+      "mass_flow_kg_h": 0.00121181776227117,
+      "mole_fraction": 1.929328530833679e-07
+    },
+    {
+      "species": "CO",
+      "yield_pct": 0.00010139811921020572,
+      "mass_flow_kg_h": 0.001013981192102057,
+      "mole_fraction": 5.424194836474464e-07
+    },
+    {
+      "species": "SAXC6H9-15",
+      "yield_pct": 9.458646345320574e-05,
+      "mass_flow_kg_h": 0.0009458646345320574,
+      "mole_fraction": 1.7467195437058698e-07
+    },
+    {
+      "species": "iC3H7",
+      "yield_pct": 9.24755125608369e-05,
+      "mass_flow_kg_h": 0.0009247551256083691,
+      "mole_fraction": 3.2157244091201694e-07
+    },
+    {
+      "species": "cC5H8",
+      "yield_pct": 8.758717037120999e-05,
+      "mass_flow_kg_h": 0.0008758717037121001,
+      "mole_fraction": 1.9265963026594284e-07
+    },
+    {
+      "species": "PAXCH2-2-1C4H7",
+      "yield_pct": 8.631566090918097e-05,
+      "mass_flow_kg_h": 0.0008631566090918096,
+      "mole_fraction": 1.8709422432288918e-07
+    },
+    {
+      "species": "C2H5cC6H11",
+      "yield_pct": 8.584396520521751e-05,
+      "mass_flow_kg_h": 0.0008584396520521752,
+      "mole_fraction": 1.1462345004081593e-07
+    },
+    {
+      "species": "SAXC5H9",
+      "yield_pct": 6.180179224707767e-05,
+      "mass_flow_kg_h": 0.0006180179224707767,
+      "mole_fraction": 1.3395898566306953e-07
+    },
+    {
+      "species": "C9H18",
+      "yield_pct": 5.284275389452241e-05,
+      "mass_flow_kg_h": 0.0005284275389452241,
+      "mole_fraction": 6.271863914505903e-08
+    },
+    {
+      "species": "SAXcC6H9",
+      "yield_pct": 5.09865060628105e-05,
+      "mass_flow_kg_h": 0.000509865060628105,
+      "mole_fraction": 9.415631302173453e-08
+    },
+    {
+      "species": "C2H3",
+      "yield_pct": 4.9175569234738606e-05,
+      "mass_flow_kg_h": 0.0004917556923473861,
+      "mole_fraction": 2.724362177818623e-07
+    },
+    {
+      "species": "C4H7",
+      "yield_pct": 4.67645522748239e-05,
+      "mass_flow_kg_h": 0.00046764552274823905,
+      "mole_fraction": 1.2716970743069856e-07
+    },
+    {
+      "species": "CH3-2-1C4H7",
+      "yield_pct": 4.102421834066339e-05,
+      "mass_flow_kg_h": 0.00041024218340663396,
+      "mole_fraction": 8.764436601115908e-08
+    },
+    {
+      "species": "CH3OH",
+      "yield_pct": 3.351345699740775e-05,
+      "mass_flow_kg_h": 0.0003351345699740775,
+      "mole_fraction": 1.5671771933229076e-07
+    },
+    {
+      "species": "cC3H4",
+      "yield_pct": 3.3102158695317516e-05,
+      "mass_flow_kg_h": 0.00033102158695317516,
+      "mole_fraction": 1.237968686209676e-07
+    },
+    {
+      "species": "NC8H18",
+      "yield_pct": 2.5823677190662453e-05,
+      "mass_flow_kg_h": 0.0002582367719066245,
+      "mole_fraction": 3.38726202967415e-08
+    },
+    {
+      "species": "C10H20",
+      "yield_pct": 2.2784567352033295e-05,
+      "mass_flow_kg_h": 0.00022784567352033294,
+      "mole_fraction": 2.4338537590466858e-08
+    },
+    {
+      "species": "C2H5-2-C4H513",
+      "yield_pct": 1.7628573524656563e-05,
+      "mass_flow_kg_h": 0.00017628573524656565,
+      "mole_fraction": 3.215505381214247e-08
+    },
+    {
+      "species": "PXC5H9",
+      "yield_pct": 1.719859283194601e-05,
+      "mass_flow_kg_h": 0.0001719859283194601,
+      "mole_fraction": 3.727895206321573e-08
+    },
+    {
+      "species": "nC3H7",
+      "yield_pct": 1.4977332025171916e-05,
+      "mass_flow_kg_h": 0.00014977332025171915,
+      "mole_fraction": 5.208186561297246e-08
+    },
+    {
+      "species": "CH3CCH2",
+      "yield_pct": 1.3444265675504618e-05,
+      "mass_flow_kg_h": 0.0001344426567550462,
+      "mole_fraction": 4.904549828220011e-08
+    },
+    {
+      "species": "C8H16-3",
+      "yield_pct": 1.1361251523082271e-05,
+      "mass_flow_kg_h": 0.00011361251523082274,
+      "mole_fraction": 1.5170150205014228e-08
+    },
+    {
+      "species": "C6H5CHO",
+      "yield_pct": 1.108797372228274e-05,
+      "mass_flow_kg_h": 0.0001108797372228274,
+      "mole_fraction": 1.5655144021580943e-08
+    },
+    {
+      "species": "C2H5-2-1C6H11",
+      "yield_pct": 1.0509294925980624e-05,
+      "mass_flow_kg_h": 0.00010509294925980625,
+      "mole_fraction": 1.403257222604537e-08
+    },
+    {
+      "species": "c-C4H5",
+      "yield_pct": 9.842352929299506e-06,
+      "mass_flow_kg_h": 9.842352929299507e-05,
+      "mole_fraction": 2.7781378007727588e-08
+    },
+    {
+      "species": "C2H3CHO",
+      "yield_pct": 7.2020051087478845e-06,
+      "mass_flow_kg_h": 7.202005108747884e-05,
+      "mole_fraction": 1.9248098621253195e-08
+    },
+    {
+      "species": "CH2CO",
+      "yield_pct": 6.9803704995722715e-06,
+      "mass_flow_kg_h": 6.980370499572273e-05,
+      "mole_fraction": 2.4880852116743426e-08
+    },
+    {
+      "species": "sC4H9",
+      "yield_pct": 6.3350131509888195e-06,
+      "mass_flow_kg_h": 6.33501315098882e-05,
+      "mole_fraction": 1.6619127744975005e-08
+    },
+    {
+      "species": "H2C4O",
+      "yield_pct": 6.098692275167411e-06,
+      "mass_flow_kg_h": 6.0986922751674104e-05,
+      "mole_fraction": 1.3833217826629487e-08
+    },
+    {
+      "species": "C6H5",
+      "yield_pct": 6.0856848499454e-06,
+      "mass_flow_kg_h": 6.0856848499454e-05,
+      "mole_fraction": 1.1826051739607258e-08
+    },
+    {
+      "species": "C6H10-12",
+      "yield_pct": 4.101678684404801e-06,
+      "mass_flow_kg_h": 4.101678684404801e-05,
+      "mole_fraction": 7.48158656358008e-09
+    },
+    {
+      "species": "o-C6H4",
+      "yield_pct": 3.947128155184179e-06,
+      "mass_flow_kg_h": 3.947128155184179e-05,
+      "mole_fraction": 7.77188694935086e-09
+    },
+    {
+      "species": "SAXC6H11",
+      "yield_pct": 3.794402453082292e-06,
+      "mass_flow_kg_h": 3.794402453082292e-05,
+      "mole_fraction": 6.837207140343113e-09
+    },
+    {
+      "species": "iC4H3",
+      "yield_pct": 3.3954959021698167e-06,
+      "mass_flow_kg_h": 3.395495902169817e-05,
+      "mole_fraction": 9.96260361377478e-09
+    },
+    {
+      "species": "CH3-2-PXC4H6",
+      "yield_pct": 3.3538316643145153e-06,
+      "mass_flow_kg_h": 3.353831664314515e-05,
+      "mole_fraction": 7.269625548076253e-09
+    },
+    {
+      "species": "CH3-2-1C5H9",
+      "yield_pct": 3.220841612223227e-06,
+      "mass_flow_kg_h": 3.2208416122232274e-05,
+      "mole_fraction": 5.734186466425581e-09
+    },
+    {
+      "species": "nC4H5",
+      "yield_pct": 3.1277762164880676e-06,
+      "mass_flow_kg_h": 3.127776216488068e-05,
+      "mole_fraction": 8.828573209883805e-09
+    },
+    {
+      "species": "HCCOH",
+      "yield_pct": 3.046800505667297e-06,
+      "mass_flow_kg_h": 3.0468005056672973e-05,
+      "mole_fraction": 1.0860024237305492e-08
+    },
+    {
+      "species": "NC9H20",
+      "yield_pct": 2.983864658410402e-06,
+      "mass_flow_kg_h": 2.9838646584104022e-05,
+      "mole_fraction": 3.4858585587574076e-09
+    },
+    {
+      "species": "CH2O",
+      "yield_pct": 2.835773865173785e-06,
+      "mass_flow_kg_h": 2.835773865173785e-05,
+      "mole_fraction": 1.4151178387997796e-08
+    },
+    {
+      "species": "SXC5H9",
+      "yield_pct": 2.7525581535153038e-06,
+      "mass_flow_kg_h": 2.752558153515304e-05,
+      "mole_fraction": 5.9663301793801505e-09
+    },
+    {
+      "species": "pC4H9",
+      "yield_pct": 2.702414354583162e-06,
+      "mass_flow_kg_h": 2.7024143545831625e-05,
+      "mole_fraction": 7.089451640942775e-09
+    },
+    {
+      "species": "PXCH2cC5H9",
+      "yield_pct": 2.58379629356024e-06,
+      "mass_flow_kg_h": 2.5837962935602397e-05,
+      "mole_fraction": 4.655792495909766e-09
+    },
+    {
+      "species": "PAXCH2-2-1C5H9",
+      "yield_pct": 2.2133549490399865e-06,
+      "mass_flow_kg_h": 2.2133549490399867e-05,
+      "mole_fraction": 3.988287075188058e-09
+    },
+    {
+      "species": "C3H7cC6H11",
+      "yield_pct": 2.136557788435102e-06,
+      "mass_flow_kg_h": 2.1365577884351018e-05,
+      "mole_fraction": 2.5358632370467157e-09
+    },
+    {
+      "species": "cC6H11",
+      "yield_pct": 2.025641534512795e-06,
+      "mass_flow_kg_h": 2.025641534512795e-05,
+      "mole_fraction": 3.6500426443420535e-09
+    },
+    {
+      "species": "PXC5H11",
+      "yield_pct": 1.6129440368311362e-06,
+      "mass_flow_kg_h": 1.6129440368311363e-05,
+      "mole_fraction": 3.3970787499970313e-09
+    },
+    {
+      "species": "CH3-2-1C6H11",
+      "yield_pct": 1.41505645628323e-06,
+      "mass_flow_kg_h": 1.4150564562832302e-05,
+      "mole_fraction": 2.1593817191986786e-09
+    },
+    {
+      "species": "CH3CHCH",
+      "yield_pct": 1.4000828364520625e-06,
+      "mass_flow_kg_h": 1.4000828364520627e-05,
+      "mole_fraction": 5.10758727977682e-09
+    },
+    {
+      "species": "C5H4OH",
+      "yield_pct": 1.2936800446466167e-06,
+      "mass_flow_kg_h": 1.2936800446466167e-05,
+      "mole_fraction": 2.3903233097045862e-09
+    },
+    {
+      "species": "PXC6H11",
+      "yield_pct": 7.572621293519631e-07,
+      "mass_flow_kg_h": 7.572621293519631e-06,
+      "mole_fraction": 1.3645252716170916e-09
+    },
+    {
+      "species": "S2XC5H11",
+      "yield_pct": 6.687910973584261e-07,
+      "mass_flow_kg_h": 6.68791097358426e-06,
+      "mole_fraction": 1.408564694834084e-09
+    },
+    {
+      "species": "PXC2H4-2-1C4H7",
+      "yield_pct": 6.47767387066402e-07,
+      "mass_flow_kg_h": 6.477673870664021e-06,
+      "mole_fraction": 1.1672245785457151e-09
+    },
+    {
+      "species": "iC4H9",
+      "yield_pct": 5.772968901024962e-07,
+      "mass_flow_kg_h": 5.772968901024962e-06,
+      "mole_fraction": 1.5144673791075943e-09
+    },
+    {
+      "species": "SXC6H13",
+      "yield_pct": 5.556896119902938e-07,
+      "mass_flow_kg_h": 5.556896119902938e-06,
+      "mole_fraction": 9.776065916402022e-10
+    },
+    {
+      "species": "H",
+      "yield_pct": 4.6591602412513616e-07,
+      "mass_flow_kg_h": 4.6591602412513616e-06,
+      "mole_fraction": 6.925730779220122e-08
+    },
+    {
+      "species": "PXCH2-3-1C4H7",
+      "yield_pct": 4.4554629551650076e-07,
+      "mass_flow_kg_h": 4.455462955165008e-06,
+      "mole_fraction": 9.65747555907667e-10
+    },
+    {
+      "species": "OC6H4CH3",
+      "yield_pct": 4.3419740263458926e-07,
+      "mass_flow_kg_h": 4.341974026345892e-06,
+      "mole_fraction": 6.072765326986546e-10
+    },
+    {
+      "species": "tC4H9",
+      "yield_pct": 4.253365728407394e-07,
+      "mass_flow_kg_h": 4.253365728407394e-06,
+      "mole_fraction": 1.115818179090405e-09
+    },
+    {
+      "species": "C6H4CH3",
+      "yield_pct": 4.13604793779055e-07,
+      "mass_flow_kg_h": 4.13604793779055e-06,
+      "mole_fraction": 6.800304925847011e-10
+    },
+    {
+      "species": "l-C6H4",
+      "yield_pct": 3.9951793526931126e-07,
+      "mass_flow_kg_h": 3.995179352693113e-06,
+      "mole_fraction": 7.866499655130346e-10
+    },
+    {
+      "species": "C4H9cC6H11",
+      "yield_pct": 3.859400657202889e-07,
+      "mass_flow_kg_h": 3.859400657202889e-06,
+      "mole_fraction": 4.122622410191278e-10
+    },
+    {
+      "species": "S2XC6H13",
+      "yield_pct": 3.557126634050039e-07,
+      "mass_flow_kg_h": 3.5571266340500385e-06,
+      "mole_fraction": 6.257936750501977e-10
+    },
+    {
+      "species": "C9H18-4",
+      "yield_pct": 3.434120906351327e-07,
+      "mass_flow_kg_h": 3.434120906351327e-06,
+      "mole_fraction": 4.075930454644193e-10
+    },
+    {
+      "species": "PXCH2-2-C4H9",
+      "yield_pct": 3.0816380085631934e-07,
+      "mass_flow_kg_h": 3.081638008563193e-06,
+      "mole_fraction": 6.490347312136272e-10
+    },
+    {
+      "species": "PX1-3C6H11",
+      "yield_pct": 3.076265238430725e-07,
+      "mass_flow_kg_h": 3.076265238430725e-06,
+      "mole_fraction": 5.543181808957075e-10
+    },
+    {
+      "species": "S2XC7H15",
+      "yield_pct": 2.7060925541306415e-07,
+      "mass_flow_kg_h": 2.706092554130642e-06,
+      "mole_fraction": 4.087545486003374e-10
+    },
+    {
+      "species": "SXC7H15",
+      "yield_pct": 2.696044857832973e-07,
+      "mass_flow_kg_h": 2.696044857832973e-06,
+      "mole_fraction": 4.072368467913739e-10
+    },
+    {
+      "species": "C6H5O",
+      "yield_pct": 2.467311197077758e-07,
+      "mass_flow_kg_h": 2.4673111970777584e-06,
+      "mole_fraction": 3.9707213905539575e-10
+    },
+    {
+      "species": "cC5H9",
+      "yield_pct": 2.0825479268832247e-07,
+      "mass_flow_kg_h": 2.082547926883225e-06,
+      "mole_fraction": 4.514043974075794e-10
+    },
+    {
+      "species": "H2CC",
+      "yield_pct": 2.0624455276951357e-07,
+      "mass_flow_kg_h": 2.062445527695136e-06,
+      "mole_fraction": 1.186843223840631e-09
+    },
+    {
+      "species": "PAXCH2-2-1C6H11",
+      "yield_pct": 1.9684699110067885e-07,
+      "mass_flow_kg_h": 1.9684699110067882e-06,
+      "mole_fraction": 3.0350503999198524e-10
+    },
+    {
+      "species": "PXC6H13",
+      "yield_pct": 1.9137553648487055e-07,
+      "mass_flow_kg_h": 1.9137553648487055e-06,
+      "mole_fraction": 3.3668073310961477e-10
+    },
+    {
+      "species": "OH",
+      "yield_pct": 1.888577117407237e-07,
+      "mass_flow_kg_h": 1.888577117407237e-06,
+      "mole_fraction": 1.6638934106905794e-09
+    },
+    {
+      "species": "CH3S3XcC5H8",
+      "yield_pct": 1.8051841085849405e-07,
+      "mass_flow_kg_h": 1.8051841085849402e-06,
+      "mole_fraction": 3.2527961462877523e-10
+    },
+    {
+      "species": "C3H7-3-TAX1C6H10",
+      "yield_pct": 1.6603170885606932e-07,
+      "mass_flow_kg_h": 1.6603170885606932e-06,
+      "mole_fraction": 1.9864782209585199e-10
+    },
+    {
+      "species": "PXC3H6-3-1C6H11",
+      "yield_pct": 1.6155799860453225e-07,
+      "mass_flow_kg_h": 1.6155799860453225e-06,
+      "mole_fraction": 1.9329527345150767e-10
+    },
+    {
+      "species": "C3H7-2-1C6H11",
+      "yield_pct": 1.5006321838665692e-07,
+      "mass_flow_kg_h": 1.5006321838665694e-06,
+      "mole_fraction": 1.7810882570059487e-10
+    },
+    {
+      "species": "NC10H22",
+      "yield_pct": 1.397740183404491e-07,
+      "mass_flow_kg_h": 1.397740183404491e-06,
+      "mole_fraction": 1.4719151336424996e-10
+    },
+    {
+      "species": "SAX4-2C7H13",
+      "yield_pct": 1.1145487426704283e-07,
+      "mass_flow_kg_h": 1.1145487426704281e-06,
+      "mole_fraction": 1.7184472001616415e-10
+    },
+    {
+      "species": "CH3-5-SAXC6H10",
+      "yield_pct": 1.0138439900745976e-07,
+      "mass_flow_kg_h": 1.0138439900745976e-06,
+      "mole_fraction": 1.5631773644731288e-10
+    }
+  ],
+  "profile": [
+    {
+      "position_m": 0.0,
+      "time_s": 0.0,
+      "temperature_c": 700.0,
+      "pressure_bar": 1.01325,
+      "volumetric_flow_m3_s": 0.9878207713038359,
+      "ethylene_yield_pct": 0.0,
+      "propylene_yield_pct": 0.0
+    },
+    {
+      "position_m": 0.8208913575319492,
+      "time_s": 0.004166666666666667,
+      "temperature_c": 702.5,
+      "pressure_bar": 1.01325,
+      "volumetric_flow_m3_s": 0.9929544050156418,
+      "ethylene_yield_pct": 0.187592431913546,
+      "propylene_yield_pct": 0.07915055628566227
+    },
+    {
+      "position_m": 1.646245694270834,
+      "time_s": 0.008333333333333333,
+      "temperature_c": 705.0,
+      "pressure_bar": 1.01325,
+      "volumetric_flow_m3_s": 0.9984504747545005,
+      "ethylene_yield_pct": 0.40090295865753633,
+      "propylene_yield_pct": 0.169106982575378
+    },
+    {
+      "position_m": 2.476250180652451,
+      "time_s": 0.0125,
+      "temperature_c": 707.5,
+      "pressure_bar": 1.01325,
+      "volumetric_flow_m3_s": 1.0041771650465257,
+      "ethylene_yield_pct": 0.6302922585946431,
+      "propylene_yield_pct": 0.26559309838105954
+    },
+    {
+      "position_m": 3.31110369379752,
+      "time_s": 0.016666666666666666,
+      "temperature_c": 710.0,
+      "pressure_bar": 1.01325,
+      "volumetric_flow_m3_s": 1.010152972699741,
+      "ethylene_yield_pct": 0.8770678841686984,
+      "propylene_yield_pct": 0.36911398488295727
+    },
+    {
+      "position_m": 4.151020242459966,
+      "time_s": 0.020833333333333332,
+      "temperature_c": 712.5,
+      "pressure_bar": 1.01325,
+      "volumetric_flow_m3_s": 1.0163959407605387,
+      "ethylene_yield_pct": 1.142504109443272,
+      "propylene_yield_pct": 0.48015309660255295
+    },
+    {
+      "position_m": 4.996228607153024,
+      "time_s": 0.025,
+      "temperature_c": 715.0,
+      "pressure_bar": 1.01325,
+      "volumetric_flow_m3_s": 1.0229236527132148,
+      "ethylene_yield_pct": 1.4278427195058543,
+      "propylene_yield_pct": 0.599171252343913
+    },
+    {
+      "position_m": 5.846971917050079,
+      "time_s": 0.029166666666666667,
+      "temperature_c": 717.5,
+      "pressure_bar": 1.01325,
+      "volumetric_flow_m3_s": 1.029753122052274,
+      "ethylene_yield_pct": 1.7342858193972446,
+      "propylene_yield_pct": 0.7266024455189167
+    },
+    {
+      "position_m": 6.703507113899178,
+      "time_s": 0.03333333333333333,
+      "temperature_c": 720.0,
+      "pressure_bar": 1.01325,
+      "volumetric_flow_m3_s": 1.0369006315948912,
+      "ethylene_yield_pct": 2.062984870297972,
+      "propylene_yield_pct": 0.8628481060630536
+    },
+    {
+      "position_m": 7.5661042674751435,
+      "time_s": 0.0375,
+      "temperature_c": 722.5,
+      "pressure_bar": 1.01325,
+      "volumetric_flow_m3_s": 1.044381537788553,
+      "ethylene_yield_pct": 2.415027130478532,
+      "propylene_yield_pct": 1.008270263861486
+    },
+    {
+      "position_m": 8.435045724295295,
+      "time_s": 0.041666666666666664,
+      "temperature_c": 725.0,
+      "pressure_bar": 1.01325,
+      "volumetric_flow_m3_s": 1.052210058386231,
+      "ethylene_yield_pct": 2.7914208394251285,
+      "propylene_yield_pct": 1.1631841978127702
+    },
+    {
+      "position_m": 9.310625059727215,
+      "time_s": 0.04583333333333333,
+      "temperature_c": 727.5,
+      "pressure_bar": 1.01325,
+      "volumetric_flow_m3_s": 1.0603990626862454,
+      "ethylene_yield_pct": 3.1930804893955798,
+      "propylene_yield_pct": 1.3278512329694845
+    },
+    {
+      "position_m": 10.193145899303317,
+      "time_s": 0.05,
+      "temperature_c": 730.0,
+      "pressure_bar": 1.01325,
+      "volumetric_flow_m3_s": 1.0689598736207155,
+      "ethylene_yield_pct": 3.620812908022012,
+      "propylene_yield_pct": 1.502471914731427
+    },
+    {
+      "position_m": 11.082920551475214,
+      "time_s": 0.05416666666666667,
+      "temperature_c": 732.5,
+      "pressure_bar": 1.01325,
+      "volumetric_flow_m3_s": 1.07790211004546,
+      "ethylene_yield_pct": 4.0753061389975365,
+      "propylene_yield_pct": 1.6871804210973442
+    },
+    {
+      "position_m": 11.980268546043956,
+      "time_s": 0.058333333333333334,
+      "temperature_c": 735.0,
+      "pressure_bar": 1.01325,
+      "volumetric_flow_m3_s": 1.0872335386723175,
+      "ethylene_yield_pct": 4.557118844052443,
+      "propylene_yield_pct": 1.8820396165696835
+    },
+    {
+      "position_m": 12.88551505072225,
+      "time_s": 0.0625,
+      "temperature_c": 737.5,
+      "pressure_bar": 1.01325,
+      "volumetric_flow_m3_s": 1.0969599793335156,
+      "ethylene_yield_pct": 5.0666734773722615,
+      "propylene_yield_pct": 2.087037661250546
+    },
+    {
+      "position_m": 13.798989216858889,
+      "time_s": 0.06666666666666667,
+      "temperature_c": 740.0,
+      "pressure_bar": 1.01325,
+      "volumetric_flow_m3_s": 1.1070852501386295,
+      "ethylene_yield_pct": 5.604252175827419,
+      "propylene_yield_pct": 2.3020860694873106
+    },
+    {
+      "position_m": 14.721022528710975,
+      "time_s": 0.07083333333333333,
+      "temperature_c": 742.5,
+      "pressure_bar": 1.01325,
+      "volumetric_flow_m3_s": 1.117611129420841,
+      "ethylene_yield_pct": 6.169993787118678,
+      "propylene_yield_pct": 2.5270182959645284
+    },
+    {
+      "position_m": 15.651947096810026,
+      "time_s": 0.075,
+      "temperature_c": 745.0,
+      "pressure_bar": 1.01325,
+      "volumetric_flow_m3_s": 1.1285373495792586,
+      "ethylene_yield_pct": 6.763893044350881,
+      "propylene_yield_pct": 2.761589445341472
+    },
+    {
+      "position_m": 16.592094020843966,
+      "time_s": 0.07916666666666666,
+      "temperature_c": 747.5,
+      "pressure_bar": 1.01325,
+      "volumetric_flow_m3_s": 1.139861604756374,
+      "ethylene_yield_pct": 7.385800665770935,
+      "propylene_yield_pct": 3.0054764600973365
+    },
+    {
+      "position_m": 17.54179144135706,
+      "time_s": 0.08333333333333333,
+      "temperature_c": 750.0,
+      "pressure_bar": 1.01325,
+      "volumetric_flow_m3_s": 1.1515795593672085,
+      "ethylene_yield_pct": 8.035423210960875,
+      "propylene_yield_pct": 3.2582784975502648
+    },
+    {
+      "position_m": 18.50136331445114,
+      "time_s": 0.0875,
+      "temperature_c": 752.5,
+      "pressure_bar": 1.01325,
+      "volumetric_flow_m3_s": 1.1636848681102834,
+      "ethylene_yield_pct": 8.712324118171393,
+      "propylene_yield_pct": 3.519517637291138
+    },
+    {
+      "position_m": 19.471127391054935,
+      "time_s": 0.09166666666666666,
+      "temperature_c": 755.0,
+      "pressure_bar": 1.01325,
+      "volumetric_flow_m3_s": 1.1761691517204989,
+      "ethylene_yield_pct": 9.41592088815587,
+      "propylene_yield_pct": 3.788638292703586
+    },
+    {
+      "position_m": 20.45139366761411,
+      "time_s": 0.09583333333333333,
+      "temperature_c": 757.5,
+      "pressure_bar": 1.01325,
+      "volumetric_flow_m3_s": 1.1890219859967184,
+      "ethylene_yield_pct": 10.145483390749908,
+      "propylene_yield_pct": 4.065007193409353
+    },
+    {
+      "position_m": 21.442462553584406,
+      "time_s": 0.1,
+      "temperature_c": 760.0,
+      "pressure_bar": 1.01325,
+      "volumetric_flow_m3_s": 1.2022308951787477,
+      "ethylene_yield_pct": 10.900132065660424,
+      "propylene_yield_pct": 4.347913965826179
+    },
+    {
+      "position_m": 22.444623353498397,
+      "time_s": 0.10416666666666667,
+      "temperature_c": 762.5,
+      "pressure_bar": 1.01325,
+      "volumetric_flow_m3_s": 1.2157813134230764,
+      "ethylene_yield_pct": 11.678833817420713,
+      "propylene_yield_pct": 4.636570664345449
+    },
+    {
+      "position_m": 23.458152412363763,
+      "time_s": 0.10833333333333334,
+      "temperature_c": 765.0,
+      "pressure_bar": 1.01325,
+      "volumetric_flow_m3_s": 1.2296565653894282,
+      "ethylene_yield_pct": 12.480398736285352,
+      "propylene_yield_pct": 4.930112513411855
+    },
+    {
+      "position_m": 24.483311310238143,
+      "time_s": 0.1125,
+      "temperature_c": 767.5,
+      "pressure_bar": 1.01325,
+      "volumetric_flow_m3_s": 1.2438378678832753,
+      "ethylene_yield_pct": 13.303478051032203,
+      "propylene_yield_pct": 5.227599853429632
+    },
+    {
+      "position_m": 25.520345165838396,
+      "time_s": 0.11666666666666667,
+      "temperature_c": 770.0,
+      "pressure_bar": 1.01325,
+      "volumetric_flow_m3_s": 1.258304329016192,
+      "ethylene_yield_pct": 14.14656149759994,
+      "propylene_yield_pct": 5.528020272800996
+    },
+    {
+      "position_m": 26.569481105107798,
+      "time_s": 0.12083333333333333,
+      "temperature_c": 772.5,
+      "pressure_bar": 1.01325,
+      "volumetric_flow_m3_s": 1.2730330188685093,
+      "ethylene_yield_pct": 15.007979879391744,
+      "propylene_yield_pct": 5.830293888440294
+    },
+    {
+      "position_m": 27.630926311728988,
+      "time_s": 0.125,
+      "temperature_c": 775.0,
+      "pressure_bar": 1.01325,
+      "volumetric_flow_m3_s": 1.287999020482409,
+      "ethylene_yield_pct": 15.885905179884121,
+      "propylene_yield_pct": 6.133278221565738
+    },
+    {
+      "position_m": 28.704866501598634,
+      "time_s": 0.12916666666666665,
+      "temperature_c": 777.5,
+      "pressure_bar": 1.01325,
+      "volumetric_flow_m3_s": 1.3031755626368793,
+      "ethylene_yield_pct": 16.778356763790313,
+      "propylene_yield_pct": 6.435776380771758
+    },
+    {
+      "position_m": 29.791464449778818,
+      "time_s": 0.13333333333333333,
+      "temperature_c": 780.0,
+      "pressure_bar": 1.01325,
+      "volumetric_flow_m3_s": 1.318534196414297,
+      "ethylene_yield_pct": 17.68321075056432,
+      "propylene_yield_pct": 6.736547048845718
+    },
+    {
+      "position_m": 30.890858770683828,
+      "time_s": 0.1375,
+      "temperature_c": 782.5,
+      "pressure_bar": 1.01325,
+      "volumetric_flow_m3_s": 1.3340449956345675,
+      "ethylene_yield_pct": 18.598211239811477,
+      "propylene_yield_pct": 7.034315285805932
+    },
+    {
+      "position_m": 32.00316292637422,
+      "time_s": 0.14166666666666666,
+      "temperature_c": 785.0,
+      "pressure_bar": 1.01325,
+      "volumetric_flow_m3_s": 1.3496768088030493,
+      "ethylene_yield_pct": 19.520985779465477,
+      "propylene_yield_pct": 7.327785089631693
+    },
+    {
+      "position_m": 33.128463938390816,
+      "time_s": 0.14583333333333334,
+      "temperature_c": 787.5,
+      "pressure_bar": 1.01325,
+      "volumetric_flow_m3_s": 1.3653975089542851,
+      "ethylene_yield_pct": 20.449059987132195,
+      "propylene_yield_pct": 7.615651852487244
+    },
+    {
+      "position_m": 34.2668218197781,
+      "time_s": 0.15,
+      "temperature_c": 790.0,
+      "pressure_bar": 1.01325,
+      "volumetric_flow_m3_s": 1.3811744167777658,
+      "ethylene_yield_pct": 21.379887315719838,
+      "propylene_yield_pct": 7.896620743460236
+    },
+    {
+      "position_m": 35.41826949315941,
+      "time_s": 0.15416666666666667,
+      "temperature_c": 792.5,
+      "pressure_bar": 1.01325,
+      "volumetric_flow_m3_s": 1.396974506052755,
+      "ethylene_yield_pct": 22.310862489208542,
+      "propylene_yield_pct": 8.169416298662862
+    },
+    {
+      "position_m": 36.58281266441551,
+      "time_s": 0.15833333333333333,
+      "temperature_c": 795.0,
+      "pressure_bar": 1.01325,
+      "volumetric_flow_m3_s": 1.412764815126405,
+      "ethylene_yield_pct": 23.239352016150168,
+      "propylene_yield_pct": 8.432799177387011
+    },
+    {
+      "position_m": 37.7604296641575,
+      "time_s": 0.1625,
+      "temperature_c": 797.5,
+      "pressure_bar": 1.01325,
+      "volumetric_flow_m3_s": 1.428512793801194,
+      "ethylene_yield_pct": 24.162719702786184,
+      "propylene_yield_pct": 8.685580473368605
+    },
+    {
+      "position_m": 38.95107209065316,
+      "time_s": 0.16666666666666666,
+      "temperature_c": 800.0,
+      "pressure_bar": 1.01325,
+      "volumetric_flow_m3_s": 1.4441866392043563,
+      "ethylene_yield_pct": 25.07835359915485,
+      "propylene_yield_pct": 8.926634675954638
+    },
+    {
+      "position_m": 40.15466564855473,
+      "time_s": 0.17083333333333334,
+      "temperature_c": 802.5,
+      "pressure_bar": 1.01325,
+      "volumetric_flow_m3_s": 1.4597556178504425,
+      "ethylene_yield_pct": 25.98369291278921,
+      "propylene_yield_pct": 9.154911819969973
+    },
+    {
+      "position_m": 41.371111114083874,
+      "time_s": 0.175,
+      "temperature_c": 805.0,
+      "pressure_bar": 1.01325,
+      "volumetric_flow_m3_s": 1.4751903443478518,
+      "ethylene_yield_pct": 26.876252277409705,
+      "propylene_yield_pct": 9.369447849592042
+    },
+    {
+      "position_m": 42.600285710127565,
+      "time_s": 0.17916666666666667,
+      "temperature_c": 807.5,
+      "pressure_bar": 1.01325,
+      "volumetric_flow_m3_s": 1.4904630332136501,
+      "ethylene_yield_pct": 27.753645278825545,
+      "propylene_yield_pct": 9.569373573181084
+    },
+    {
+      "position_m": 43.842044154715914,
+      "time_s": 0.18333333333333332,
+      "temperature_c": 810.0,
+      "pressure_bar": 1.01325,
+      "volumetric_flow_m3_s": 1.505547743325462,
+      "ethylene_yield_pct": 28.613607056539834,
+      "propylene_yield_pct": 9.753923964156208
+    },
+    {
+      "position_m": 45.09622054325654,
+      "time_s": 0.1875,
+      "temperature_c": 812.5,
+      "pressure_bar": 1.01325,
+      "volumetric_flow_m3_s": 1.5204205350852844,
+      "ethylene_yield_pct": 29.45401200173157,
+      "propylene_yield_pct": 9.922443673628017
+    },
+    {
+      "position_m": 46.36263001471187,
+      "time_s": 0.19166666666666665,
+      "temperature_c": 815.0,
+      "pressure_bar": 1.01325,
+      "volumetric_flow_m3_s": 1.5350596086661654,
+      "ethylene_yield_pct": 30.272889430338772,
+      "propylene_yield_pct": 10.074392137381043
+    },
+    {
+      "position_m": 47.64107057105879,
+      "time_s": 0.19583333333333333,
+      "temperature_c": 817.5,
+      "pressure_bar": 1.01325,
+      "volumetric_flow_m3_s": 1.549445401925106,
+      "ethylene_yield_pct": 31.068436242843465,
+      "propylene_yield_pct": 10.2093472790957
+    },
+    {
+      "position_m": 48.93132495609442,
+      "time_s": 0.2,
+      "temperature_c": 820.0,
+      "pressure_bar": 1.01325,
+      "volumetric_flow_m3_s": 1.5635606541840235,
+      "ethylene_yield_pct": 31.83902651016792,
+      "propylene_yield_pct": 10.327007774024876
+    },
+    {
+      "position_m": 50.233162525224394,
+      "time_s": 0.20416666666666666,
+      "temperature_c": 822.5,
+      "pressure_bar": 1.01325,
+      "volumetric_flow_m3_s": 1.5773904369552298,
+      "ethylene_yield_pct": 32.58321793701864,
+      "propylene_yield_pct": 10.427193974945823
+    },
+    {
+      "position_m": 51.54634131488823,
+      "time_s": 0.20833333333333334,
+      "temperature_c": 825.0,
+      "pressure_bar": 1.01325,
+      "volumetric_flow_m3_s": 1.590922115513199,
+      "ethylene_yield_pct": 33.299752228535425,
+      "propylene_yield_pct": 10.509845079608477
+    },
+    {
+      "position_m": 52.870609753346,
+      "time_s": 0.2125,
+      "temperature_c": 827.5,
+      "pressure_bar": 1.01325,
+      "volumetric_flow_m3_s": 1.6041453667476455,
+      "ethylene_yield_pct": 33.987559016888596,
+      "propylene_yield_pct": 10.575018510270397
+    },
+    {
+      "position_m": 54.20570865024106,
+      "time_s": 0.21666666666666667,
+      "temperature_c": 830.0,
+      "pressure_bar": 1.01325,
+      "volumetric_flow_m3_s": 1.6170520862694713,
+      "ethylene_yield_pct": 34.64575024928734,
+      "propylene_yield_pct": 10.62288344460119
+    },
+    {
+      "position_m": 55.55137302890625,
+      "time_s": 0.22083333333333333,
+      "temperature_c": 832.5,
+      "pressure_bar": 1.01325,
+      "volumetric_flow_m3_s": 1.6296362779617026,
+      "ethylene_yield_pct": 35.27361227831592,
+      "propylene_yield_pct": 10.653712406112692
+    },
+    {
+      "position_m": 56.90733373152208,
+      "time_s": 0.225,
+      "temperature_c": 835.0,
+      "pressure_bar": 1.01325,
+      "volumetric_flow_m3_s": 1.6418939722330999,
+      "ethylene_yield_pct": 35.87059973251631,
+      "propylene_yield_pct": 10.667873610673245
+    },
+    {
+      "position_m": 58.27331911487417,
+      "time_s": 0.22916666666666666,
+      "temperature_c": 837.5,
+      "pressure_bar": 1.01325,
+      "volumetric_flow_m3_s": 1.6538230608467084,
+      "ethylene_yield_pct": 36.43632229407015,
+      "propylene_yield_pct": 10.665818805730153
+    },
+    {
+      "position_m": 59.64905651310223,
+      "time_s": 0.23333333333333334,
+      "temperature_c": 840.0,
+      "pressure_bar": 1.01325,
+      "volumetric_flow_m3_s": 1.6654231412041516,
+      "ethylene_yield_pct": 36.970532070437045,
+      "propylene_yield_pct": 10.648071149926539
+    },
+    {
+      "position_m": 61.0342735705359,
+      "time_s": 0.2375,
+      "temperature_c": 842.5,
+      "pressure_bar": 1.01325,
+      "volumetric_flow_m3_s": 1.6766953555171489,
+      "ethylene_yield_pct": 37.47311070809913,
+      "propylene_yield_pct": 10.615213040765115
+    },
+    {
+      "position_m": 62.428699462666955,
+      "time_s": 0.24166666666666667,
+      "temperature_c": 845.0,
+      "pressure_bar": 1.01325,
+      "volumetric_flow_m3_s": 1.6876422307810037,
+      "ethylene_yield_pct": 37.94405693670064,
+      "propylene_yield_pct": 10.567874126421353
+    },
+    {
+      "position_m": 63.83206598914166,
+      "time_s": 0.24583333333333332,
+      "temperature_c": 847.5,
+      "pressure_bar": 1.01325,
+      "volumetric_flow_m3_s": 1.6982675355031096,
+      "ethylene_yield_pct": 38.38347597266761,
+      "propylene_yield_pct": 10.506720477788043
+    },
+    {
+      "position_m": 65.24410854461871,
+      "time_s": 0.25,
+      "temperature_c": 850.0,
+      "pressure_bar": 1.01325,
+      "volumetric_flow_m3_s": 1.7085761631064313,
+      "ethylene_yield_pct": 38.791571603424615,
+      "propylene_yield_pct": 10.432445466728733
+    }
+  ],
+  "balance": {
+    "wet_inlet_mass_kg_h": 1600.0,
+    "wet_outlet_mass_kg_h": 1600.000000046677,
+    "mass_balance_error_pct": 2.9173038984531274e-09,
+    "negative_trial_outlet_mass_fraction": 2.9172160749442477e-11,
+    "element_errors_pct": {
+      "O": 1.7924285961729016e-09,
+      "H": 2.310017744296202e-09,
+      "C": 3.781990245714008e-09,
+      "N": 0.0,
+      "Ar": 0.0,
+      "He": 0.0
+    },
+    "passed": true
+  },
+  "solver": {
+    "method": "BDF",
+    "coordinate": "time_s",
+    "runtime_s": 7.592927076000024,
+    "attempts": [
+      {
+        "rtol": 2e-07,
+        "relative_atol": 1e-14,
+        "nfev": 4160,
+        "success": true
+      }
+    ],
+    "jacobian_state_projection": "Negative trial-flow columns are zero; zero uses admissible right derivative.",
+    "completed": true
+  },
+  "definitions": {
+    "yield": "outlet species mass / dry-feed inlet mass, wt%",
+    "balance": "whole wet stream including steam",
+    "conversion": "disappearance of the originally supplied molecular surrogate species, which can also be formed secondarily",
+    "pe_ratio": "propylene mass yield / ethylene mass yield",
+    "temperature_profile": "prescribed linear in selected integration coordinate"
+  },
+  "warnings": [
+    "JetSurF 2.0 상세 반응에는 2차·라디칼·역반응이 포함됩니다. 일차 분해만의 모델이 아닙니다.",
+    "나프타를 지원되는 8개 실제 분자의 질량 조성으로 근사합니다. C5+ 이소파라핀과 전체 PIONA 매핑은 지원하지 않습니다.",
+    "온도·압력은 입력한 선형 프로파일입니다. 벽 열전달·에너지수지·압력강하 운동량수지를 연립해 풀지 않습니다.",
+    "원본 메커니즘의 기준 압력은 약 1 atm입니다. 입력 허용 범위가 검증된 압력 범위는 아닙니다.",
+    "독립 나프타 실측자료로 검증하거나 계수를 학습한 모델이 아닙니다. 공장 정확도·MAE는 확인되지 않았습니다.",
+    "수율은 생성 성분 출구 질량유량/건조 원료 유입 질량유량입니다. 유입 스팀을 포함한 합계를 100%로 정규화하지 않습니다.",
+    "체류시간 고정 기준에서는 유량을 바꿔도 수율이 같을 수 있습니다. 코일 길이가 대신 변합니다."
+  ],
+  "plant_validated": false
+}

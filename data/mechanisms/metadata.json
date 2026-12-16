@@ -1,0 +1,49 @@
+{
+  "name": "JetSurF 2.0 · Caltech NASA refit 2018",
+  "upstream_repository": "https://github.com/jiweiqi/CollectionOfMechanisms",
+  "upstream_commit": "202dd972cf83583570a1090864e3fa3c8ddb5be5",
+  "upstream_path": "JetSurf/2.0/JetSurf2.cti",
+  "source_reference": "Wang et al., JetSurF version 2.0, September 19, 2010; JES thermodynamic refits July 1, 2018",
+  "source_pressure_reference_atm": 1.0,
+  "species": 348,
+  "reactions": 2163,
+  "source_temperature_range_k": [
+    300,
+    2000
+  ],
+  "conversion": "static_whitelisted_ast_literals_no_cti_execution",
+  "yaml_sha256": "de9067d43ae20364546c05e53d9adf452b0894ea0116d2e745c9f9cf4d8ceb73",
+  "source_files": [
+    {
+      "path": "source/README.upstream.md",
+      "sha256": "c720cd1ee8bccb2613e9d95cc91596ca251cc726161ca97967a17dc1b0cd41f2"
+    },
+    {
+      "path": "source/Trandat.txt",
+      "sha256": "97ef81c2011efabfe7f83a8f32cd0c3cc20aa0ea476588bdcc33016dbdc12fea"
+    },
+    {
+      "path": "source/Thermdat.txt",
+      "sha256": "d82af906dca690df033e6a3cf925dc249ccd584a99c74868b79499a9a838d66b"
+    },
+    {
+      "path": "source/UPSTREAM_LICENSE.txt",
+      "sha256": "9eb6f69d48a1dd764e8a33f14a584f460d3cec653477c136a95dd6df9c249211"
+    },
+    {
+      "path": "source/Mech_JetSurF2.0.txt",
+      "sha256": "5dbb5e87bd7baa68fd0b8aa332868012c4ff91cd4f03cde6bdcde1873480ae66"
+    },
+    {
+      "path": "source/JetSurf2.cti",
+      "sha256": "1ff92ad3986ab63d5fece145ae3865450e02c2aceccda68bfc4ceaa350a4c57c"
+    }
+  ],
+  "kinetic_parameters_fitted": false,
+  "plant_validated": false,
+  "limitations": [
+    "Original source is intended around 1 atm; pressure-dependent alternatives are comments, not active PLOG reactions.",
+    "Combustion surrogate mechanism used for research pyrolysis calculations; no matched naphtha plant yield validation.",
+    "Unsupported C5+ isoparaffins prevent a complete PIONA mapping."
+  ]
+}

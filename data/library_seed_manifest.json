@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "frozen_on": "2026-11-20",
+  "purpose": "Preserve previously tested numerical outputs before mutable browser artifacts are overwritten; simulations are not measurements.",
+  "documents": [
+    {
+      "path": "data/library_seeds/naphtha-default-scenario.json",
+      "sha256": "df18955fe844d81b0cd2e76a41a3278c2823e4412b63d7695fa3cdd7755787d4",
+      "original_artifact": "artifacts/naphtha-default-scenario.json"
+    },
+    {
+      "path": "data/library_seeds/naphtha-fixed-coil-comparison.json",
+      "sha256": "c63b7fb04e735c98a1061add61aadecfbb30ef23885a530300b70d1aac54a65a",
+      "original_artifact": "artifacts/naphtha-fixed-coil-comparison.json"
+    },
+    {
+      "path": "data/library_seeds/naphtha-first-order-report.json",
+      "sha256": "24ea96ad8b61921115487a3adfe47442e1b228d944ad1131d66d77d50b5f4314",
+      "original_artifact": "artifacts/naphtha-first-order-report.json"
+    },
+    {
+      "path": "data/naphtha_validation/public_benchmarks/yuan2015_toluene_secondary.json",
+      "sha256": "550c4e812d4c6d5ced94bc6dfb154b38bc00df86e24af622b30498e421eb206f",
+      "kind": "external_observation",
+      "training_eligible": false
+    }
+  ],
+  "simulation_records": 3,
+  "verification_records": 1,
+  "external_observation_records": 57,
+  "training_eligible_records": 0
+}

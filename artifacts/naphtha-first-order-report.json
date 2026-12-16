@@ -1,0 +1,243 @@
+{
+  "status": "completed",
+  "parameters": {
+    "temperature_c": 850.0,
+    "volume_m3": 0.1,
+    "volumetric_flow_m3_s": 0.5,
+    "pressure_bar": 1.01325,
+    "reactant_mole_fraction": 0.1,
+    "reaction_index": 1896
+  },
+  "reaction": {
+    "reaction_index": 1896,
+    "equation": "cC6H12 <=> C6H12",
+    "reactant": "cC6H12",
+    "A_per_s": 5.01e+16,
+    "b": 0.0,
+    "Ea_j_mol": 369162.688,
+    "source_reaction_is_reversible": true
+  },
+  "temperature_k": 1123.15,
+  "rate_constant_per_s": 0.3399571964744501,
+  "residence_time_s": 0.2,
+  "initial_concentration_mol_m3": 1.0850372946359985,
+  "initial_rate_mol_m3_s": 0.36886623675467595,
+  "analytical_conversion_pct": 6.573152846014222,
+  "numerical_conversion_pct": 6.573152846014217,
+  "absolute_error_pp": 4.163336342344337e-15,
+  "passed": true,
+  "profile": [
+    {
+      "time_s": 0.0,
+      "analytical_conversion_pct": 0.0,
+      "numerical_conversion_pct": 0.0
+    },
+    {
+      "time_s": 0.005,
+      "analytical_conversion_pct": 0.1698342164355722,
+      "numerical_conversion_pct": 0.1698342164356731
+    },
+    {
+      "time_s": 0.01,
+      "analytical_conversion_pct": 0.33937999626042153,
+      "numerical_conversion_pct": 0.3393799962629363
+    },
+    {
+      "time_s": 0.015,
+      "analytical_conversion_pct": 0.5086378293386058,
+      "numerical_conversion_pct": 0.5086378293382339
+    },
+    {
+      "time_s": 0.02,
+      "analytical_conversion_pct": 0.6776082047022258,
+      "numerical_conversion_pct": 0.6776082046949514
+    },
+    {
+      "time_s": 0.025,
+      "analytical_conversion_pct": 0.8462916105528391,
+      "numerical_conversion_pct": 0.8462916105594847
+    },
+    {
+      "time_s": 0.03,
+      "analytical_conversion_pct": 1.0146885342628686,
+      "numerical_conversion_pct": 1.014688534254723
+    },
+    {
+      "time_s": 0.035,
+      "analytical_conversion_pct": 1.1827994623770142,
+      "numerical_conversion_pct": 1.1827994623817333
+    },
+    {
+      "time_s": 0.04,
+      "analytical_conversion_pct": 1.350624880613654,
+      "numerical_conversion_pct": 1.3506248806111687
+    },
+    {
+      "time_s": 0.045,
+      "analytical_conversion_pct": 1.518165273866252,
+      "numerical_conversion_pct": 1.5181652738673515
+    },
+    {
+      "time_s": 0.05,
+      "analytical_conversion_pct": 1.685421126204757,
+      "numerical_conversion_pct": 1.685421126204446
+    },
+    {
+      "time_s": 0.055,
+      "analytical_conversion_pct": 1.8523929208769991,
+      "numerical_conversion_pct": 1.8523929208824828
+    },
+    {
+      "time_s": 0.06,
+      "analytical_conversion_pct": 2.019081140310092,
+      "numerical_conversion_pct": 2.0190811403023976
+    },
+    {
+      "time_s": 0.065,
+      "analytical_conversion_pct": 2.1854862661118206,
+      "numerical_conversion_pct": 2.185486266121452
+    },
+    {
+      "time_s": 0.07,
+      "analytical_conversion_pct": 2.351608779072035,
+      "numerical_conversion_pct": 2.35160877905761
+    },
+    {
+      "time_s": 0.075,
+      "analytical_conversion_pct": 2.5174491591640393,
+      "numerical_conversion_pct": 2.5174491591769033
+    },
+    {
+      "time_s": 0.08,
+      "analytical_conversion_pct": 2.6830078855459814,
+      "numerical_conversion_pct": 2.683007885527191
+    },
+    {
+      "time_s": 0.085,
+      "analytical_conversion_pct": 2.8482854365622323,
+      "numerical_conversion_pct": 2.848285436576528
+    },
+    {
+      "time_s": 0.09,
+      "analytical_conversion_pct": 3.0132822897447697,
+      "numerical_conversion_pct": 3.0132822897260483
+    },
+    {
+      "time_s": 0.095,
+      "analytical_conversion_pct": 3.177998921814563,
+      "numerical_conversion_pct": 3.177998921828003
+    },
+    {
+      "time_s": 0.1,
+      "analytical_conversion_pct": 3.3424358086829407,
+      "numerical_conversion_pct": 3.3424358086612522
+    },
+    {
+      "time_s": 0.105,
+      "analytical_conversion_pct": 3.506593425452974,
+      "numerical_conversion_pct": 3.5065934254593265
+    },
+    {
+      "time_s": 0.11,
+      "analytical_conversion_pct": 3.6704722464208466,
+      "numerical_conversion_pct": 3.670472246438302
+    },
+    {
+      "time_s": 0.115,
+      "analytical_conversion_pct": 3.834072745077225,
+      "numerical_conversion_pct": 3.8340727450387955
+    },
+    {
+      "time_s": 0.12,
+      "analytical_conversion_pct": 3.997395394108625,
+      "numerical_conversion_pct": 3.997395394136891
+    },
+    {
+      "time_s": 0.125,
+      "analytical_conversion_pct": 4.160440665398781,
+      "numerical_conversion_pct": 4.160440665399395
+    },
+    {
+      "time_s": 0.13,
+      "analytical_conversion_pct": 4.323209030030007,
+      "numerical_conversion_pct": 4.323209030020914
+    },
+    {
+      "time_s": 0.135,
+      "analytical_conversion_pct": 4.485700958284556,
+      "numerical_conversion_pct": 4.4857009583096925
+    },
+    {
+      "time_s": 0.14,
+      "analytical_conversion_pct": 4.647916919645983,
+      "numerical_conversion_pct": 4.647916919606277
+    },
+    {
+      "time_s": 0.145,
+      "analytical_conversion_pct": 4.809857382800497,
+      "numerical_conversion_pct": 4.809857382821498
+    },
+    {
+      "time_s": 0.15,
+      "analytical_conversion_pct": 4.9715228156383215,
+      "numerical_conversion_pct": 4.971522815644833
+    },
+    {
+      "time_s": 0.155,
+      "analytical_conversion_pct": 5.132913685255039,
+      "numerical_conversion_pct": 5.1329136852306805
+    },
+    {
+      "time_s": 0.16,
+      "analytical_conversion_pct": 5.294030457952944,
+      "numerical_conversion_pct": 5.294030457982177
+    },
+    {
+      "time_s": 0.165,
+      "analytical_conversion_pct": 5.454873599242392,
+      "numerical_conversion_pct": 5.4548735992159365
+    },
+    {
+      "time_s": 0.17,
+      "analytical_conversion_pct": 5.615443573843139,
+      "numerical_conversion_pct": 5.615443573852319
+    },
+    {
+      "time_s": 0.17500000000000002,
+      "analytical_conversion_pct": 5.775740845685694,
+      "numerical_conversion_pct": 5.775740845700873
+    },
+    {
+      "time_s": 0.18,
+      "analytical_conversion_pct": 5.935765877912645,
+      "numerical_conversion_pct": 5.935765877876719
+    },
+    {
+      "time_s": 0.185,
+      "analytical_conversion_pct": 6.095519132880015,
+      "numerical_conversion_pct": 6.095519132908463
+    },
+    {
+      "time_s": 0.19,
+      "analytical_conversion_pct": 6.25500107215858,
+      "numerical_conversion_pct": 6.255001072158699
+    },
+    {
+      "time_s": 0.195,
+      "analytical_conversion_pct": 6.414212156535215,
+      "numerical_conversion_pct": 6.414212156535217
+    },
+    {
+      "time_s": 0.2,
+      "analytical_conversion_pct": 6.573152846014222,
+      "numerical_conversion_pct": 6.573152846014217
+    }
+  ],
+  "mechanism_sha256": "de9067d43ae20364546c05e53d9adf452b0894ea0116d2e745c9f9cf4d8ceb73",
+  "assumptions": [
+    "Forward-only published unimolecular rate; source reverse reaction intentionally omitted.",
+    "Constant temperature and volumetric flow; tau=V/Q; no product-flow expansion.",
+    "This verifies an isolated first-order calculation, not the detailed naphtha product yields."
+  ],
+  "library_record_id": "verification_c45d785dae74fa2fd9980596b1fd2dd7b594c38fd2f756b2ee72cc4d2db12f9f"
+}

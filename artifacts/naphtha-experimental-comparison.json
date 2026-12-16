@@ -1,0 +1,202 @@
+{
+  "status": "completed_out_of_domain_diagnostic",
+  "evaluated_at_utc": "2026-11-18T02:52:09.496219+00:00",
+  "case_id": "yuan2015_toluene_secondary",
+  "source_review": {
+    "schema_version": 1,
+    "review_date": "2026-11-13",
+    "status": "verified_secondary_numeric_transcription",
+    "comparison_admitted": true,
+    "automatic_training_admitted": false,
+    "dataset_sha256": "550c4e812d4c6d5ced94bc6dfb154b38bc00df86e24af622b30498e421eb206f",
+    "verified_positive_points": 57,
+    "ambiguous_zero_or_missing_excluded": 6,
+    "exact_profile_matches": 4,
+    "reactive_matches": 3,
+    "unmatched_temperature_points": 53,
+    "verified_spatial_profiles": 14,
+    "source_commit": "19f21090a82de041e7f3357b8c6de9e1f57d967c",
+    "conditions_verified_against": "Examples/scripts/data/PFR_profiles_inputOS.dic",
+    "source_boundary_profile_precedence": true,
+    "review_notes": [
+      "All57positive values and6excluded/missing entries parsed from independent species-column pairs.",
+      "All14spatial arrays and mm-to-m conversion checked.",
+      "Zero/missing values excluded; no rounding or inter-profile interpolation.",
+      "Only3reactive exact matches; no general or plant accuracy claim."
+    ]
+  },
+  "evaluator_sha256": "b9d9a0d88b319512888ec355036d78298a770e813c35e40f327db0c98d938567",
+  "admission_sha256": "678c69b478e039e91a37bea22c578f9743d131338bb10eedb3c430d90e68db56",
+  "citation": {
+    "authors": "Yuan, Wenhao; Li, Yuyang; Dagaut, Philippe; Yang, Jiuzhong; Qi, Fei",
+    "title": "Investigation on the pyrolysis and oxidation of toluene over a wide range conditions. I. Flow reactor pyrolysis and jet stirred reactor oxidation",
+    "journal": "Combustion and Flame",
+    "year": 2015,
+    "volume": 162,
+    "pages": "3–21",
+    "doi": "10.1016/j.combustflame.2014.07.009"
+  },
+  "repository": {
+    "url": "https://github.com/CRECKMODELING/SciExpeM_API",
+    "commit": "19f21090a82de041e7f3357b8c6de9e1f57d967c"
+  },
+  "license_status": "No reuse license found in the inspected checkout. Only attributed numerical facts are transcribed; source notebook/code is not redistributed. Not admitted for automatic training.",
+  "conditions": {
+    "pressure_pa": 4000.0,
+    "feed_mole_fractions": {
+      "C6H5CH3": 0.05,
+      "AR": 0.95
+    },
+    "molar_flow_mol_s": 0.001,
+    "diameter_m": 0.0068,
+    "length_m": 0.21
+  },
+  "matched_observations": 4,
+  "reactive_observations": 3,
+  "unmatched_observations_excluded": 53,
+  "ambiguous_zero_or_missing_excluded": 6,
+  "profile_interpolation_between_nominal_cases": false,
+  "results": [
+    {
+      "species": "C7H8",
+      "mechanism_species": "C6H5CH3",
+      "temperature_k": 1150.0,
+      "mole_fraction": 0.0502,
+      "source_file": "Examples/scripts/data/PFR_profile_data.txt",
+      "source_line": 2,
+      "temperature_column_1based": 1,
+      "value_column_1based": 2,
+      "mechanism_variant": "original",
+      "predicted_mole_fraction": 0.04999772343794931,
+      "signed_error_mole_fraction": -0.00020227656205069194,
+      "absolute_error_mole_fraction": 0.00020227656205069194,
+      "absolute_error_mole_percentage_points": 0.020227656205069194,
+      "used_for_reactive_error_summary": true
+    },
+    {
+      "species": "C7H8",
+      "mechanism_species": "C6H5CH3",
+      "temperature_k": 1250.0,
+      "mole_fraction": 0.0499,
+      "source_file": "Examples/scripts/data/PFR_profile_data.txt",
+      "source_line": 3,
+      "temperature_column_1based": 1,
+      "value_column_1based": 2,
+      "mechanism_variant": "original",
+      "predicted_mole_fraction": 0.049949238697437004,
+      "signed_error_mole_fraction": 4.923869743700404e-05,
+      "absolute_error_mole_fraction": 4.923869743700404e-05,
+      "absolute_error_mole_percentage_points": 0.004923869743700404,
+      "used_for_reactive_error_summary": true
+    },
+    {
+      "species": "C2H4",
+      "mechanism_species": "C2H4",
+      "temperature_k": 1150.0,
+      "mole_fraction": 1.18e-05,
+      "source_file": "Examples/scripts/data/PFR_profile_data.txt",
+      "source_line": 2,
+      "temperature_column_1based": 69,
+      "value_column_1based": 70,
+      "mechanism_variant": "original",
+      "predicted_mole_fraction": 2.4609054817510556e-12,
+      "signed_error_mole_fraction": -1.1799997539094518e-05,
+      "absolute_error_mole_fraction": 1.1799997539094518e-05,
+      "absolute_error_mole_percentage_points": 0.0011799997539094517,
+      "used_for_reactive_error_summary": true
+    },
+    {
+      "species": "AR",
+      "mechanism_species": "AR",
+      "temperature_k": 1150.0,
+      "mole_fraction": 0.95,
+      "source_file": "Examples/scripts/data/PFR_profile_data.txt",
+      "source_line": 2,
+      "temperature_column_1based": 77,
+      "value_column_1based": 78,
+      "mechanism_variant": "original",
+      "predicted_mole_fraction": 0.9499989593347785,
+      "signed_error_mole_fraction": -1.0406652214411949e-06,
+      "absolute_error_mole_fraction": 1.0406652214411949e-06,
+      "absolute_error_mole_percentage_points": 0.00010406652214411949,
+      "used_for_reactive_error_summary": false
+    }
+  ],
+  "variants": [
+    {
+      "id": "original",
+      "mechanism_sha256": "de9067d43ae20364546c05e53d9adf452b0894ea0116d2e745c9f9cf4d8ceb73",
+      "by_species": [
+        {
+          "species": "C2H4",
+          "points": 1,
+          "mae_mole_fraction": 1.1799997539094518e-05
+        },
+        {
+          "species": "C7H8",
+          "points": 2,
+          "mae_mole_fraction": 0.000125757629743848
+        }
+      ],
+      "runs": [
+        {
+          "nominal_peak_temperature_k": 1150.0,
+          "residence_time_s": 0.004237830953669847,
+          "peak_temperature_k": 1150.0,
+          "exit_temperature_k": 836.0,
+          "pressure_pa": 4000.0,
+          "molar_flow_kmol_s": 1e-06,
+          "mass_balance_error_pct": 2.4997289251211566e-12,
+          "element_errors_pct": {
+            "O": 0.0,
+            "H": 3.5734202462290796e-11,
+            "C": 2.193210309854885e-11,
+            "N": 0.0,
+            "Ar": 0.0,
+            "He": 0.0
+          },
+          "solver": {
+            "method": "BDF spatial PFR",
+            "nfev": 3378,
+            "runtime_s": 6.3736673210000845
+          }
+        },
+        {
+          "nominal_peak_temperature_k": 1250.0,
+          "residence_time_s": 0.00393616118882144,
+          "peak_temperature_k": 1250.0,
+          "exit_temperature_k": 876.0,
+          "pressure_pa": 4000.0,
+          "molar_flow_kmol_s": 1e-06,
+          "mass_balance_error_pct": 1.799167952475737e-12,
+          "element_errors_pct": {
+            "O": 0.0,
+            "H": 2.864030152903603e-11,
+            "C": 1.556423040579777e-11,
+            "N": 0.0,
+            "Ar": 0.0,
+            "He": 0.0
+          },
+          "solver": {
+            "method": "BDF spatial PFR",
+            "nfev": 5966,
+            "runtime_s": 9.377475871000115
+          }
+        }
+      ]
+    }
+  ],
+  "global_accuracy_score": null,
+  "fitting_performed": false,
+  "default_model_changed": false,
+  "plant_validated": false,
+  "limitations": [
+    "Only4exact matches (3reactive) cannot establish general accuracy.",
+    "40mbar toluene/argon pyrolysis is outside naphtha/steam UI domain and source pressure reference.",
+    "Secondary digitization, unknown measurement uncertainty; no zero imputation or temperature rounding.",
+    "Argon is a balance diagnostic excluded from reactive error summaries.",
+    "Observed molefractions are not converted to fabricated measured wt% using model mixture MW.",
+    "No coefficients fitted or model automatically promoted.",
+    "Pressure-interpolated evaluation variant from the previous workspace is not restored; original only."
+  ]
+}

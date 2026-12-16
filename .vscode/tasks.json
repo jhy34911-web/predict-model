@@ -1,0 +1,39 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "환경 설치",
+      "type": "process",
+      "command": "bash",
+      "args": [
+        "scripts/install.sh"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "모델 서버 실행",
+      "type": "process",
+      "command": "bash",
+      "args": [
+        "scripts/start.sh"
+      ],
+      "problemMatcher": [],
+      "isBackground": true,
+      "options": {
+        "env": {
+          "YIELD_HOST": "127.0.0.1"
+        }
+      }
+    },
+    {
+      "label": "테스트 및 빌드",
+      "type": "process",
+      "command": "bash",
+      "args": [
+        "scripts/check.sh"
+      ],
+      "problemMatcher": [],
+      "group": "test"
+    }
+  ]
+}

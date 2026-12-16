@@ -1,0 +1,199 @@
+{
+  "schema_version": 2,
+  "application_version": "1.0.0",
+  "review_date": "2026-11-22",
+  "delivery_date": "2026-11-22",
+  "status": "library_learning_numerical_and_browser_checks_passed",
+  "plant_validated": false,
+  "tests": {
+    "passed": 108,
+    "failed": 0,
+    "skipped": 0,
+    "warnings": 1,
+    "final_history_api_regression_passed": 11,
+    "warning": "Starlette/httpx TestClient deprecation"
+  },
+  "frontend_build": {
+    "typescript": "passed",
+    "vite": "passed"
+  },
+  "browser": {
+    "passed": true,
+    "javascript_errors": 0,
+    "external_requests": 0,
+    "mobile_width_px": 390,
+    "horizontal_overflow": false,
+    "scenarios": [
+      "PFR conditions and61pointprofile",
+      "fixed-coil flow dependency",
+      "strictsweep",
+      "firstorderk",
+      "publicexperiment3rows",
+      "JSON",
+      "immutable61factslibrary",
+      "automaticrunhistory",
+      "blankmeasurementtemplate",
+      "explicitlysyntheticfixtureinDISPOSABLEDBonly",
+      "insufficientrealdata gate",
+      "autosetting",
+      "backuprestore",
+      "reuseconditions",
+      "390pxmobile"
+    ]
+  },
+  "initial_library": {
+    "total": 61,
+    "counts": {
+      "simulation": 3,
+      "verification": 1,
+      "external_observation": 57,
+      "measured": 0
+    },
+    "training_eligible": 0,
+    "models": 0,
+    "backup_file": "artifacts/naphtha-library-initial-backup.json",
+    "backup_restore_verified": true,
+    "runtime_personal_database_in_zip": false,
+    "backup_sha256": "41f5df50a4e91b71cbf1098895f7d3b13f86117299f71853a99b5535e52c58e0"
+  },
+  "learning": {
+    "implemented": true,
+    "automatic_on_measurement_import": true,
+    "default_auto_train": true,
+    "initial_state": "insufficient_real_data",
+    "default_learned_model": null,
+    "minimum_distinct_conditions": 24,
+    "minimum_independent_groups": 6,
+    "minimum_training_conditions": 12,
+    "minimum_holdout_conditions": 6,
+    "algorithm": "fixed-ridge physics residual",
+    "validation": "fixed independent campaign group hash; linked duplicated conditions kept together; train-only standardization",
+    "promotion": "both E/P MAE improve>=5% and>=.01pp versus physics and no incumbent regression on same holdout",
+    "simulation_values_used_as_measured_targets": false,
+    "raw_pfr_metrics_mutated": false,
+    "history_preserves_separate_learned_decision": true,
+    "actual_accuracy_improvement_demonstrated": false,
+    "synthetic_training_fixtures": "isolated unit/service tests only, never production seed measurements"
+  },
+  "source_review": {
+    "species": 348,
+    "reactions": 2163,
+    "upstream_hashes_verified": 6,
+    "arrhenius_limits_checked": 2550,
+    "nasa7_species_checked": 348
+  },
+  "default_calculated_metrics": {
+    "conversion_pct": 82.18914511565868,
+    "ethylene_yield_pct": 38.79157160342463,
+    "propylene_yield_pct": 10.432445466728733,
+    "pe_ratio": 0.26893588054080614,
+    "ethylene_selectivity_mass_pct": 47.197925649227926,
+    "propylene_selectivity_mass_pct": 12.693215694174611,
+    "actual_residence_time_s": 0.25,
+    "coil_length_m": 65.24410854461871,
+    "enthalpy_change_kw": 786.6860475964879,
+    "mass_balance_error_pct": 2.9173038984531274e-09
+  },
+  "fixed_geometry_flow_comparison": {
+    "lower": {
+      "parameters": {
+        "inlet_temperature_c": 700.0,
+        "cot_c": 860.0,
+        "pressure_bar": 1.01325,
+        "pressure_drop_bar": 0.0,
+        "steam_ratio": 0.6,
+        "residence_time_s": 0.25,
+        "feed_rate_kg_h": 1000.0,
+        "tube_diameter_m": 0.08,
+        "coil_length_m": 65.2441,
+        "reactor_basis": "fixed_geometry"
+      },
+      "metrics": {
+        "conversion_pct": 82.75174831880588,
+        "ethylene_yield_pct": 39.14662708644021,
+        "propylene_yield_pct": 10.384545791218635,
+        "pe_ratio": 0.2652730660112396,
+        "ethylene_selectivity_mass_pct": 47.30610274918371,
+        "propylene_selectivity_mass_pct": 12.549034917318693,
+        "actual_residence_time_s": 0.2532609902225662,
+        "coil_length_m": 65.2441,
+        "enthalpy_change_kw": 806.9148523893244,
+        "mass_balance_error_pct": 3.236161338904253e-11
+      }
+    },
+    "higher": {
+      "parameters": {
+        "inlet_temperature_c": 700.0,
+        "cot_c": 860.0,
+        "pressure_bar": 1.01325,
+        "pressure_drop_bar": 0.0,
+        "steam_ratio": 0.6,
+        "residence_time_s": 0.25,
+        "feed_rate_kg_h": 1500.0,
+        "tube_diameter_m": 0.08,
+        "coil_length_m": 65.2441,
+        "reactor_basis": "fixed_geometry"
+      },
+      "metrics": {
+        "conversion_pct": 79.32919732398486,
+        "ethylene_yield_pct": 37.25582788564508,
+        "propylene_yield_pct": 10.63727014882749,
+        "pe_ratio": 0.28551962880755366,
+        "ethylene_selectivity_mass_pct": 46.963576012864735,
+        "propylene_selectivity_mass_pct": 13.409022790668468,
+        "actual_residence_time_s": 0.17310217852345477,
+        "coil_length_m": 65.2441,
+        "enthalpy_change_kw": 1174.650514226114,
+        "mass_balance_error_pct": 0.0
+      }
+    }
+  },
+  "experimental_diagnostic": {
+    "verified_positive_points": 57,
+    "matched_observations": 4,
+    "reactive_observations": 3,
+    "independent_matched_naphtha_rows": 0,
+    "scope": "40mbar toluene/Ar secondarydigitization;notnaphtha/steam"
+  },
+  "reviews": [
+    "docs/DATA_LIBRARY_LEARNING.md",
+    "docs/CODE_REVIEW_20261118.md"
+  ],
+  "execution_evidence": [
+    "artifacts/check-v10.log",
+    "artifacts/browser-v10.log",
+    "artifacts/api-final-v10.log"
+  ],
+  "mechanism_sha256": "de9067d43ae20364546c05e53d9adf452b0894ea0116d2e745c9f9cf4d8ceb73",
+  "reviewed_files_sha256": {
+    "backend/__init__.py": "412afeb3a31b39d5197e24671f93b6ebc49a87ecdc33c1999546270f096e33cc",
+    "backend/data_library.py": "03eceabab1e7dc5f008d903a0d95c515e60f7a1f198ecfe70994bc40f756f2c1",
+    "backend/experimental_validation.py": "b9d9a0d88b319512888ec355036d78298a770e813c35e40f327db0c98d938567",
+    "backend/first_order_verification.py": "c0462a950452e61cf8186c63f8b4883ae927a788215b6722202c1b9952ccbad7",
+    "backend/learning_model.py": "aa28fadfd53125a5c7b144c11c4a7fa88dc80df496994707f091041775f73b58",
+    "backend/learning_service.py": "c901b46bc936ec6044653f51c42a7adef21f2340364463809210f5439a0f36ba",
+    "backend/main.py": "46193a67910e08885af23002c9b3cbc8ce1ef640a491959dc203f80a3736a10d",
+    "backend/naphtha_model.py": "f9d1a80278add420931876b3bc6b8601aa00973b38da838f0bfc62f6ace16075",
+    "frontend/src/library.css": "b4ea3fc164caa1db4552f4b412caba9d014599786cfb61ac271790df012b3b3a",
+    "frontend/src/library.ts": "0a488d085267dc583f133d55ac8c99ee31beb4bdd5a65e71121f9a8ed92f1b2d",
+    "frontend/src/main.ts": "a392763787725c23a0363f078e00fbd7076dff4890e661f58c828a873cc77ff1",
+    "frontend/src/styles.css": "3c701dc345e5c43587d42dfb669ae049d13c2cb08b43de75cd32ad3f5b8a4d7a",
+    "scripts/browser_smoke.py": "f3e608b928fdedbca40ee54333bbe3bcd007ccd0492a2682a80c846e1f73de1b"
+  },
+  "runtime_readiness": {
+    "version": "1.0.0",
+    "live_pfr_completed": true,
+    "library_counts_startup": {
+      "simulation": 3,
+      "verification": 1,
+      "external_observation": 57,
+      "measured": 0
+    },
+    "auto_train": true
+  },
+  "setup_configuration": {
+    "install_script_saved": true,
+    "start_skill_saved": true,
+    "publication_required": true
+  }
+}

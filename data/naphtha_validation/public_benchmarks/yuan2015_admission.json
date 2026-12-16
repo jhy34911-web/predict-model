@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "review_date": "2026-11-13",
+  "status": "verified_secondary_numeric_transcription",
+  "comparison_admitted": true,
+  "automatic_training_admitted": false,
+  "dataset_sha256": "550c4e812d4c6d5ced94bc6dfb154b38bc00df86e24af622b30498e421eb206f",
+  "verified_positive_points": 57,
+  "ambiguous_zero_or_missing_excluded": 6,
+  "exact_profile_matches": 4,
+  "reactive_matches": 3,
+  "unmatched_temperature_points": 53,
+  "verified_spatial_profiles": 14,
+  "source_commit": "19f21090a82de041e7f3357b8c6de9e1f57d967c",
+  "conditions_verified_against": "Examples/scripts/data/PFR_profiles_inputOS.dic",
+  "source_boundary_profile_precedence": true,
+  "review_notes": [
+    "All57positive values and6excluded/missing entries parsed from independent species-column pairs.",
+    "All14spatial arrays and mm-to-m conversion checked.",
+    "Zero/missing values excluded; no rounding or inter-profile interpolation.",
+    "Only3reactive exact matches; no general or plant accuracy claim."
+  ]
+}
