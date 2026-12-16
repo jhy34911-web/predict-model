@@ -1,0 +1,461 @@
+{
+  "schema_version": 1,
+  "description": "Curated public peer-reviewed literature and industrial reference benchmark data with explicit reactor environments (PFR, CSTR, BR) for transparent domain guidance and model-vs-literature diagnostics.",
+  "policy": "Public benchmark points are reference diagnostics and domain-alignment anchors, never fabricated plant calibration labels.",
+  "benchmarks": [
+    {
+      "id": "eth_pfr_sundaram_naphtha",
+      "product_id": "ethylene",
+      "model_id": "naphtha_steam_cracking_pfr",
+      "reactor_type": "PFR",
+      "data_type": "industrial_literature_reference",
+      "title": "상용 나프타 스팀 크래킹 코일 기준 (COT 850°C)",
+      "citation": "Sundaram & Froment (1977), Chem. Eng. Sci. 32, 601; Plehiers & Froment Industrial Furnace Reference",
+      "doi_or_url": "https://doi.org/10.1016/0009-2509(77)80225-X",
+      "environment_summary": "관형 열분해로(PFR), 액상 나프타 원료, COT 850°C, 스팀/원료 0.6 kg/kg, 체류시간 0.25 s, 1.0–1.7 bar",
+      "parameters": {
+        "inlet_temperature_c": 700.0,
+        "cot_c": 850.0,
+        "pressure_bar": 1.01325,
+        "steam_ratio": 0.6,
+        "residence_time_s": 0.25
+      },
+      "observed": {
+        "primary_key": "ethylene_yield_pct",
+        "primary_label": "에틸렌 수율",
+        "primary_value": 32.5,
+        "primary_range": [30.0, 35.0],
+        "unit": "wt%",
+        "secondary": {"propylene_yield_pct": 14.5, "conversion_pct": 85.0}
+      },
+      "notes": "상용 풀레인지 나프타(C5–C10 PIONA) 코일 기준이며, 8성분 대리조성 JetSurF 2.0 예측과 원료 차이를 감안해 해석해야 합니다."
+    },
+    {
+      "id": "eth_pfr_sundaram_ethane",
+      "product_id": "ethylene",
+      "model_id": "ethane_steam_cracking_pfr",
+      "reactor_type": "PFR",
+      "data_type": "industrial_literature_reference",
+      "title": "상용 에탄 가스 크래커 코일 기준 (COT 840°C)",
+      "citation": "Sundaram & Froment (1977), Chem. Eng. Sci. 32, 601; Plehiers et al. Ethane Furnace Base Case",
+      "doi_or_url": "https://doi.org/10.1016/0009-2509(77)80225-X",
+      "environment_summary": "관형 가스 크래커(PFR), 에탄 주성분 가스 원료, COT 840°C, 1.7 bar, 스팀비 0.35 kg/kg, τ 0.35 s",
+      "parameters": {
+        "inlet_temperature_c": 650.0,
+        "cot_c": 840.0,
+        "pressure_bar": 1.7,
+        "steam_ratio": 0.35,
+        "residence_time_s": 0.35
+      },
+      "observed": {
+        "primary_key": "ethylene_yield_pct",
+        "primary_label": "에틸렌 단일통과 수율",
+        "primary_value": 47.5,
+        "primary_range": [43.0, 52.0],
+        "unit": "wt%",
+        "secondary": {"ethane_conversion_pct": 60.0, "ethylene_molar_selectivity_pct": 82.0}
+      },
+      "notes": "단일 통과 에탄 전환율 약 60%, 에틸렌 선택도 ~80–84% 수준. GRI-Mech 3.0 상세 메커니즘과 비교 시 코일 온도 프로파일 형태 차이를 고려합니다."
+    },
+    {
+      "id": "prop_pfr_lobera_pdh",
+      "product_id": "propylene",
+      "model_id": "propane_dehydrogenation_pfr",
+      "reactor_type": "PFR",
+      "data_type": "peer_reviewed_experimental",
+      "title": "Pt-Sn/Al₂O₃ 고정층 PDH 실험 기준 (610°C)",
+      "citation": "Lobera et al. (2008), Ind. Eng. Chem. Res. 47(23), 9314–9322; Bhasin et al. (2001), Appl. Catal. A 221, 397",
+      "doi_or_url": "https://doi.org/10.1021/ie800848c",
+      "environment_summary": "고정층 촉매 PFR, Pt-Sn/Al₂O₃ 촉매, 600–620°C, 1.0–1.2 bar, H₂/C₃H₈ = 0.4–1.0, WHSV 2–4 h⁻¹",
+      "parameters": {
+        "temperature_c": 610.0,
+        "pressure_bar": 1.2,
+        "h2_to_propane_ratio": 0.4,
+        "whsv_per_h": 3.0
+      },
+      "observed": {
+        "primary_key": "propylene_yield_pct",
+        "primary_label": "프로필렌 질량 수율",
+        "primary_value": 31.0,
+        "primary_range": [28.0, 36.0],
+        "unit": "wt%",
+        "secondary": {"propane_conversion_pct": 35.0, "propylene_selectivity_pct": 92.0}
+      },
+      "notes": "Pt-Sn/Al₂O₃ 신선 촉매(코킹 초기) 기준 90–95% 높은 프로필렌 선택도를 보입니다."
+    },
+    {
+      "id": "prop_cstr_fluidized_pdh",
+      "product_id": "propylene",
+      "model_id": "propane_dehydrogenation_cstr",
+      "reactor_type": "CSTR",
+      "data_type": "peer_reviewed_experimental",
+      "title": "유동층/완전혼합 PDH 반응기 기준 (610°C)",
+      "citation": "Lobera et al. (2008), Ind. Eng. Chem. Res. 47, 9314 — Fluidized-bed PDH Pt-Sn-K/Al₂O₃",
+      "doi_or_url": "https://doi.org/10.1021/ie800848c",
+      "environment_summary": "유동층 완전혼합(CSTR 근사), 연속 촉매 재생·등온 열공급, 610°C, 1.2 bar, H₂/C₃H₈ = 0.4",
+      "parameters": {
+        "temperature_c": 610.0,
+        "pressure_bar": 1.2,
+        "h2_to_propane_ratio": 0.4,
+        "whsv_per_h": 3.0
+      },
+      "observed": {
+        "primary_key": "propylene_yield_pct",
+        "primary_label": "프로필렌 질량 수율",
+        "primary_value": 27.5,
+        "primary_range": [24.0, 31.0],
+        "unit": "wt%",
+        "secondary": {"propane_conversion_pct": 30.0, "propylene_selectivity_pct": 91.0}
+      },
+      "notes": "역혼합(backmixing)으로 동일 공간속도에서 PFR보다 단일통과 전환율이 소폭 낮으나 연속 재생·등온 제어가 유리합니다."
+    },
+    {
+      "id": "prop_pfr_mild_naphtha",
+      "product_id": "propylene",
+      "model_id": "naphtha_steam_cracking_pfr",
+      "reactor_type": "PFR",
+      "data_type": "industrial_literature_reference",
+      "title": "저가혹도 나프타 스팀 크래킹 프로필렌 병산 기준 (COT 805°C)",
+      "citation": "Zimmermann & Walzl, Ullmann's Encyclopedia of Industrial Chemistry — Ethylene/Propylene Mild Cracking",
+      "doi_or_url": "https://doi.org/10.1002/14356007.a10_045.pub3",
+      "environment_summary": "관형 열분해로(PFR), 저가혹도 나프타 운전(COT 800–810°C, 스팀비 0.5, τ 0.22 s)",
+      "parameters": {
+        "inlet_temperature_c": 650.0,
+        "cot_c": 805.0,
+        "pressure_bar": 1.01325,
+        "steam_ratio": 0.5,
+        "residence_time_s": 0.22
+      },
+      "observed": {
+        "primary_key": "propylene_yield_pct",
+        "primary_label": "프로필렌 병산 수율",
+        "primary_value": 15.8,
+        "primary_range": [14.0, 17.5],
+        "unit": "wt%",
+        "secondary": {"ethylene_yield_pct": 28.5, "pe_ratio": 0.55}
+      },
+      "notes": "에틸렌과 프로필렌을 동시에 생산할 때 COT를 낮춰 P/E 비를 높이는 운전 영역입니다."
+    },
+    {
+      "id": "nh3_pfr_dyson_150bar",
+      "product_id": "ammonia",
+      "model_id": "haber_bosch_kinetics_pfr",
+      "reactor_type": "PFR",
+      "data_type": "industrial_literature_reference",
+      "title": "하버-보슈 상용 촉매 합성탑 기준 (150 bar, 400→465°C)",
+      "citation": "Dyson & Simon (1968), Ind. Eng. Chem. Fundam. 7, 605–610; Morud & Skogestad (1998), AIChE J. 44, 888",
+      "doi_or_url": "https://doi.org/10.1021/i160028a013",
+      "environment_summary": "고정층 촉매 합성탑(PFR), 촉진 철(Fe) 촉매, 150 bar, 400→465°C, H₂/N₂ = 3.0, Ar 2 mol%, GHSV 12,000 h⁻¹",
+      "parameters": {
+        "inlet_temperature_c": 400.0,
+        "outlet_temperature_c": 465.0,
+        "pressure_bar": 150.0,
+        "h2_to_n2_ratio": 3.0,
+        "inert_mole_pct": 2.0,
+        "ghsv_per_h": 12000.0
+      },
+      "observed": {
+        "primary_key": "ammonia_yield_pct",
+        "primary_label": "암모니아 단일통과 수율",
+        "primary_value": 23.0,
+        "primary_range": [20.0, 26.0],
+        "unit": "wt%",
+        "secondary": {"ammonia_mole_pct": 14.2, "n2_conversion_pct": 25.0}
+      },
+      "notes": "상용 하버-보슈 합성 루프 단일 통과 기준(출구 NH₃ 13–16 mol%). 실제 플랜트는 미반응 가스 재순환으로 총괄 전환율 >97%를 달성합니다."
+    },
+    {
+      "id": "nh3_pfr_cheema_200bar",
+      "product_id": "ammonia",
+      "model_id": "haber_bosch_kinetics_pfr",
+      "reactor_type": "PFR",
+      "data_type": "industrial_literature_reference",
+      "title": "고압 하버-보슈 3단 합성탑 기준 (200 bar)",
+      "citation": "Cheema & Krewer (2020), Processes 8(1), 38 — Autothermal 3-Bed NH₃ Synthesis Reference",
+      "doi_or_url": "https://doi.org/10.3390/pr8010038",
+      "environment_summary": "고정층 다단 PFR, 200 bar, 400→465°C, H₂/N₂ = 3.0, 평형 접근도 ~80–90%",
+      "parameters": {
+        "inlet_temperature_c": 400.0,
+        "outlet_temperature_c": 465.0,
+        "pressure_bar": 200.0,
+        "h2_to_n2_ratio": 3.0,
+        "inert_mole_pct": 2.0,
+        "ghsv_per_h": 12000.0
+      },
+      "observed": {
+        "primary_key": "ammonia_yield_pct",
+        "primary_label": "암모니아 단일통과 수율",
+        "primary_value": 28.0,
+        "primary_range": [25.0, 31.0],
+        "unit": "wt%",
+        "secondary": {"ammonia_mole_pct": 17.5, "n2_conversion_pct": 30.5}
+      },
+      "notes": "고압(200 bar) 조건에서 평형 상한이 높아져 단일 통과 수율이 상승합니다."
+    },
+    {
+      "id": "meoh_pfr_bussche_50bar",
+      "product_id": "methanol",
+      "model_id": "methanol_synthesis_pfr",
+      "reactor_type": "PFR",
+      "data_type": "peer_reviewed_experimental",
+      "title": "Lurgi / ICI 51-2 고정층 메탄올 합성 기준 (250°C, 50 bar)",
+      "citation": "Vanden Bussche & Froment (1996), J. Catal. 161(1), 1–10",
+      "doi_or_url": "https://doi.org/10.1006/jcat.1996.0156",
+      "environment_summary": "고정층 다관형 PFR, ICI 51-2 Cu/ZnO/Al₂O₃ 촉매, 180–280°C, 15–51 bar(상용 Lurgi ~50–67 bar)",
+      "parameters": {
+        "temperature_c": 250.0,
+        "pressure_bar": 50.0,
+        "h2_mole_pct": 72.0,
+        "co_mole_pct": 12.0,
+        "co2_mole_pct": 6.0,
+        "whsv_per_h": 8.0
+      },
+      "observed": {
+        "primary_key": "methanol_yield_pct",
+        "primary_label": "메탄올 단일통과 수율",
+        "primary_value": 25.0,
+        "primary_range": [22.0, 28.5],
+        "unit": "wt%",
+        "secondary": {"cox_conversion_pct": 39.5, "methanol_mole_pct": 8.3}
+      },
+      "notes": "Vanden Bussche & Froment (1996) 실험 및 Lurgi 상용 합성기 검증 조건(250°C, 50 bar)에 직접 대응합니다."
+    },
+    {
+      "id": "meoh_cstr_lpmeoh_laporte",
+      "product_id": "methanol",
+      "model_id": "methanol_synthesis_cstr",
+      "reactor_type": "CSTR",
+      "data_type": "industrial_literature_reference",
+      "title": "Air Products / U.S. DOE LaPorte LPMEOH™ 액상 슬러리 기포탑 (CSTR, 250°C, 52 bar)",
+      "citation": "Air Products & Chemicals / U.S. DOE LaPorte AFDU Liquid-Phase Methanol (LPMEOH™) Demonstration Report (1996)",
+      "doi_or_url": "https://doi.org/10.1021/ef950198m",
+      "environment_summary": "액상 슬러리 기포탑(완전혼합 CSTR 근사), 미네랄오일 내 Cu/ZnO/Al₂O₃ 현탁, 250–257°C(530 K), 50–55 bar",
+      "parameters": {
+        "temperature_c": 250.0,
+        "pressure_bar": 52.0,
+        "h2_mole_pct": 72.0,
+        "co_mole_pct": 12.0,
+        "co2_mole_pct": 6.0,
+        "whsv_per_h": 8.0
+      },
+      "observed": {
+        "primary_key": "methanol_yield_pct",
+        "primary_label": "슬러리 CSTR 메탄올 수율",
+        "primary_value": 21.5,
+        "primary_range": [18.0, 25.0],
+        "unit": "wt%",
+        "secondary": {"cox_conversion_pct": 33.5, "methanol_mole_pct": 7.0}
+      },
+      "notes": "발열 반응열을 슬러리 오일이 즉시 흡수해 등온 운전이 가능하며, 역혼합으로 인해 동일 촉매량 기준 PFR보다 단일 통과 수율이 소폭 낮습니다."
+    },
+    {
+      "id": "h2_pfr_xufroment_smr",
+      "product_id": "hydrogen",
+      "model_id": "smr_kinetics_pfr",
+      "reactor_type": "PFR",
+      "data_type": "peer_reviewed_experimental",
+      "title": "Xu & Froment 상용 스팀 메탄 개질관 기준 (550→850°C, 20 bar, S/C 3.0)",
+      "citation": "Xu & Froment (1989), AIChE J. 35(1), 88–96",
+      "doi_or_url": "https://doi.org/10.1002/aic.690350109",
+      "environment_summary": "고정층 촉매 개질관(PFR), Ni/MgAl₂O₄ 촉매, 550→850°C, 20 bar, S/C = 3.0, WHSV 2.0 h⁻¹",
+      "parameters": {
+        "inlet_temperature_c": 550.0,
+        "outlet_temperature_c": 850.0,
+        "pressure_bar": 20.0,
+        "steam_to_carbon_ratio": 3.0,
+        "whsv_per_h": 2.0
+      },
+      "observed": {
+        "primary_key": "hydrogen_yield_pct",
+        "primary_label": "수소 질량 수율 (CH₄ 기준)",
+        "primary_value": 34.5,
+        "primary_range": [32.0, 36.5],
+        "unit": "wt%",
+        "secondary": {"methane_conversion_pct": 81.5, "h2_dry_mole_pct": 73.5}
+      },
+      "notes": "상용 수소 개질기 출구(850°C, 20 bar, S/C 3)에서 메탄 전환율 ~80–84%, 건조 가스 수소 농도 ~73–75 mol%에 부합합니다."
+    },
+    {
+      "id": "sm_pfr_sheel_crowe",
+      "product_id": "styrene",
+      "model_id": "ethylbenzene_dehydrogenation_pfr",
+      "reactor_type": "PFR",
+      "data_type": "industrial_literature_reference",
+      "title": "Fe₂O₃-K₂O 촉매 에틸벤젠 탈수소화 고정층 기준 (620°C, 1.1 bar)",
+      "citation": "Sheel & Crowe (1969), Can. J. Chem. Eng. 47, 183; Elnashaie et al. (1993), Chem. Eng. Sci. 48, 3077; ACS IECR (2024)",
+      "doi_or_url": "https://doi.org/10.1016/0009-2509(93)80172-M",
+      "environment_summary": "고정층 촉매 PFR, Fe₂O₃-K₂O 촉매, 600–640°C, 0.8–1.2 bar, 스팀/EB 몰비 10, WHSV 0.3–0.6 h⁻¹",
+      "parameters": {
+        "temperature_c": 620.0,
+        "pressure_bar": 1.1,
+        "steam_to_eb_molar_ratio": 10.0,
+        "whsv_per_h": 0.3
+      },
+      "observed": {
+        "primary_key": "styrene_yield_pct",
+        "primary_label": "스티렌 질량 수율",
+        "primary_value": 42.0,
+        "primary_range": [35.0, 58.0],
+        "unit": "wt%",
+        "secondary": {"eb_conversion_pct": 46.0, "styrene_selectivity_pct": 92.0}
+      },
+      "notes": "상용 다단 스티렌 반응기(중간 재가열 포함)는 총괄 EB 전환율 55–65%, 스티렌 선택도 90–96%를 보이며 단일 단은 약 35–48% 전환율을 나타냅니다."
+    },
+    {
+      "id": "bd_pfr_naphtha_c4",
+      "product_id": "butadiene",
+      "model_id": "naphtha_steam_cracking_pfr",
+      "reactor_type": "PFR",
+      "data_type": "industrial_literature_reference",
+      "title": "나프타 스팀 크래킹 C4 유분 1,3-부타디엔 기준 (COT 835°C)",
+      "citation": "Zimmermann & Walzl, Ullmann's Encyclopedia — Steam Cracking Product Distribution",
+      "doi_or_url": "https://doi.org/10.1002/14356007.a10_045.pub3",
+      "environment_summary": "관형 열분해로(PFR), 사이클로알칸·C6/C7 리치 나프타, COT 835°C, 스팀비 0.55 kg/kg",
+      "parameters": {
+        "inlet_temperature_c": 680.0,
+        "cot_c": 835.0,
+        "pressure_bar": 1.01325,
+        "steam_ratio": 0.55,
+        "residence_time_s": 0.25
+      },
+      "observed": {
+        "primary_key": "butadiene_yield_pct",
+        "primary_label": "1,3-부타디엔 수율",
+        "primary_value": 4.6,
+        "primary_range": [3.8, 5.8],
+        "unit": "wt%",
+        "secondary": {"ethylene_yield_pct": 31.0, "propylene_yield_pct": 14.5}
+      },
+      "notes": "중질·사이클로알칸 함량이 높은 나프타 원료일수록 1,3-부타디엔 수율이 높으며, 에탄 가스 크래킹에서는 거의 생성되지 않습니다."
+    },
+    {
+      "id": "btx_pfr_naphtha_pygas",
+      "product_id": "btx",
+      "model_id": "naphtha_steam_cracking_pfr",
+      "reactor_type": "PFR",
+      "data_type": "industrial_literature_reference",
+      "title": "나프타 열분해 가솔린(Pygas) 벤젠·방향족 기준 (COT 845°C)",
+      "citation": "Zimmermann & Walzl, Ullmann's Encyclopedia — Pyrolysis Gasoline BTX Yield",
+      "doi_or_url": "https://doi.org/10.1002/14356007.a10_045.pub3",
+      "environment_summary": "관형 열분해로(PFR), 나프텐/방향족 함량 높은 나프타 원료, COT 845°C, τ 0.28 s",
+      "parameters": {
+        "inlet_temperature_c": 680.0,
+        "cot_c": 845.0,
+        "pressure_bar": 1.01325,
+        "steam_ratio": 0.55,
+        "residence_time_s": 0.28
+      },
+      "observed": {
+        "primary_key": "benzene_yield_pct",
+        "primary_label": "벤젠 수율",
+        "primary_value": 9.5,
+        "primary_range": [6.5, 13.5],
+        "unit": "wt%",
+        "secondary": {"ethylene_yield_pct": 29.0}
+      },
+      "notes": "원료 내 사이클로헥산·방향족(톨루엔·벤젠) 함량에 따라 열분해 벤젠 수율이 크게 달라집니다."
+    },
+    {
+      "id": "etoac_br_calvar_75c",
+      "product_id": "ethyl_acetate",
+      "model_id": "ethyl_acetate_br",
+      "reactor_type": "BR",
+      "data_type": "peer_reviewed_experimental",
+      "title": "액상 회분식(BR) 초산+에탄올 에스터화 실험 기준 (75°C, 1:1 몰비)",
+      "citation": "Calvar et al. (2007), Chem. Eng. J. 129, 129–137; Ince et al. Catalytic Resin Batch Kinetics (353 K)",
+      "doi_or_url": "https://doi.org/10.1016/j.cej.2006.11.003",
+      "environment_summary": "액상 회분식 반응기(BR), 산 촉매(Amberlyst-15 / H₂SO₄ 5 wt%), 75°C, 1 atm, EtOH/AcOH = 1.0–1.5, 60분",
+      "parameters": {
+        "temperature_c": 75.0,
+        "ethanol_to_acid_ratio": 1.0,
+        "catalyst_wt_pct": 5.0,
+        "batch_time_min": 60.0
+      },
+      "observed": {
+        "primary_key": "ethyl_acetate_yield_pct",
+        "primary_label": "초산에틸 질량 수율",
+        "primary_value": 51.0,
+        "primary_range": [47.0, 55.0],
+        "unit": "wt%",
+        "secondary": {"acid_conversion_pct": 61.5, "equilibrium_conversion_pct": 66.1}
+      },
+      "notes": "등몰(1:1) 조건에서 열역학 평형 전환율은 약 66%(K_eq ≈ 3.8)이며, 60분 회분 반응 시 평형의 90% 이상 도달합니다."
+    },
+    {
+      "id": "etoac_cstr_mdpi_75c",
+      "product_id": "ethyl_acetate",
+      "model_id": "ethyl_acetate_cstr",
+      "reactor_type": "CSTR",
+      "data_type": "peer_reviewed_experimental",
+      "title": "연속 교반탱크(CSTR) 초산에틸 에스터화 비교 기준 (75°C, τ 60분)",
+      "citation": "MDPI Eng. Proc. (2023), 56(1), 236 — Comparative Analysis of Esterification in CSTR and PFR",
+      "doi_or_url": "https://doi.org/10.3390/ASEC2023-15950",
+      "environment_summary": "연속 교반탱크 반응기(CSTR), 액상 75°C, 체류시간 60분, EtOH/AcOH = 1.5, 촉매 5 wt%",
+      "parameters": {
+        "temperature_c": 75.0,
+        "ethanol_to_acid_ratio": 1.5,
+        "catalyst_wt_pct": 5.0,
+        "residence_time_min": 60.0
+      },
+      "observed": {
+        "primary_key": "ethyl_acetate_yield_pct",
+        "primary_label": "초산에틸 질량 수율",
+        "primary_value": 42.5,
+        "primary_range": [38.0, 47.0],
+        "unit": "wt%",
+        "secondary": {"acid_conversion_pct": 62.0}
+      },
+      "notes": "동일 체류시간(60분)에서 CSTR은 출구 낮은 반응물 농도로 운전되므로 BR/PFR보다 전환율이 낮게 나타납니다."
+    },
+    {
+      "id": "meg_pfr_industrial_170c",
+      "product_id": "meg",
+      "model_id": "meg_hydration_pfr",
+      "reactor_type": "PFR",
+      "data_type": "industrial_literature_reference",
+      "title": "상용 무촉매 관형(PFR) 에틸렌옥사이드 수화 공정 기준 (170°C, H₂O/EO 15:1)",
+      "citation": "Rebsdat & Mayer, Ullmann's Encyclopedia — Ethylene Glycol; Fogler, Elements of Chemical Reaction Engineering",
+      "doi_or_url": "https://doi.org/10.1002/14356007.a10_101",
+      "environment_summary": "고압 액상 관형 반응기(PFR), 170°C, 20 bar(액상 유지), 물/EO 몰비 15:1, 체류시간 30분",
+      "parameters": {
+        "temperature_c": 170.0,
+        "water_to_eo_ratio": 15.0,
+        "residence_time_min": 30.0
+      },
+      "observed": {
+        "primary_key": "meg_selectivity_pct",
+        "primary_label": "MEG 몰 선택도",
+        "primary_value": 89.5,
+        "primary_range": [87.0, 92.0],
+        "unit": "%",
+        "secondary": {"eo_conversion_pct": 96.5, "meg_yield_on_eo_pct": 122.0}
+      },
+      "notes": "축차 부반응(EO+MEG→DEG)을 억제하기 위해 과잉 물(12–20:1)과 역혼합이 없는 관형 PFR을 사용하는 것이 상용 표준입니다."
+    },
+    {
+      "id": "meg_cstr_fogler_170c",
+      "product_id": "meg",
+      "model_id": "meg_hydration_cstr",
+      "reactor_type": "CSTR",
+      "data_type": "peer_reviewed_experimental",
+      "title": "연속 교반탱크(CSTR) EO 수화 반응기 비교 기준 (170°C, H₂O/EO 12:1)",
+      "citation": "Fogler, Elements of Chemical Reaction Engineering — CSTR vs PFR Selectivity in EO Hydrolysis",
+      "doi_or_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC11570614/",
+      "environment_summary": "연속 교반탱크 반응기(CSTR), 170°C, 물/EO 몰비 12:1, 체류시간 30분",
+      "parameters": {
+        "temperature_c": 170.0,
+        "water_to_eo_ratio": 12.0,
+        "residence_time_min": 30.0
+      },
+      "observed": {
+        "primary_key": "meg_selectivity_pct",
+        "primary_label": "MEG 몰 선택도",
+        "primary_value": 82.0,
+        "primary_range": [78.0, 86.0],
+        "unit": "%",
+        "secondary": {"eo_conversion_pct": 80.0}
+      },
+      "notes": "CSTR은 내부 MEG 농도가 출구 수준으로 높아 축차 반응(DEG 부생)이 촉진되므로 PFR/BR 대비 MEG 선택도가 낮아집니다."
+    }
+  ]
+}

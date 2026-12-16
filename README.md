@@ -1,6 +1,23 @@
-# 나프타 스팀 크래킹 · 데이터 라이브러리·자율 학습 v1.0
+# FLOWLAB · 다물질 화학 공정 수율 예측 · PFR/CSTR/BR · 공개 문헌 대조 · 데이터 라이브러리
 
-원료 대리성분 조성, 입구/출구 온도, 절대압력, 스팀 비와 체류시간 또는 고정 코일 유량을 바꿔 에틸렌·프로필렌 질량 수율을 계산합니다. 실제 JetSurF 2.0 Caltech 열역학 보정본의 348성분·2163반응을 Cantera 3.2와 SciPy BDF로 적분합니다. 속도계수를 임의로 생성하거나 수율을 학습값처럼 만들지 않습니다.
+초기 실행 시 **1단계: 예측할 화학 물질을 물어보고**, **2단계: 해당 제품이 생산되는 반응기/공정 환경(PFR · CSTR · BR · 열역학 평형)을 추천 순위와 공개 문헌 벤치마크와 함께 제시**한 뒤, **3단계: 선택 환경에 가장 적합한 물리·반응속도론 모델을 자동 로드**하여 수율을 계산·공개 문헌과 대조하고 모든 이력을 내부 데이터 라이브러리(SQLite)에 보존하는 공정 워크벤치입니다.
+
+### 지원 화학 물질 (10종) · 반응기/물리 모델 (24종: PFR · CSTR · BR · 열역학 평형)
+| 대상 화학 물질 | 1순위 추천 환경 | 지원 반응기 환경 | 대표 물리·속도론 모델 및 공개 문헌 기준 |
+| --- | --- | --- | --- |
+| **에틸렌 (C₂H₄)** | **PFR** | PFR | 나프타 스팀 크래킹(JetSurF 2.0, 348성분), 에탄 크래킹(GRI-Mech 3.0) |
+| **프로필렌 (C₃H₆)** | **PFR** | PFR · CSTR · BR | 고정층 PDH(PFR), 유동층 PDH(CSTR), 오토클레이브 PDH(BR), 나프타 병산 |
+| **암모니아 (NH₃)** | **PFR** | PFR · CSTR · 평형 | 하버-보슈 고정층(PFR), Berty 무구배(CSTR), Gillespie-Beattie 평형 |
+| **메탄올 (CH₃OH)** | **PFR** | PFR · CSTR · BR · 평형 | Lurgi 고정층(PFR), Air Products LPMEOH™ 슬러리(CSTR), 고압 배치(BR), 동시 평형 |
+| **수소 · 합성가스 (H₂)** | **PFR** | PFR · CSTR · 평형 | Xu-Froment Ni 촉매 개질관(PFR), 유동층/완전혼합(CSTR), Cantera Gibbs 평형 |
+| **스티렌 (C₈H₈)** | **PFR** | PFR · CSTR · 평형 | Sheel-Crowe/Lee Fe₂O₃-K₂O 고정층(PFR), 유동층(CSTR), 탈수소화 평형 |
+| **1,3-부타디엔 (C₄H₆)** | **PFR** | PFR | 나프타 스팀 크래킹 C4 유분 상세 PFR (에탄 크래킹 비교 포함) |
+| **BTX 방향족 (C₆H₆/C₇H₈)** | **PFR** | PFR · CSTR | 나프타 열분해 가솔린 PFR, EB 탈수소화 PFR/CSTR 방향족 부생 분석 |
+| **초산에틸 (CH₃COOC₂H₅)** | **BR** | BR · CSTR · PFR | 액상 산촉매 피셔 에스터화 회분식(BR, Calvar 문헌 대조), 연속 교반(CSTR), 관형(PFR) |
+| **모노에틸렌 글리콜 (MEG)** | **PFR** | PFR · CSTR · BR | EO 액상 열수화(EO→MEG→DEG 연속 반응) 고선택도 관형(PFR), 교반(CSTR), 회분식(BR) |
+
+> - 모든 반응기 모델은 실제 지배 방정식(PFR: `dF_i/dW = r_i'`, CSTR: `F_{i,0} - F_i + W·r_i'(F_out) = 0`, BR: `dN_i/dt = W·r_i'(N)`, 열역학 평형: `ΔG = 0`)을 SciPy BDF/Hybr 및 Cantera 3.2로 직접 풉니다.
+> - 모든 예측은 **질량 및 원소(C, H, O, N, Ar) 수지 오차 `< 10⁻⁴%`** 검증을 통과해야 반환·저장되며, 10개 제품군 **17건의 공개 피어리뷰·산업 문헌 벤치마크**(`data/public_benchmarks/chemical_benchmarks.json`)와 운전 환경 일치도(%)·문헌 범위를 자동 대조합니다.
 
 ## 설치와 실행
 
@@ -8,10 +25,22 @@ Python 3.12, Node.js 24 환경에서:
 
 ```bash
 bash scripts/install.sh
-bash scripts/start.sh
+bash scripts/start.sh   # 웹 UI 시작 화면 (1단계 물질 → 2단계 생산 환경 추천·선택 → 3단계 예측·문헌 대조)
+bash scripts/cli.sh     # 터미널 대화형 3단계 CLI 실행기
 ```
 
-서버는 기본적으로 내부 포트8000에서 실행됩니다. `YIELD_HOST`, `YIELD_PORT`로 변경할 수 있습니다. 개발 화면은 `cd frontend` 후 `npm run dev`로 실행합니다. 설치는 정확한 Python 패키지 버전과 npm lockfile을 사용합니다. 원본 반응 파일과 변환 결과는 이미 포함돼 있어 시작할 때 외부 메커니즘 다운로드를 하지 않습니다.
+CLI는 비대화형 자동 실행과 **자연어 프롬프트 실행**도 지원합니다:
+
+```bash
+bash scripts/cli.sh --list
+bash scripts/cli.sh --product "초산에틸" --reactor BR --param temperature_c=75
+bash scripts/cli.sh --product "메탄올" --reactor CSTR --param pressure_bar=60
+bash scripts/cli.sh --prompt "MEG PFR이랑 CSTR 비교해줘"
+bash scripts/cli.sh --prompt "암모니아 200bar 450도에서 수율 예측해줘"
+bash scripts/cli.sh --prompt "초산에틸 BR 75도 60분 실측 수율 52.8% 그룹 exp_A로 등록하고 재학습해줘"
+```
+
+서버는 기본적으로 내부 포트 8000에서 실행됩니다. `YIELD_HOST`, `YIELD_PORT`로 변경할 수 있습니다. 개발 화면은 `cd frontend` 후 `npm run dev`로 실행합니다. 설치는 정확한 Python 패키지 버전과 npm lockfile을 사용합니다. 원본 반응 파일과 변환 결과는 이미 포함돼 있어 시작할 때 외부 메커니즘 다운로드를 하지 않습니다.
 
 ```bash
 bash scripts/check.sh
@@ -21,7 +50,28 @@ python scripts/browser_smoke.py
 
 브라우저 검증에는 실행 환경의 Python Playwright와 Chromium이 필요합니다. 원본 CTI는 실행하지 않으며, `prepare_mechanism.py --verify`가 보관한 원본 체크섬·정적 변환·열역학·속도계수를 검증합니다. 재변환은 명시적 `--build`로만 수행합니다.
 
-## 계산 범위
+## 다물질 플랫폼 · 자연어 프롬프트 · 지속 자체 학습 API
+| 경로 | 용도 |
+| --- | --- |
+| `GET /api/platform/products` | 지원 화학 물질 10종, 지원 반응기(PFR/CSTR/BR) 및 추천 모델 목록 |
+| `GET /api/platform/products/{product_id}/environments` | 2단계: 제품별 생산 환경(PFR/CSTR/BR/평형) 추천 순위, 지배식, 트레이드오프, 공개 문헌 벤치마크 |
+| `GET /api/platform/benchmarks` | 17건의 공개 문헌 벤치마크 조회 (`product_id`, `reactor_type`, `model_id` 필터) |
+| `POST /api/platform/recommend` | 자연어·화학식·반응기 유형(`reactor_type`) 기반 최적 모델 점수화·추천 |
+| `GET /api/platform/models/{model_id}/schema` | 선택 모델의 반응기 유형·입력 변수·범위·기본값·반응식 조회 |
+| `POST /api/platform/predict` | 선택(또는 자동 추천) 모델 실행, 공개 문헌 대조, 지속 학습 보정 추정(`learned_estimate`) 및 라이브러리 저장 |
+| `POST /api/platform/sweep` | 단일 운전 변수 민감도 비교 (2~7점) 및 라이브러리 저장 |
+| `POST /api/platform/measurements` | 단건 실측 데이터 즉시 등록 및 기존+신규 데이터 자동 지속 재학습 |
+| `POST /api/platform/library/import` | 다물질 공정 실측자료 일괄 등록 및 자동 지속 재학습 트리거 |
+| `GET /api/platform/learning/status` | 다물질 지속 자체 학습 현황, 활성 보정 모델 버전(v1→v2…) 및 검증 MAE 이력 조회 |
+| `POST /api/platform/learning/train` | 누적 실측 데이터(기존+신규) 기반 수동 지속 재학습 실행 |
+| `POST /api/platform/prompt` | **자연어 프롬프트 명령 실행** (예측·반응기 비교·민감도 스윕·환경 추천·실측 등록 및 재학습·GPU 제어) |
+| `GET /api/platform/prompt/examples` | 실행 가능한 자연어 프롬프트 예시 목록 |
+| `GET /api/platform/compute/status` | 현재 PC의 GPU(NVIDIA CUDA/Apple MPS)·CPU 감지 결과 및 활성 연산 백엔드 조회 |
+| `POST /api/platform/compute/detect` | 연산장치(GPU/CPU) 즉시 재감지 |
+| `PATCH /api/platform/compute/settings` | GPU 가속 활용 ON/OFF 토글 및 선택형 로컬 GPU LLM(Ollama) 설정 저장 |
+| `POST /api/platform/compute/benchmark` | 활성 연산장치 Ridge 행렬 연산 속도 벤치마크 측정 |
+
+## 나프타 스팀 크래킹 계산 범위
 
 - `dF/dt = Q·ω`, `dz/dt = Q/A_c` 또는 `dF/dz = A_c·ω`, `dt/dz = A_c/Q`를 풉니다. `Q=ΣF·RT/P`는 반응에 따라 다시 계산합니다.
 - `residence_time` 기준에서는 실제 시간이 입력이고 길이는 결과입니다. 같은 시간에서 유량을 바꾸면 수율이 같고 길이가 달라질 수 있습니다.
@@ -107,14 +157,36 @@ python scripts/browser_smoke.py
 
 출처와 재사용 조건은 [메커니즘 자료](docs/MECHANISM_SOURCES.md), [공개 실험 검토](docs/PUBLIC_DATA_REVIEW.md)를 참고하세요. 연구 자료 검색 접근 한계는 [추가 조사 기록](docs/NEW_DATA_SEARCH_20261113.md)에 기록했습니다. 코드·입력 파일·수치 검증 통과가 실험 예측 정확도 향상을 의미하지 않습니다.
 
-## Google Antigravity에서 편집하기
+## 검증된 공개 학술논문 실측 데이터 & 지속 학습 정확도 테스트
 
-Python 3.12와 Node.js 24가 설치된 Linux 또는 macOS에서 저장소를 복제하고 Antigravity로 predict-model 폴더 전체를 엽니다. Windows에서는 WSL의 Bash 터미널에서 위 설치 및 실행 명령을 사용하세요.
+기본 상태의 24개 공정 모델은 1차 원리 반응속도·열역학 모델이며, 별도의 머신러닝 가중치가 사전 적용되지 않습니다(`measured = 0`). 추가로 CC-BY 4.0 오픈액세스 학술논문(MDPI *Catalysts*/*Processes*, PMC *Ind. Eng. Chem. Res.*/*J. CO2 Util.*/*ACS Omega*/*Topics in Catalysis*) 및 산업 플랜트 공개 실측 데이터 **50건(20편 문헌 출처)**을 [`data/public_benchmarks/literature_experimental_dataset.json`](data/public_benchmarks/literature_experimental_dataset.json)에 정리하고, 독립 논문·캠페인 교차검증(**Leave-One-Group-Out CV**)으로 정확도를 검증했습니다(`.venv/bin/python scripts/evaluate_literature_learning.py`).
 
+| 물질 · 모델 | 조건 / 독립 논문군 | 원본 물리 MAE | 보정 후 LOGO-CV MAE | 개선율 | 검증 게이트 판정 |
+|---|---:|---:|---:|---:|---|
+| 에틸렌 (나프타 스팀 크래킹 PFR) | 9건 / 4군 | 6.29 wt% | **2.47 wt%** | **+60.8%** | 승인 (`PROMOTE`) |
+| 프로필렌 (나프타 스팀 크래킹 PFR) | 9건 / 4군 | 4.59 wt% | **1.50 wt%** | **+67.3%** | 승인 (`PROMOTE`) |
+| 프로필렌 (프로판 탈수소화 PDH PFR) | 7건 / 5군 | 5.43 wt% | **4.71 wt%** | **+13.2%** | 승인 (`PROMOTE`) |
+| 스티렌 (에틸벤젠 탈수소화 PFR) | 6건 / 3군 | 19.64 wt% | **8.54 wt%** | **+56.5%** | 승인 (`PROMOTE`) |
+| 메탄올 (메탄올 합성 촉매 PFR) | 10건 / 5군 | **1.60 wt%** | 2.16 wt% | -34.6% | 물리기준 유지 (원본 물리 정밀) |
+| 수소 · 합성가스 (SMR PFR) | 9건 / 4군 | **4.66 wt%** | 6.51 wt% | -39.8% | 물리기준 유지 (촉매 편차 보호) |
+
+공개 논문 데이터는 기본 라이브러리에 자동 적재되지 않으며, 원할 때 Web UI의 **「검증된 공개 논문 데이터 불러와 지속 학습」** 버튼, 자연어 프롬프트(`"공개 논문 데이터 불러와서 학습해줘"`), API(`POST /api/platform/learning/import-literature`), 또는 CLI(`--import-literature`)로 선택 적용할 수 있습니다.
+
+## Google Antigravity 및 OpenAI Codex에서 편집하기
+
+Python 3.12와 Node.js 22/24가 설치된 Linux 또는 macOS에서 저장소를 복제하고 프로젝트 폴더 전체(`predict-model`)를 엽니다. Windows에서는 WSL의 Bash 터미널에서 아래 명령을 사용하세요.
+
+### Google Antigravity / VS Code
 명령 팔레트에서 `Tasks: Run Task`를 선택합니다.
+1. 처음에는 **환경 설치**(`bash scripts/install.sh`)로 가상환경을 만들고 프런트엔드를 빌드합니다.
+2. **모델 서버 실행**(`bash scripts/start.sh`) 후 `http://127.0.0.1:8000`에 접속합니다.
+3. `backend` 또는 `frontend/src`를 수정한 뒤 **테스트 및 빌드**(`bash scripts/check.sh`)를 실행합니다. 백엔드 변경 후에는 서버를 종료하고 다시 실행합니다.
 
-1. 처음에는 **환경 설치**로 가상환경을 만들고 프런트엔드를 빌드합니다.
-2. **모델 서버 실행** 후 http://127.0.0.1:8000 에 접속합니다.
-3. backend 또는 frontend/src를 수정한 뒤 **테스트 및 빌드**를 실행합니다. 백엔드 변경 후에는 서버를 종료하고 다시 실행합니다.
+Python 인터프리터를 직접 선택할 때는 프로젝트의 `.venv/bin/python`을 지정하세요.
 
-Python 인터프리터를 직접 선택할 때는 프로젝트의 .venv/bin/python을 지정하세요.
+### OpenAI Codex (Codex CLI · IDE 확장 · Codex Cloud)
+저장소 루트에 Codex 표준 지침 파일인 [`AGENTS.md`](AGENTS.md)가 포함되어 있어, Codex가 저장소를 열면 구조·설치 명령·테스트 명령·과학적 검증 규칙을 자동으로 인식합니다.
+1. **환경 설치**: `bash scripts/install.sh`
+2. **전체 검증 (메커니즘 무결성 + pytest 176건 + 프런트엔드 빌드)**: `bash scripts/check.sh`
+3. **공개 논문 정확도 재평가**: `.venv/bin/python scripts/evaluate_literature_learning.py`
+4. **CLI / 자연어 프롬프트 테스트**: `bash scripts/cli.sh --prompt "공개 논문 정확도 테스트 결과 보여줘"`
