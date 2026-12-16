@@ -29,17 +29,27 @@ from .model_selector import (
 from .process_models import get_model
 from .public_benchmarks import evaluate_against_benchmarks, list_benchmarks
 
-EXAMPLE_PROMPTS: list[dict[str, str]] = [
-    {"label": "단일 수율 예측", "prompt": "암모니아 200bar 450도에서 수율 예측해줘"},
-    {"label": "CSTR 슬러리 예측", "prompt": "메탄올 CSTR로 60bar 250도 수율 계산해줘"},
-    {"label": "반응기(PFR vs CSTR) 비교", "prompt": "MEG PFR이랑 CSTR 비교해줘"},
-    {"label": "운전 변수 민감도 분석", "prompt": "암모니아 압력 100, 150, 200 bar로 민감도 비교해줘"},
-    {"label": "생산 환경 추천 질문", "prompt": "초산에틸은 어떤 반응기 환경에서 생산하는게 좋아?"},
-    {"label": "실측 등록 + 지속 학습", "prompt": "초산에틸 BR 75도 60분 실측 수율 52.8% 그룹 exp_A로 등록하고 재학습해줘"},
-    {"label": "지속 학습 현황 조회", "prompt": "지속 학습 상태랑 보정 모델 현황 알려줘"},
-    {"label": "논문 정확도 테스트 결과", "prompt": "공개 논문 정확도 테스트 결과 보여줘"},
-    {"label": "논문 데이터 학습 적용", "prompt": "공개 논문 데이터 불러와서 학습해줘"},
-    {"label": "공개 문헌 대조 조회", "prompt": "메탄올 공개 문헌 데이터 보여줘"},
+EXAMPLE_PROMPTS: list[dict[str, Any]] = [
+    {"label": "단일 수율 예측", "prompt": "암모니아 200bar 450도에서 수율 예측해줘", "fill_only": False, "mutates_library": False},
+    {"label": "CSTR 슬러리 예측", "prompt": "메탄올 CSTR로 60bar 250도 수율 계산해줘", "fill_only": False, "mutates_library": False},
+    {"label": "반응기(PFR vs CSTR) 비교", "prompt": "MEG PFR이랑 CSTR 비교해줘", "fill_only": False, "mutates_library": False},
+    {"label": "운전 변수 민감도 분석", "prompt": "암모니아 압력 100, 150, 200 bar로 민감도 비교해줘", "fill_only": False, "mutates_library": False},
+    {"label": "생산 환경 추천 질문", "prompt": "초산에틸은 어떤 반응기 환경에서 생산하는게 좋아?", "fill_only": False, "mutates_library": False},
+    {
+        "label": "실측 등록 + 지속 학습 (양식)",
+        "prompt": "초산에틸 BR 75도 60분 실측 수율 <실측값>% 그룹 <실험군ID>로 등록하고 재학습해줘",
+        "fill_only": True,
+        "mutates_library": True,
+    },
+    {"label": "지속 학습 현황 조회", "prompt": "지속 학습 상태랑 보정 모델 현황 알려줘", "fill_only": False, "mutates_library": False},
+    {"label": "논문 정확도 테스트 결과", "prompt": "공개 논문 정확도 테스트 결과 보여줘", "fill_only": False, "mutates_library": False},
+    {
+        "label": "논문 데이터 학습 적용 (입력)",
+        "prompt": "공개 논문 데이터 불러와서 학습해줘",
+        "fill_only": True,
+        "mutates_library": True,
+    },
+    {"label": "공개 문헌 대조 조회", "prompt": "메탄올 공개 문헌 데이터 보여줘", "fill_only": False, "mutates_library": False},
 ]
 
 
@@ -402,9 +412,13 @@ def execute_prompt(
     # ------------------------------------------------------------------
     has_meas_kw = bool(re.search(r"실측|측정값|측정\s*데이터|실험값|관측값|데이터\s*(?:등록|추가|저장)", lower))
     if has_meas_kw:
+        if re.search(r"<[^>]+>", text):
+            raise ValueError(
+                "예시 양식의 <실측값>·<실험군ID> 항목을 실제 측정 데이터와 실험군 ID로 바꾼 뒤 실행해 주세요."
+            )
         obs_val, group_id = _extract_observed_measurement(text)
         if not product_id:
-            raise ValueError("실측 데이터를 등록할 화학 물질을 함께 말씀해 주세요 (예: '초산에틸 BR 75도 60분 실측 수율 52.8% 등록하고 재학습해줘').")
+            raise ValueError("실측 데이터를 등록할 화학 물질을 함께 말씀해 주세요 (예: '초산에틸 BR 75도 60분 실측 수율 <실측값>% 그룹 <실험군ID>로 등록하고 재학습해줘').")
         if obs_val is None:
             raise ValueError("등록할 실측 수율 숫자(%)를 찾지 못했습니다 (예: '실측 수율 23.1%').")
 
@@ -508,10 +522,18 @@ def execute_prompt(
             if product_id and ev.get("product_id") != product_id:
                 continue
             status_tag = "승인(보정 적용)" if ev.get("promoted") else "물리기준 유지"
+            in_cnt = ev.get("cv_in_domain_samples")
+            tot_cnt = ev.get("cv_total_samples")
+            in_grp = ev.get("cv_in_domain_groups")
+            cov_str = (
+                f", 도메인 내 {in_cnt}/{tot_cnt}건·{in_grp}/{ev['independent_groups']}군"
+                if in_cnt is not None and tot_cnt is not None and in_grp is not None
+                else ""
+            )
             lines.append(
                 f"- [{status_tag}] {ev['product_name_ko']} ({ev['model_short_name']}): "
                 f"물리 MAE {ev['baseline_mae']:.2f} → 보정 LOGO-CV MAE {ev['calibrated_logo_cv_mae']:.2f} {ev['unit']} "
-                f"({ev['relative_improvement_pct']:+.1f}%, {ev['distinct_conditions']}조건/{ev['independent_groups']}논문군)"
+                f"({ev['relative_improvement_pct']:+.1f}%, {ev['distinct_conditions']}조건/{ev['independent_groups']}논문군{cov_str})"
             )
         return {
             "intent": "literature_accuracy_report",

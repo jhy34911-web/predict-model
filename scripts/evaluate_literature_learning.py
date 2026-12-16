@@ -32,20 +32,25 @@ def main() -> int:
     )
     if s["import_rejected_rows"]:
         print(f"[WARNING] 거절된 행: {s['import_rejected_rows']}건")
-    print("-" * 88)
+    print("-" * 102)
     print(
-        f"{'물질/모델':38s} | {'행/군':6s} | {'물리 MAE':9s} | {'보정 MAE':9s} | {'개선율':8s} | {'판정':12s}"
+        f"{'물질/모델':38s} | {'행/군':6s} | {'도메인내':10s} | {'물리 MAE':9s} | {'보정 MAE':9s} | {'개선율':8s} | {'판정':12s}"
     )
-    print("-" * 88)
+    print("-" * 102)
     for ev in report["evaluations"]:
         label = f"{ev['product_name_ko']} ({ev['model_short_name'][:18]})"
         cnt = f"{ev['distinct_conditions']}/{ev['independent_groups']}"
+        cov = (
+            f"{ev['cv_in_domain_samples']}/{ev['cv_total_samples']}({ev['cv_in_domain_groups']}군)"
+            if ev.get("cv_in_domain_samples") is not None and ev.get("cv_total_samples") is not None
+            else "N/A"
+        )
         base = f"{ev['baseline_mae']:.2f} {ev['unit']}"
         cal = f"{ev['calibrated_logo_cv_mae']:.2f} {ev['unit']}" if ev["calibrated_logo_cv_mae"] is not None else "N/A"
         imp = f"{ev['relative_improvement_pct']:+.1f}%" if ev["relative_improvement_pct"] is not None else "N/A"
         dec = "PROMOTE" if ev["promoted"] else str(ev["decision"]).upper()
-        print(f"{label:38s} | {cnt:6s} | {base:9s} | {cal:9s} | {imp:8s} | {dec:12s}")
-    print("-" * 88)
+        print(f"{label:38s} | {cnt:6s} | {cov:10s} | {base:9s} | {cal:9s} | {imp:8s} | {dec:12s}")
+    print("-" * 102)
     for ev in report["evaluations"]:
         print(f"\n[{ev['product_id']} / {ev['model_id']}] {ev['interpretation_ko']}")
         for pt in ev["points"]:

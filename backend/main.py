@@ -100,6 +100,20 @@ class PlatformSweepRequest(PlatformPredictRequest):
     values: list[Annotated[float, Field(strict=True, allow_inf_nan=False)]] = Field(min_length=2, max_length=7)
 
 
+class PlantTrainUnit(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    tag: str = Field(default="", max_length=24)
+    status: str = Field(default="online")
+    temp_delta_c: Annotated[float, Field(strict=False, allow_inf_nan=False)] = 0.0
+    load_pct: Annotated[float, Field(strict=False, allow_inf_nan=False)] = 100.0
+
+
+class PlatformPlantTrainRequest(PlatformPredictRequest):
+    topology: str = "parallel"
+    feed_scaling_mode: str = "per_unit_base"
+    units: list[PlantTrainUnit] = Field(min_length=1, max_length=12)
+
+
 class PromptRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     prompt: str = Field(min_length=1, max_length=2000)
@@ -526,6 +540,28 @@ def platform_sweep(request: PlatformSweepRequest):
             "complete": all(r["status"] == "completed" for r in rows),
             "elapsed_s": time.monotonic() - start,
         }
+
+    return _calculate(run)
+
+
+@app.post("/api/platform/plant-train")
+def platform_plant_train(request: PlatformPlantTrainRequest):
+    from .plant_train import simulate_plant_train
+
+    def run():
+        service = learning_service()
+        return simulate_plant_train(
+            library=service.library,
+            product_id=request.product_id,
+            model_id=request.model_id,
+            preference=request.preference,
+            reactor_type=request.reactor_type,
+            parameters=request.parameters,
+            composition=request.composition,
+            topology=request.topology,
+            feed_scaling_mode=request.feed_scaling_mode,
+            units=[u.model_dump() for u in request.units],
+        )
 
     return _calculate(run)
 

@@ -90,6 +90,7 @@ const state = {
   promptInput: '',
   promptBusy: false,
   promptError: '',
+  promptNotice: '',
   promptHistory: [] as Json[],
   promptExamples: [
     { label: '단일 수율 예측', prompt: '암모니아 200bar 450도에서 수율 예측해줘' },
@@ -97,11 +98,21 @@ const state = {
     { label: 'PFR vs CSTR 비교', prompt: 'MEG PFR이랑 CSTR 비교해줘' },
     { label: '압력 민감도 스윕', prompt: '암모니아 압력 100, 150, 200 bar로 민감도 비교해줘' },
     { label: '생산 환경 추천', prompt: '초산에틸은 어떤 반응기 환경에서 생산하는게 좋아?' },
-    { label: '실측 등록 + 지속 학습', prompt: '초산에틸 BR 75도 60분 실측 수율 52.8% 그룹 exp_A로 등록하고 재학습해줘' },
+    {
+      label: '실측 등록 + 지속 학습 (양식)',
+      prompt: '초산에틸 BR 75도 60분 실측 수율 <실측값>% 그룹 <실험군ID>로 등록하고 재학습해줘',
+      fillOnly: true,
+      hint: '실측 등록 양식을 입력창에 채웠습니다. <실측값>과 <실험군ID>를 실제 측정값으로 수정한 뒤 「명령 실행」을 누르세요 (예시 버튼 클릭만으로는 DB에 저장되지 않습니다).',
+    },
     { label: '논문 정확도 테스트 결과', prompt: '공개 논문 정확도 테스트 결과 보여줘' },
-    { label: '공개 논문 데이터 학습', prompt: '공개 논문 데이터 불러와서 학습해줘' },
+    {
+      label: '공개 논문 데이터 학습 (입력)',
+      prompt: '공개 논문 데이터 불러와서 학습해줘',
+      fillOnly: true,
+      hint: '공개 논문 데이터 학습 명령을 입력창에 채웠습니다. 실제 라이브러리에 검증된 논문 실측 50건을 적재·학습하려면 「명령 실행」을 누르세요.',
+    },
     { label: '지속 학습 현황', prompt: '지속 학습 상태랑 보정 모델 현황 알려줘' },
-  ] as { label: string; prompt: string }[],
+  ] as { label: string; prompt: string; fillOnly?: boolean; hint?: string }[],
 
   // Multi-model continual self-learning panel
   continualStatus: null as Json | null,
@@ -123,6 +134,15 @@ const state = {
   llmUrlInput: 'http://127.0.0.1:11434',
   llmModelInput: 'qwen2.5:7b',
 
+  // Multi-reactor Plant Train Builder (1–12 units, Parallel or Series)
+  trainTopology: 'parallel' as 'parallel' | 'series',
+  trainFeedMode: 'per_unit_base' as 'per_unit_base' | 'split_total',
+  trainUnits: [{ tag: 'R-101A', status: 'online' as 'online' | 'standby', temp_delta_c: 0, load_pct: 100 }],
+  selectedUnitIndex: 0,
+  trainResult: null as Json | null,
+  trainBusy: false,
+  trainError: '',
+
   // Naphtha-specific verification & experimental diagnostic
   firstCatalog: null as Json | null,
   firstResult: null as Json | null,
@@ -138,6 +158,13 @@ const escape = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, ch =>
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 const fixed = (value: unknown, digits = 2) => finite(value) ? value.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits }) : '—';
 const scientific = (value: unknown, digits = 3) => finite(value) ? (value === 0 ? '0' : value.toExponential(digits)) : '—';
+function equipmentImageFor(rt: string): string {
+  const code = (rt || 'PFR').toUpperCase();
+  if (code === 'CSTR') return '/assets/equipment/cstr.jpg';
+  if (code === 'BR') return '/assets/equipment/br.jpg';
+  if (code === 'EQUILIBRIUM') return '/assets/equipment/equilibrium.jpg';
+  return '/assets/equipment/pfr.jpg';
+}
 const icon = (name: string) => {
   const paths: Record<string, string> = {
     download: '<path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4"/>',
@@ -179,7 +206,7 @@ async function request(path: string, body?: unknown, method?: 'GET' | 'POST' | '
   } finally { window.clearTimeout(timeout); }
 }
 
-const calculationBusy = () => state.busy || state.firstBusy || state.sweepBusy || state.launcherBusy || state.promptBusy || state.quickMeasBusy || state.computeBusy;
+const calculationBusy = () => state.busy || state.firstBusy || state.sweepBusy || state.launcherBusy || state.promptBusy || state.quickMeasBusy || state.computeBusy || state.trainBusy;
 
 function shortSpecies(name: string) {
   return ({
@@ -239,9 +266,16 @@ function resultStatus() {
 
 function updateResultStatus() {
   const node = document.querySelector('#result-status');
+  const stale = !state.result || state.busy || resultIsStale();
   if (node) {
-    node.classList.toggle('pending', !state.result || state.busy || resultIsStale());
+    node.classList.toggle('pending', stale);
     node.innerHTML = `<i></i>${escape(resultStatus())}`;
+  }
+  const led = document.querySelector('#ribbon-sim-led');
+  if (led) {
+    led.classList.toggle('is-busy', state.busy);
+    led.classList.toggle('is-stale', !state.busy && stale);
+    led.innerHTML = `<i></i>${state.busy ? 'SOLVING…' : !stale ? 'CONVERGED' : state.result ? 'MODIFIED' : 'READY'}`;
   }
 }
 
@@ -280,12 +314,13 @@ function renderPromptConsole() {
         <span class="panel-tag">NATURAL-LANGUAGE AGENT</span>
       </div>
       <form id="prompt-command-form" class="prompt-form">
-        <input id="prompt-command-input" type="text" value="${escape(state.promptInput)}" placeholder="예: 암모니아 200bar 450도에서 수율 예측해줘 / MEG PFR이랑 CSTR 비교해줘 / 초산에틸 BR 75도 실측 52.8% 그룹 exp1 등록하고 재학습해줘" aria-label="자연어 명령 프롬프트 입력" ${calculationBusy() ? 'disabled' : ''} />
+        <input id="prompt-command-input" type="text" value="${escape(state.promptInput)}" placeholder="예: 암모니아 200bar 450도에서 수율 예측해줘 / MEG PFR이랑 CSTR 비교해줘 / 초산에틸 BR 75도 실측 <실측값>% 그룹 <실험군ID> 등록하고 재학습해줘" aria-label="자연어 명령 프롬프트 입력" ${calculationBusy() ? 'disabled' : ''} />
         <button class="button primary" type="submit" ${calculationBusy() ? 'disabled' : ''}>${state.promptBusy ? '<span class="spin"></span>프롬프트 수행 중…' : icon('play') + '명령 실행'}</button>
       </form>
       <div class="prompt-examples">
-        ${state.promptExamples.map(ex => `<button type="button" class="prompt-chip" data-prompt-example="${escape(ex.prompt)}" ${calculationBusy() ? 'disabled' : ''}>${escape(ex.label)}</button>`).join('')}
+        ${state.promptExamples.map((ex, idx) => `<button type="button" class="prompt-chip${ex.fillOnly ? ' is-template' : ''}" data-prompt-example-idx="${idx}" title="${escape(ex.fillOnly ? '클릭 시 실행하지 않고 입력창에만 양식을 채웁니다' : '클릭 시 즉시 조회/예측을 실행합니다')}" ${calculationBusy() ? 'disabled' : ''}>${escape(ex.label)}</button>`).join('')}
       </div>
+      ${state.promptNotice ? `<p class="library-notice" role="status" style="margin-top:10px">${escape(state.promptNotice)}</p>` : ''}
       ${state.promptError ? `<div class="error" role="alert" style="margin-top:10px">${escape(state.promptError)}</div>` : ''}
       ${state.promptHistory.length ? `
         <div class="prompt-feed">
@@ -408,7 +443,7 @@ function renderEnvironmentStep() {
     <section class="env-hero" id="environment-selector">
       <div class="env-hero-head">
         <div>
-          <span class="eyebrow" style="color:#c7e28a">STEP 2 · PRODUCTION ENVIRONMENT SELECTION · ${escape(prod.formula)}</span>
+          <span class="eyebrow" style="color:#7dd3fc">STEP 2 · PRODUCTION ENVIRONMENT SELECTION · ${escape(prod.formula)}</span>
           <h1>${escape(prod.name_ko)} 생산 환경(반응기 유형) 선택</h1>
           <p>${escape(env.recommendation_summary)}</p>
         </div>
@@ -435,13 +470,16 @@ function renderEnvironmentStep() {
             <div>${reactorBadge(item.reactor_type, item.is_recommended)}</div>
             ${item.is_recommended
               ? '<span class="env-rec-badge">★ 1순위 추천 생산 환경</span>'
-              : `<span class="score-pill" style="background:#eef3e7;color:#2b513b">적합도 ${fixed(item.best_score, 1)}점</span>`}
+              : `<span class="score-pill" style="background:var(--primary-soft);color:var(--primary)">적합도 ${fixed(item.best_score, 1)}점</span>`}
           </div>
-          <h3>${escape(item.name_ko)}<small>${escape(item.name_en)}</small></h3>
+          <div style="display:flex;align-items:center;gap:12px">
+            <img class="env-equip-thumb" src="${equipmentImageFor(item.reactor_type)}" alt="${escape(item.reactor_type)} 설비 일러스트" />
+            <h3>${escape(item.name_ko)}<small>${escape(item.name_en)}</small></h3>
+          </div>
           <div class="env-equation">${escape(item.equation_form)}</div>
           <p class="env-rationale"><strong>선정 근거 · 적용 공정:</strong> ${escape(item.why_choose)}</p>
           ${item.tradeoffs ? `<div class="env-tradeoff"><strong>공정 트레이드오프:</strong> ${escape(item.tradeoffs)}</div>` : ''}
-          <div class="env-rationale" style="font-size:11px;color:#5a6d5c"><strong>대표 공정:</strong> ${escape(item.typical_processes)}</div>
+          <div class="env-rationale" style="font-size:11px;color:var(--muted)"><strong>대표 공정:</strong> ${escape(item.typical_processes)}</div>
           <div class="env-bench-box">
             <span class="env-bench-title">이 환경의 공개 문헌 벤치마크 (${item.benchmark_count}건)</span>
             ${item.public_benchmarks.length ? item.public_benchmarks.map(b => `
@@ -633,24 +671,406 @@ function renderChartProfile() {
 
   const px = (v: number) => left + ((v - xMin) / xSpan) * plotW;
   const py = (v: number) => top + (1 - v / yMax) * plotH;
-  const horizontal = [0, 0.25, 0.5, 0.75, 1].map(f => `<line x1="${left}" y1="${py(yMax * f)}" x2="${width - right}" y2="${py(yMax * f)}" stroke="#e9eee1" stroke-dasharray="3 4"/><text x="${left - 8}" y="${py(yMax * f) + 3}" text-anchor="end">${fixed(yMax * f, 0)}</text>`).join('');
+  const horizontal = [0, 0.25, 0.5, 0.75, 1].map(f => `<line x1="${left}" y1="${py(yMax * f)}" x2="${width - right}" y2="${py(yMax * f)}" stroke="#dce4ee" stroke-dasharray="3 3"/><text x="${left - 8}" y="${py(yMax * f) + 3}" text-anchor="end">${fixed(yMax * f, 0)}</text>`).join('');
   const vertical = [0, 0.25, 0.5, 0.75, 1].map(f => {
     const xv = xMin + xSpan * f;
-    return `<text x="${px(xv)}" y="${height - 16}" text-anchor="middle">${fixed(xv, xSpan < 5 ? 2 : 0)}</text>`;
+    return `<line x1="${px(xv)}" y1="${top}" x2="${px(xv)}" y2="${height - bottom}" stroke="#edf2f7"/><text x="${px(xv)}" y="${height - 16}" text-anchor="middle">${fixed(xv, xSpan < 5 ? 2 : 0)}</text>`;
   }).join('');
+  const palette = ['#0f4c81', '#0e7490', '#d97706', '#2563eb'];
   const polylines = series.map((s, idx) => {
     const pts = points.filter(pt => finite(Number(pt.x)) && finite(Number(pt[s.key]))).map(pt => `${px(Number(pt.x)).toFixed(2)},${py(Number(pt[s.key])).toFixed(2)}`).join(' ');
-    return `<polyline data-series="${escape(s.key)}" points="${pts}" fill="none" stroke="${escape(s.color || (idx === 0 ? '#214e38' : idx === 1 ? '#a9bc74' : '#c9964a'))}" stroke-width="2.4" stroke-linejoin="round"/>`;
+    return `<polyline data-series="${escape(s.key)}" points="${pts}" fill="none" stroke="${escape(palette[idx % palette.length])}" stroke-width="2.3" stroke-linejoin="round"/>`;
   }).join('');
 
   return `
     <svg class="chart-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escape(chart.title || '프로파일 차트')}">
+      <rect x="${left}" y="${top}" width="${plotW}" height="${plotH}" fill="#fcfdff" stroke="#cfd8e3" stroke-width="1"/>
       <text x="${left}" y="9">${escape(chart.y_label || '%')}</text>
       ${horizontal}${vertical}${polylines}
       <text x="${width - right}" y="${height - 1}" text-anchor="end">${escape(chart.x_label || '')}</text>
     </svg>
-    <div class="chart-legend">${series.map(s => `<span><i style="background:${escape(s.color || '#214e38')}"></i>${escape(s.label)}</span>`).join('')}</div>
+    <div class="chart-legend">${series.map((s, idx) => `<span><i style="background:${escape(palette[idx % palette.length])}"></i>${escape(s.label)}</span>`).join('')}</div>
   `;
+}
+
+function _extractOperatingSnapshot() {
+  const p = (state.result?.parameters || state.params || {}) as Record<string, unknown>;
+  const num = (keys: string[]): number | null => {
+    for (const k of keys) {
+      const v = Number(p[k]);
+      if (Number.isFinite(v)) return v;
+    }
+    return null;
+  };
+  const tIn = num(['inlet_temperature_c', 'temperature_c']);
+  const tOut = num(['cot_c', 'outlet_temperature_c', 'temperature_c']);
+  const press = num(['pressure_bar']);
+  const feed = num(['feed_rate_kg_h', 'initial_charge_kg', 'initial_eo_kg']);
+  const isBatch = (state.result?.reactor_type || state.activeSchema?.reactor_type || '').toUpperCase() === 'BR';
+  const ratioEntries: [string, string][] = [
+    ['steam_ratio', 'S/O'],
+    ['steam_to_carbon_ratio', 'S/C'],
+    ['steam_to_eb_molar_ratio', 'S/EB'],
+    ['h2_to_propane_ratio', 'H2/C3'],
+    ['water_to_eo_ratio', 'H2O/EO'],
+    ['ethanol_to_acid_ratio', 'EtOH/AcOH'],
+    ['h2_to_n2_ratio', 'H2/N2'],
+  ];
+  let ratioText = '';
+  for (const [key, label] of ratioEntries) {
+    const v = Number(p[key]);
+    if (Number.isFinite(v)) { ratioText = `${label} ${fixed(v, 2)}`; break; }
+  }
+  const timeOrWhsv = num(['residence_time_s']) !== null
+    ? `τ = ${fixed(num(['residence_time_s']), 2)} s`
+    : num(['batch_time_min']) !== null
+      ? `t = ${fixed(num(['batch_time_min']), 0)} min`
+      : num(['whsv_per_h']) !== null
+        ? `WHSV = ${fixed(num(['whsv_per_h']), 2)} h⁻¹`
+        : '';
+  return { tIn, tOut, press, feed, isBatch, ratioText, timeOrWhsv };
+}
+
+function _defaultUnitTag(idx: number, topo: 'parallel' | 'series') {
+  return topo === 'parallel' ? `R-101${String.fromCharCode(65 + idx)}` : `R-${101 + idx}`;
+}
+
+function renderProcessFlowsheet() {
+  const schema = state.activeSchema;
+  const prod = state.recommendation?.product;
+  if (!schema || !prod) return '';
+  const rt = (state.result?.reactor_type || schema.reactor_type || 'PFR').toUpperCase();
+  const snap = _extractOperatingSnapshot();
+  const pm = state.result?.primary_metric;
+  const balance = state.result?.balance || {};
+  const train = state.trainResult;
+  const trainSummary = train?.summary;
+  const isMulti = state.trainUnits.length > 1 || (train && train.units?.length > 1);
+  const useTrain = Boolean(trainSummary) && state.trainUnits.length > 1;
+
+  const displayInMass = useTrain
+    ? trainSummary.total_inlet_mass_kg_h
+    : (balance.inlet_mass_kg_h ?? balance.wet_inlet_mass_kg_h ?? snap.feed);
+  const displayOutMass = useTrain
+    ? trainSummary.total_outlet_mass_kg_h
+    : (balance.outlet_mass_kg_h ?? balance.wet_outlet_mass_kg_h);
+  const displayYield = useTrain ? trainSummary.blended_primary_yield : pm?.value;
+  const displayUnit = (useTrain ? trainSummary.unit : pm?.unit) || 'wt%';
+  const displayMassErr = useTrain ? trainSummary.plant_mass_balance_error_pct : balance.mass_balance_error_pct;
+  const annualKt = useTrain ? trainSummary.annual_capacity_kt_yr : null;
+  const totalProdKgH = useTrain ? trainSummary.total_primary_product_kg_h : null;
+
+  const converged = Boolean(state.result) && !state.busy && !state.trainBusy && !resultIsStale();
+  const ledColor = (state.busy || state.trainBusy) ? '#0f4c81' : converged ? '#16a34a' : '#d97706';
+  const ledLabel = (state.busy || state.trainBusy) ? 'SOLVING' : converged ? 'CONVERGED' : state.result ? 'INPUT MODIFIED' : 'READY';
+
+  const equipImg = equipmentImageFor(rt);
+  const onlineCount = state.trainUnits.filter(u => u.status === 'online').length;
+  const standbyCount = state.trainUnits.length - onlineCount;
+  const unitResults: Json[] = (train && train.units && train.units.length === state.trainUnits.length) ? train.units : [];
+
+  const selIdx = Math.min(state.selectedUnitIndex, state.trainUnits.length - 1);
+  const selUnit = state.trainUnits[selIdx] || state.trainUnits[0];
+
+  const gridClass = state.trainUnits.length === 1
+    ? 'count-1'
+    : state.trainUnits.length === 2
+      ? 'count-2'
+      : state.trainUnits.length === 3
+        ? 'count-3'
+        : 'count-many';
+
+  const renderUnitCard = (u: typeof state.trainUnits[number], idx: number) => {
+    const ur = unitResults[idx];
+    const singleYield = (!isMulti && pm && finite(pm.value)) ? pm.value : null;
+    const unitYield = u.status === 'standby' ? null : (ur && finite(ur.primary_yield) ? ur.primary_yield : singleYield);
+    const unitTemp = ur && finite(ur.operating_temperature_c)
+      ? ur.operating_temperature_c
+      : (snap.tOut !== null ? snap.tOut + u.temp_delta_c : null);
+    const stageGain = (state.trainTopology === 'series' && ur && finite(ur.stage_gain)) ? ur.stage_gain : null;
+    const unitFeed = u.status === 'standby'
+      ? 0
+      : (ur && finite(ur.feed_rate_kg_h) ? ur.feed_rate_kg_h : (!isMulti ? displayInMass : null));
+    const isSel = idx === selIdx && state.trainUnits.length > 1;
+    const deltaStr = u.temp_delta_c !== 0 ? ` (${u.temp_delta_c > 0 ? '+' : ''}${u.temp_delta_c}°C)` : '';
+
+    return `
+      <button type="button" class="pfd-unit-card ${u.status === 'standby' ? 'standby' : ''} ${isSel ? 'selected' : ''}" data-select-unit="${idx}" title="클릭해 ${escape(u.tag)} 개별 운전 조건 편집">
+        <div class="pfd-unit-top">
+          <span class="pfd-unit-tag">${escape(u.tag)}</span>
+          <span class="pfd-unit-status ${u.status === 'standby' ? 'standby' : ''}">${u.status === 'online' ? '● 운전' : '○ 대기'}</span>
+        </div>
+        <div class="pfd-unit-img-wrap">
+          <img class="pfd-equip-img" src="${equipImg}" alt="${escape(rt)} 반응기 ${escape(u.tag)}" />
+        </div>
+        <div class="pfd-unit-yield">
+          <span>${u.status === 'standby' ? 'STANDBY' : finite(unitYield) ? `${fixed(unitYield, 2)} ${escape(displayUnit)}` : '—'}</span>
+          ${stageGain !== null ? `<small>${stageGain >= 0 ? '+' : ''}${fixed(stageGain, 1)}</small>` : ''}
+        </div>
+        <div class="pfd-unit-meta">
+          <span>${unitTemp !== null ? `${fixed(unitTemp, 0)}°C${escape(deltaStr)}` : escape(rt)}</span>
+          <span>${finite(unitFeed) ? `${fixed(unitFeed, 0)} ${snap.isBatch ? 'kg' : 'kg/h'}` : `${fixed(u.load_pct, 0)}%`}</span>
+        </div>
+      </button>`;
+  };
+
+  const reactorBayBody = state.trainTopology === 'series' && state.trainUnits.length > 1
+    ? `<div class="pfd-series-track">
+        ${state.trainUnits.map((u, idx) => `
+          ${renderUnitCard(u, idx)}
+          ${idx < state.trainUnits.length - 1 ? `
+            <div class="pfd-series-arrow" aria-hidden="true">
+              <span>E-${102 + idx}</span>
+              <svg width="26" height="14" viewBox="0 0 26 14"><line x1="0" y1="7" x2="20" y2="7" stroke="#0e7490" stroke-width="2"/><polygon points="18,3 26,7 18,11" fill="#0e7490"/></svg>
+            </div>` : ''}
+        `).join('')}
+      </div>`
+    : `<div class="pfd-reactor-grid ${gridClass}">
+        ${state.trainUnits.map((u, idx) => renderUnitCard(u, idx)).join('')}
+      </div>`;
+
+  const pipeSvg = (color: string) => `<svg width="34" height="16" viewBox="0 0 34 16" aria-hidden="true"><line x1="0" y1="8" x2="26" y2="8" stroke="${color}" stroke-width="2.6"/><polygon points="24,3 34,8 24,13" fill="${color}"/></svg>`;
+
+  return `
+    <section class="panel pfd-panel" id="process-flowsheet">
+      <div class="panel-head">
+        <div>
+          <h2>실제 공정 플랜트 P&amp;ID · 다중 리액터 트레인 (Process Flowsheet)</h2>
+          <small>INDUSTRIAL PLANT MIMIC · ${escape(rt)} EQUIPMENT · MULTI-REACTOR PARALLEL / SERIES TRAIN (1–12 UNITS)</small>
+        </div>
+        <span class="panel-tag" style="color:${ledColor};border-color:${ledColor}44;background:${ledColor}12">● ${ledLabel}</span>
+      </div>
+
+      <div class="pfd-toolbar">
+        <div class="pfd-toolbar-group">
+          <div class="pfd-seg" role="group" aria-label="리액터 배치 방식">
+            <button type="button" class="pfd-seg-btn ${state.trainTopology === 'parallel' ? 'active' : ''}" data-train-topo="parallel" ${calculationBusy() ? 'disabled' : ''}>병렬 트레인 (Parallel)</button>
+            <button type="button" class="pfd-seg-btn ${state.trainTopology === 'series' ? 'active' : ''}" data-train-topo="series" ${calculationBusy() ? 'disabled' : ''}>직렬 다단 (Series)</button>
+          </div>
+          <div class="pfd-stepper" aria-label="리액터 수량 조절">
+            <button type="button" class="pfd-stepper-btn" id="train-remove-unit" title="리액터 1기 제거" ${state.trainUnits.length <= 1 || calculationBusy() ? 'disabled' : ''}>−</button>
+            <span class="pfd-stepper-val">리액터 ${state.trainUnits.length}기 (${onlineCount} 운전${standbyCount ? ` · ${standbyCount} 대기` : ''})</span>
+            <button type="button" class="pfd-stepper-btn" id="train-add-unit" title="리액터 1기 추가 (최대 12기)" ${state.trainUnits.length >= 12 || calculationBusy() ? 'disabled' : ''}>+</button>
+          </div>
+          ${state.trainTopology === 'parallel' && state.trainUnits.length > 1 ? `
+            <select id="train-feed-mode" aria-label="유량 스케일링 기준" style="height:28px;font-size:11px;border:1px solid var(--line);border-radius:4px;padding:0 7px;background:#fff;color:var(--ink)" ${calculationBusy() ? 'disabled' : ''}>
+              <option value="per_unit_base" ${state.trainFeedMode === 'per_unit_base' ? 'selected' : ''}>유닛당 동일 부하 (증설 Scale-up)</option>
+              <option value="split_total" ${state.trainFeedMode === 'split_total' ? 'selected' : ''}>총 유량 분배 (Feed Split)</option>
+            </select>` : ''}
+        </div>
+        <div class="pfd-toolbar-group">
+          <button type="button" class="pfd-preset-btn" data-train-preset="single" ${calculationBusy() ? 'disabled' : ''}>단일 1기</button>
+          <button type="button" class="pfd-preset-btn" data-train-preset="parallel4" ${calculationBusy() ? 'disabled' : ''}>병렬 4기</button>
+          <button type="button" class="pfd-preset-btn" data-train-preset="plant6" ${calculationBusy() ? 'disabled' : ''}>상용 6기 (5운전·1대기)</button>
+          <button type="button" class="pfd-preset-btn" data-train-preset="series3" ${calculationBusy() ? 'disabled' : ''}>직렬 3단</button>
+          ${state.trainUnits.length > 1 ? `
+            <button type="button" class="button primary sim-run-btn" id="train-run-btn" ${calculationBusy() ? 'disabled' : ''}>
+              ${state.trainBusy ? '<span class="spin"></span>트레인 해석 중…' : icon('play') + '트레인 계산'}
+            </button>` : ''}
+        </div>
+      </div>
+
+      <div class="pfd-canvas">
+        ${state.trainError ? `<div class="error" role="alert">${escape(state.trainError)}</div>` : ''}
+        <div class="pfd-mimic-stage">
+          <!-- Zone 1: Feed Charging & Preheater Skid -->
+          <div class="pfd-skid-card feed-skid" data-scroll-target="#conditions" title="클릭 시 운전 조건 스펙으로 이동">
+            <div class="pfd-skid-head">
+              <span class="pfd-skid-tag">${snap.isBatch ? 'V-101 · FEED' : 'E-101 · FEED'}</span>
+              <span class="pfd-skid-sub">${snap.isBatch ? '원료 투입 펌프' : '원료 예열·공급'}</span>
+            </div>
+            <div class="pfd-equip-img-wrap">
+              <img class="pfd-equip-img" src="/assets/equipment/feed_preheater.jpg" alt="원료 공급 펌프 및 예열 열교환기 스키드" />
+            </div>
+            <div class="pfd-readout-list">
+              <div class="pfd-readout-row"><span>유입 온도 T_in</span><strong>${snap.tIn !== null ? `${fixed(snap.tIn, 1)} °C` : '—'}</strong></div>
+              <div class="pfd-readout-row"><span>운전 압력 P</span><strong>${snap.press !== null ? `${fixed(snap.press, 2)} bar` : '1.01 bar'}</strong></div>
+              <div class="pfd-readout-row"><span>${useTrain ? '플랜트 총 유입' : (snap.isBatch ? '1배치 장입량' : '원료 유량')}</span><strong>${finite(displayInMass) ? `${fixed(displayInMass, 0)} ${snap.isBatch ? 'kg' : 'kg/h'}` : '—'}</strong></div>
+              <div class="pfd-readout-row"><span>공급비 / 조건</span><strong style="color:var(--accent)">${escape(snap.ratioText || snap.timeOrWhsv || 'Standard')}</strong></div>
+            </div>
+          </div>
+
+          <!-- Pipe S-101 -->
+          <div class="pfd-pipe">
+            <span>S-101</span>
+            ${pipeSvg('#0f4c81')}
+            ${state.trainUnits.length > 1 && state.trainTopology === 'parallel' ? `<span>1→${onlineCount}</span>` : ''}
+          </div>
+
+          <!-- Zone 2: Multi-Reactor Array -->
+          <div class="pfd-reactor-bay">
+            <div class="pfd-bay-head">
+              <span><strong>${escape(schema.short_name)}</strong> · ${state.trainTopology === 'parallel' ? `병렬 헤더 분배 (${state.trainUnits.length}기 구성)` : `직렬 다단 캐스케이드 (${state.trainUnits.length}단)`}</span>
+              <span>${state.trainUnits.length > 1 ? '각 리액터를 클릭해 개별 ΔT·부하·대기(디코킹) 설정' : '상단 + 버튼으로 실제 공장처럼 5~12기까지 리액터 증설 가능'}</span>
+            </div>
+            ${reactorBayBody}
+          </div>
+
+          <!-- Pipe S-102 -->
+          <div class="pfd-pipe effluent">
+            <span>S-102</span>
+            ${pipeSvg('#0e7490')}
+            ${state.trainUnits.length > 1 && state.trainTopology === 'parallel' ? `<span>${onlineCount}→1</span>` : ''}
+          </div>
+
+          <!-- Zone 3: Quench, Separator & Mass Balance Analyzer Skid -->
+          <div class="pfd-skid-card product-skid" data-scroll-target="#stream-results" title="클릭 시 스트림 결과표로 이동">
+            <div class="pfd-skid-head">
+              <span class="pfd-skid-tag">Q-101 · S-102</span>
+              <span class="pfd-skid-sub">급냉·분리·질량수지</span>
+            </div>
+            <div class="pfd-equip-img-wrap">
+              <img class="pfd-equip-img" src="/assets/equipment/quench_analyzer.jpg" alt="출구 급냉 분리 드럼 및 온라인 분석 스키드" />
+            </div>
+            <div>
+              <div style="font-size:10px;color:var(--muted)">${useTrain ? '플랜트 통합 수율' : `${escape(prod.name_ko)} (${escape(prod.formula)})`}</div>
+              <div class="pfd-product-hero">${finite(displayYield) ? fixed(displayYield, 2) : '—'}<small>${escape(displayUnit)}</small></div>
+            </div>
+            <div class="pfd-readout-list">
+              <div class="pfd-readout-row"><span>총 출구 유량</span><strong>${finite(displayOutMass) ? `${fixed(displayOutMass, 0)} ${snap.isBatch ? 'kg' : 'kg/h'}` : '—'}</strong></div>
+              ${finite(totalProdKgH) ? `<div class="pfd-readout-row"><span>제품 생산량</span><strong style="color:var(--primary)">${fixed(totalProdKgH, 0)} ${snap.isBatch ? 'kg/batch' : 'kg/h'}${finite(annualKt) ? ` (${fixed(annualKt, 1)} kt/y)` : ''}</strong></div>` : ''}
+              <div class="pfd-readout-row"><span>질량수지 오차</span><strong style="color:var(--ok)">${finite(displayMassErr) ? `${scientific(displayMassErr, 1)}% OK` : '—'}</strong></div>
+            </div>
+          </div>
+        </div>
+
+        ${state.trainUnits.length > 1 && selUnit ? `
+          <div class="pfd-inspector" id="pfd-unit-inspector">
+            <span class="pfd-inspector-title">선택 설비 설정 · ${escape(selUnit.tag)}</span>
+            <div class="pfd-inspector-fields">
+              <div class="field">
+                <label class="field-label" for="unit-tag-input">설비 태그</label>
+                <input id="unit-tag-input" type="text" value="${escape(selUnit.tag)}" maxlength="24" ${calculationBusy() ? 'disabled' : ''} />
+              </div>
+              <div class="field">
+                <label class="field-label" for="unit-status-select">운전 상태</label>
+                <select id="unit-status-select" ${calculationBusy() ? 'disabled' : ''}>
+                  <option value="online" ${selUnit.status === 'online' ? 'selected' : ''}>운전 중 (Online)</option>
+                  <option value="standby" ${selUnit.status === 'standby' ? 'selected' : ''}>대기 · 디코킹 (Standby)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label class="field-label" for="unit-temp-delta">개별 온도 편차 ΔT (°C)</label>
+                <input id="unit-temp-delta" type="number" step="1" min="-150" max="150" value="${escape(selUnit.temp_delta_c)}" ${calculationBusy() ? 'disabled' : ''} />
+              </div>
+              <div class="field">
+                <label class="field-label" for="unit-load-pct">${state.trainTopology === 'parallel' ? '부하율 (%)' : '단 비중 (%)'}</label>
+                <input id="unit-load-pct" type="number" step="5" min="10" max="300" value="${escape(selUnit.load_pct)}" ${calculationBusy() ? 'disabled' : ''} />
+              </div>
+            </div>
+            <button type="button" class="button primary sim-run-btn" id="unit-apply-run-btn" ${calculationBusy() ? 'disabled' : ''}>적용 및 트레인 재계산</button>
+          </div>` : ''}
+
+        ${useTrain && unitResults.length ? `
+          <div class="table-wrap" style="margin-top:12px">
+            <table class="stream-table">
+              <thead>
+                <tr>
+                  <th>설비 태그</th>
+                  <th>운전 상태</th>
+                  <th class="num-col">운전 온도 (°C)</th>
+                  <th class="num-col">유입 유량 (${snap.isBatch ? 'kg' : 'kg/h'})</th>
+                  <th class="num-col">${state.trainTopology === 'series' ? '누적 수율' : '유닛 수율'} (${escape(displayUnit)})</th>
+                  <th class="num-col">${state.trainTopology === 'series' ? '단별 증가 (+Δ)' : `제품 생산량 (${snap.isBatch ? 'kg' : 'kg/h'})`}</th>
+                  <th class="num-col">질량수지 오차 (%)</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${unitResults.map(ur => `
+                  <tr>
+                    <td><strong>${escape(ur.tag)}</strong></td>
+                    <td><span class="bench-badge ${ur.status === 'online' ? 'ok' : 'neutral'}">${ur.status === 'online' ? '운전 중' : '대기/정비'}</span></td>
+                    <td class="num-col">${finite(ur.operating_temperature_c) ? fixed(ur.operating_temperature_c, 1) : '—'}${ur.temp_delta_c ? ` (${ur.temp_delta_c > 0 ? '+' : ''}${ur.temp_delta_c})` : ''}</td>
+                    <td class="num-col">${fixed(ur.feed_rate_kg_h, 1)}</td>
+                    <td class="num-col"><strong>${finite(ur.primary_yield) ? fixed(ur.primary_yield, 2) : '—'}</strong></td>
+                    <td class="num-col">${state.trainTopology === 'series' ? (finite(ur.stage_gain) ? `${ur.stage_gain >= 0 ? '+' : ''}${fixed(ur.stage_gain, 2)}` : '—') : fixed(ur.product_mass_kg_h, 1)}</td>
+                    <td class="num-col">${scientific(ur.mass_balance_error_pct, 2)}</td>
+                  </tr>`).join('')}
+              </tbody>
+            </table>
+          </div>` : ''}
+      </div>
+      <div class="pfd-meta-bar">
+        <span>${useTrain && train?.modeling_note ? escape(train.modeling_note) : `<strong>Unit Op:</strong> R-101 (${escape(rt)}) · <strong>Solver:</strong> ${escape(schema.solver_summary)}`}</span>
+        <span><code>${escape(schema.equation_summary)}</code></span>
+      </div>
+    </section>`;
+}
+
+function renderStreamSummaryTable() {
+  if (!state.result) return '';
+  const snap = _extractOperatingSnapshot();
+  const balance = state.result.balance || {};
+  const pm = state.result.primary_metric || {};
+  const est = state.result.learned_estimate;
+  const inMass = balance.inlet_mass_kg_h ?? balance.wet_inlet_mass_kg_h ?? snap.feed;
+  const outMass = balance.outlet_mass_kg_h ?? balance.wet_outlet_mass_kg_h;
+  const massErr = balance.mass_balance_error_pct;
+  const rt = (state.result.reactor_type || state.activeSchema?.reactor_type || 'PFR').toUpperCase();
+
+  return `
+    <section class="panel" id="stream-results">
+      <div class="panel-head">
+        <div>
+          <h2>스트림 물성 · 물질수지 요약 (Stream Results)</h2>
+          <small>MATERIAL STREAM SUMMARY · S-101 FEED VS S-102 EFFLUENT</small>
+        </div>
+        <span class="panel-tag">${escape(rt)} · MASS BAL ${finite(massErr) && Math.abs(massErr) < 1e-4 ? 'PASS' : 'CHECK'}</span>
+      </div>
+      <div class="section-body" style="padding-top:8px">
+        <div class="table-wrap" style="margin-top:4px">
+          <table class="stream-table">
+            <thead>
+              <tr>
+                <th>항목 (Property)</th>
+                <th class="num-col"><span class="stream-tag feed">S-101</span> 유입 (Feed)</th>
+                <th class="num-col"><span class="stream-tag effluent">S-102</span> 출구 (Effluent)</th>
+                <th>단위 (Unit)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>온도 (Temperature)</strong></td>
+                <td class="num-col">${snap.tIn !== null ? fixed(snap.tIn, 2) : '—'}</td>
+                <td class="num-col">${snap.tOut !== null ? fixed(snap.tOut, 2) : '—'}</td>
+                <td>°C</td>
+              </tr>
+              <tr>
+                <td><strong>압력 (Pressure)</strong></td>
+                <td class="num-col">${snap.press !== null ? fixed(snap.press, 3) : '1.013'}</td>
+                <td class="num-col">${snap.press !== null ? fixed(Math.max(0.01, snap.press - Number(state.result.parameters?.pressure_drop_bar || 0)), 3) : '1.013'}</td>
+                <td>bar(a)</td>
+              </tr>
+              <tr>
+                <td><strong>총 질량유량 (Total Mass Flow)</strong></td>
+                <td class="num-col">${fixed(inMass, 2)}</td>
+                <td class="num-col">${fixed(outMass, 2)}</td>
+                <td>kg/h</td>
+              </tr>
+              <tr>
+                <td><strong>${escape(pm.label || '주 생성물 수율')} (원본 물리)</strong></td>
+                <td class="num-col">0.00</td>
+                <td class="num-col"><strong>${fixed(pm.value, 2)}</strong></td>
+                <td>${escape(pm.unit || 'wt%')}</td>
+              </tr>
+              ${est?.status === 'applied' && finite(est.calibrated_value) ? `
+                <tr>
+                  <td><strong>지속 학습 보정 추정 (v${escape(est.version)})</strong></td>
+                  <td class="num-col">—</td>
+                  <td class="num-col"><strong style="color:var(--ok)">${fixed(est.calibrated_value, 2)}</strong></td>
+                  <td>${escape(est.unit || pm.unit || 'wt%')}</td>
+                </tr>` : ''}
+              <tr>
+                <td><strong>질량수지 상대 오차 (Mass Balance Error)</strong></td>
+                <td class="num-col">—</td>
+                <td class="num-col">${scientific(massErr, 2)}</td>
+                <td>%</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>`;
 }
 
 function renderBenchmarkComparison() {
@@ -700,13 +1120,13 @@ function renderBenchmarkComparison() {
                     <td>${reactorBadge(r.reactor_type, r.same_reactor)}</td>
                     <td>
                       <strong>${escape(r.title)}</strong>
-                      <div style="font-size:10px;color:#687a68;margin-top:2px">${escape(r.environment_summary)}</div>
+                      <div style="font-size:10px;color:#5c7087;margin-top:2px">${escape(r.environment_summary)}</div>
                     </td>
                     <td><strong>${fixed(r.environment_match_pct, 0)}%</strong></td>
                     <td><strong>${fixed(r.predicted_value, 2)}</strong> <small>${escape(r.unit)}</small></td>
                     <td>${fixed(r.observed_value, 1)} (${r.observed_range?.[0]}~${r.observed_range?.[1]} ${escape(r.unit)})</td>
                     <td>
-                      <div style="font-size:10px;color:#4a5e4c">${escape(r.citation)}</div>
+                      <div style="font-size:10px;color:#3b4f66">${escape(r.citation)}</div>
                       ${r.doi_or_url ? `<a class="bench-link" href="${escape(r.doi_or_url)}" target="_blank" rel="noopener noreferrer">문헌 링크</a>` : ''}
                     </td>
                   </tr>
@@ -731,13 +1151,14 @@ function renderResults() {
     <div class="results" id="results">
       <div class="result-header">
         <span id="result-status" class="status ${!state.result || state.busy || resultIsStale() ? 'pending' : ''}"><i></i>${escape(resultStatus())}</span>
-        <span>${state.lastCalculated ? `${escape(state.lastCalculated)} · ${fixed(solver.runtime_s, 3)} s` : 'REAL KINETICS & THERMODYNAMICS'}</span>
+        <span style="font-family:var(--font-mono);font-size:10px">${state.lastCalculated ? `${escape(state.lastCalculated)} · ${fixed(solver.runtime_s, 3)} s` : 'REAL KINETICS & THERMODYNAMICS'}</span>
       </div>
       ${renderDynamicKpis()}
       <div class="charts">
         <section class="panel"><div class="panel-head"><div><h2>출구 생성물 분포</h2><small>PRODUCT DISTRIBUTION</small></div><span class="panel-tag">wt% / mol%</span></div><div class="chart-body">${renderProductBars()}</div></section>
         <section class="panel"><div class="panel-head"><div><h2>${escape(state.result?.chart_profile?.title || '반응 프로파일')}</h2><small>CALCULATED PROFILE</small></div><span class="panel-tag">${escape(rt)}</span></div><div class="chart-body">${renderChartProfile()}</div></section>
       </div>
+      ${renderStreamSummaryTable()}
       <div class="balances">
         <div class="balance"><span>전체 유입 질량유량</span><strong>${fixed(inMass, 1)}<small>kg/h</small></strong></div>
         <div class="balance"><span>전체 출구 질량유량</span><strong>${fixed(outMass, 1)}<small>kg/h</small></strong></div>
@@ -833,19 +1254,20 @@ function renderLearnedEstimate() {
             </table>
           </div>` : ''}
         ${state.literatureReport?.evaluations?.length ? `
-          <div style="margin-top:16px;padding-top:14px;border-top:1px solid #e6ece0">
+          <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--line-soft)">
             <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;margin-bottom:8px">
-              <strong style="font-size:12px;color:#14392e">검증된 공개 학술논문 실측 데이터 · 독립 논문 교차검증(LOGO-CV) 정확도 테스트</strong>
-              <small style="font-size:11px;color:#5f7061">총 ${escape(state.literatureReport.summary?.total_experimental_rows)}건 · ${escape(state.literatureReport.summary?.unique_literature_sources)}편 문헌 · 승인 ${escape(state.literatureReport.summary?.promoted_model_pairs)}개 / 물리기준 유지 ${escape(state.literatureReport.summary?.kept_physics_baseline_pairs)}개</small>
+              <strong style="font-size:12px;color:var(--ink)">검증된 공개 학술논문 실측 데이터 · 도메인 제한 독립 논문 교차검증(LOGO-CV) 정확도 테스트</strong>
+              <small style="font-size:11px;color:var(--muted)">총 ${escape(state.literatureReport.summary?.total_experimental_rows)}건 · ${escape(state.literatureReport.summary?.unique_literature_sources)}편 문헌 · 승인 ${escape(state.literatureReport.summary?.promoted_model_pairs)}개 / 물리기준 유지 ${escape(state.literatureReport.summary?.kept_physics_baseline_pairs)}개</small>
             </div>
             <div class="table-wrap">
               <table>
-                <thead><tr><th>물질 · 모델</th><th>조건 / 논문군</th><th>원본 물리 MAE</th><th>보정 LOGO-CV MAE</th><th>개선율</th><th>검증 판정</th></tr></thead>
+                <thead><tr><th>물질 · 모델</th><th>조건 / 논문군</th><th>도메인 내 검증</th><th>원본 물리 MAE</th><th>보정 LOGO-CV MAE</th><th>개선율</th><th>검증 판정</th></tr></thead>
                 <tbody>
                   ${(state.literatureReport.evaluations as Json[]).map(ev => `
                     <tr>
                       <td><strong>${escape(ev.product_name_ko)}</strong> · ${escape(ev.model_short_name)}</td>
                       <td>${escape(ev.distinct_conditions)}건 / ${escape(ev.independent_groups)}군</td>
+                      <td>${ev.cv_in_domain_samples != null && ev.cv_total_samples != null ? `${escape(ev.cv_in_domain_samples)}/${escape(ev.cv_total_samples)}건 (${escape(ev.cv_in_domain_groups ?? 0)}군)` : '—'}</td>
                       <td>${fixed(ev.baseline_mae, 2)} ${escape(ev.unit)}</td>
                       <td><strong>${finite(ev.calibrated_logo_cv_mae) ? fixed(ev.calibrated_logo_cv_mae, 2) : '—'}</strong> ${escape(ev.unit)}</td>
                       <td>${finite(ev.relative_improvement_pct) ? `${ev.relative_improvement_pct >= 0 ? '+' : ''}${fixed(ev.relative_improvement_pct, 1)}%` : '—'}</td>
@@ -954,8 +1376,8 @@ function renderComputeSection() {
       <div class="section-body">
         <div class="compute-controls-bar">
           <div>
-            <strong style="font-size:13px;color:#143b2e">${escape(st?.active_label || '연산장치 상태를 불러오는 중입니다…')}</strong>
-            <div style="font-size:11px;color:#586d5c;margin-top:3px">${escape(st?.status_note || '')}</div>
+            <strong style="font-size:13px;color:var(--ink)">${escape(st?.active_label || '연산장치 상태를 불러오는 중입니다…')}</strong>
+            <div style="font-size:11px;color:var(--muted);margin-top:3px">${escape(st?.status_note || '')}</div>
           </div>
           <div class="compute-btn-group">
             <button type="button" class="button ${gpuEnabled ? 'gpu-on' : ''}" id="toggle-gpu-btn" ${calculationBusy() ? 'disabled' : ''}>
@@ -1031,7 +1453,7 @@ function renderWorkbench() {
     <header class="heading">
       <div>
         <span class="eyebrow">${escape(prod?.group || 'CHEMICAL PROCESS')} · ${escape(prod?.formula || '')} · ${escape(state.activeSchema?.reactor_type || 'PFR')}</span>
-        <h1>${escape(prod?.name_ko || '수율 예측')} 수율 예측 워크벤치</h1>
+        <h1>${escape(prod?.name_ko || '수율 예측')} 공정 시뮬레이션 워크벤치</h1>
         <p>${escape(prod?.summary || '')}</p>
       </div>
       <div class="heading-actions">
@@ -1039,12 +1461,13 @@ function renderWorkbench() {
         <button class="button" id="export-result" ${!state.result ? 'disabled' : ''}>${icon('download')}결과 JSON 내보내기</button>
       </div>
     </header>
+    ${renderProcessFlowsheet()}
     ${renderSelectorBanner()}
-    ${renderPromptConsole()}
     ${state.error ? `<div class="error" role="alert">${escape(state.error)}</div>` : ''}
     <div class="workspace">${renderDynamicControls()}${renderResults()}</div>
     ${renderLearnedEstimate()}
     ${renderSweepSection()}
+    ${renderPromptConsole()}
     ${renderNaphthaExtraSections()}
     ${renderComputeSection()}
     ${renderLibrarySection()}
@@ -1057,56 +1480,80 @@ function renderWorkbench() {
 
 function render() {
   const activeProd = state.view === 'workbench' ? state.recommendation?.product : state.envData?.product;
+  const isSolved = state.view === 'workbench' && Boolean(state.result) && !state.busy && !resultIsStale();
+  const ledClass = state.busy ? 'is-busy' : isSolved ? '' : 'is-stale';
+  const ledText = state.busy ? 'SOLVING…' : isSolved ? 'CONVERGED' : state.result ? 'MODIFIED' : 'READY';
+  const massErr = state.result?.balance?.mass_balance_error_pct;
+  const activeRt = state.result?.reactor_type || state.activeSchema?.reactor_type || '';
+
   app.innerHTML = `
     <div class="shell">
       <aside class="sidebar">
         <a class="brand" href="#" id="brand-home" style="text-decoration:none">
           <span class="brand-mark">∿</span>
-          <span>FLOWLAB<small>CHEMICAL YIELD AI</small></span>
+          <span>FLOWLAB<small>PROCESS SIMULATOR</small></span>
         </a>
-        <div class="nav-label">WORKFLOW</div>
+        <div class="nav-label">SIMULATION TREE</div>
         <nav>
-          <a class="nav-link ${state.view === 'launcher' ? 'active' : ''}" href="#substance-launcher" id="nav-launcher"><span class="nav-dot"></span>1. 물질 선택</a>
-          <a class="nav-link" href="#prompt-console"><span class="nav-dot"></span>자연어 프롬프트 실행</a>
-          ${state.envData ? `<a class="nav-link ${state.view === 'environment' ? 'active' : ''}" href="#environment-selector" id="nav-environment"><span class="nav-dot"></span>2. 생산 환경 (${escape(state.envData.product.name_ko)})</a>` : ''}
+          <a class="nav-link ${state.view === 'launcher' ? 'active' : ''}" href="#substance-launcher" id="nav-launcher"><span class="nav-dot ${state.view !== 'launcher' ? 'is-ok' : ''}"></span>1. Components (물질)</a>
+          ${state.envData ? `<a class="nav-link ${state.view === 'environment' ? 'active' : ''}" href="#environment-selector" id="nav-environment"><span class="nav-dot ${state.view === 'workbench' ? 'is-ok' : ''}"></span>2. Flowsheet (${escape(state.envData.product.name_ko)})</a>` : ''}
           ${state.view === 'workbench' ? `
-            <a class="nav-link active" href="#conditions"><span class="nav-dot"></span>3. 수율 예측 · 문헌 대조</a>
-            <a class="nav-link" href="#continual-learning"><span class="nav-dot"></span>지속 자체 학습</a>
-            <a class="nav-link" href="#sensitivity"><span class="nav-dot"></span>변수 민감도 비교</a>
+            <a class="nav-link active" href="#process-flowsheet"><span class="nav-dot ${isSolved ? 'is-ok' : ''}"></span>3. PFD 공정 흐름도</a>
+            <a class="nav-link" href="#conditions"><span class="nav-dot"></span>R-101 운전 조건 스펙</a>
+            <a class="nav-link" href="#stream-results"><span class="nav-dot ${isSolved ? 'is-ok' : ''}"></span>S-102 스트림 · 결과표</a>
+            <a class="nav-link" href="#sensitivity"><span class="nav-dot"></span>Sensitivity (민감도)</a>
+            <a class="nav-link" href="#public-benchmarks"><span class="nav-dot"></span>공개 문헌 벤치마크</a>
+            <a class="nav-link" href="#continual-learning"><span class="nav-dot"></span>지속 학습 · LOGO-CV</a>
           ` : ''}
-          <a class="nav-link" href="#compute-settings"><span class="nav-dot"></span>연산장치 (GPU/CPU) 설정</a>
-          <a class="nav-link" href="#data-library"><span class="nav-dot"></span>내부 데이터 라이브러리</a>
+          <a class="nav-link" href="#prompt-console"><span class="nav-dot"></span>AI 프롬프트 콘솔</a>
+          <a class="nav-link" href="#compute-settings"><span class="nav-dot"></span>연산장치 (GPU/CPU)</a>
+          <a class="nav-link" href="#data-library"><span class="nav-dot"></span>데이터 라이브러리</a>
         </nav>
-        <div class="nav-label" style="margin-top:20px">PRODUCTS (${state.products.length})</div>
+        <div class="nav-label" style="margin-top:16px">COMPONENTS (${state.products.length})</div>
         <div class="sidebar-product-list">
           ${state.products.map(p => `
             <button type="button" class="sidebar-product-btn ${activeProd?.id === p.id ? 'active' : ''}" data-select-product="${escape(p.id)}" ${calculationBusy() ? 'disabled' : ''}>
-              <span>${escape(p.name_ko)}</span><small>${escape(p.recommended_reactor)}</small>
+              <span>${escape(p.name_ko)}</span><small>${escape(p.formula)} · ${escape(p.recommended_reactor)}</small>
             </button>
           `).join('')}
         </div>
         <div class="sidebar-bottom">
-          <strong>PFR · CSTR · BR ENGINE</strong>
+          <strong>THERMO &amp; KINETICS KERNEL</strong>
           Cantera 3.2 · SciPy BDF · Hybr<br/>
-          공개 문헌 17건 대조 + 내부 SQLite 라이브러리 자동 보존
+          Mass Balance &lt; 10⁻⁴% · SQLite DB
         </div>
       </aside>
       <main>
         <div class="topbar">
           <div class="breadcrumb">
-            <span>화학 공정 플랫폼</span><span>/</span>
+            <span>FLOWLAB Simulator</span><span>/</span>
             ${state.view === 'workbench' && activeProd
-              ? `<span>${escape(activeProd.name_ko)}</span><span>/</span><span>${escape(state.activeSchema?.reactor_type || '')}</span><span>/</span><strong>${escape(state.activeSchema?.short_name || '')}</strong>`
+              ? `<span>${escape(activeProd.name_ko)}</span><span>/</span><span>${escape(activeRt)}</span><span>/</span><strong>${escape(state.activeSchema?.short_name || '')}</strong>`
               : state.view === 'environment' && activeProd
-                ? `<span>${escape(activeProd.name_ko)}</span><span>/</span><strong>2단계 · 생산 환경(반응기) 선택</strong>`
-                : '<strong>1단계 · 예측 물질 선택</strong>'}
+                ? `<span>${escape(activeProd.name_ko)}</span><span>/</span><strong>2단계 · 반응기 환경 선택</strong>`
+                : '<strong>1단계 · 성분 · 물질 선택</strong>'}
           </div>
-          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+          <div class="sim-ribbon-actions">
+            ${state.view === 'workbench' ? `
+              <span class="sim-led ${ledClass}" id="ribbon-sim-led"><i></i>${ledText}</span>
+              <button type="button" class="button primary sim-run-btn" id="ribbon-run-btn" ${calculationBusy() ? 'disabled' : ''}>${state.busy ? '<span class="spin"></span>계산 중' : icon('play') + 'Run'}</button>
+            ` : ''}
             ${renderComputePill()}
             <span class="version">FLOWLAB v2.2</span>
           </div>
         </div>
         ${state.view === 'launcher' ? renderLauncher() : state.view === 'environment' ? renderEnvironmentStep() : renderWorkbench()}
+        <div class="sim-statusbar" role="status" aria-label="시뮬레이션 상태 표시줄">
+          <div class="sim-statusbar-group">
+            <span class="sim-statusbar-item"><i class="sim-statusbar-dot ${state.view === 'workbench' && !isSolved ? 'pending' : ''}"></i>${state.view === 'workbench' ? (isSolved ? 'Results Available' : state.busy ? 'Solving Equations…' : 'Input Modified / Ready') : 'Simulator Ready'}</span>
+            ${state.view === 'workbench' && activeRt ? `<span class="sim-statusbar-item">Unit: R-101 (${escape(activeRt)})</span>` : ''}
+            ${state.view === 'workbench' && finite(massErr) ? `<span class="sim-statusbar-item">Mass Bal Err: ${scientific(massErr, 1)}%</span>` : ''}
+          </div>
+          <div class="sim-statusbar-group">
+            <span class="sim-statusbar-item">Kernel: Cantera 3.2 / SciPy BDF</span>
+            <span class="sim-statusbar-item">${state.computeStatus?.using_gpu ? `Device: ${escape(state.computeStatus.active_device)}` : 'Device: CPU'}</span>
+          </div>
+        </div>
         <footer class="footer">
           <span>Cantera 3.2 · SciPy BDF/Hybr · PFR / CSTR / BR / Gibbs Equilibrium<br/>모든 모델은 질량·원소 수지 검증(&lt;10⁻⁴%)을 통과한 결과와 공개 문헌 대조를 함께 제공합니다.</span>
           <span>내부 데이터 라이브러리(SQLite) 자동 저장 · 백업/복원 지원<br/>터미널 실행기: bash scripts/cli.sh</span>
@@ -1204,9 +1651,97 @@ function applyCandidateModel(candidate: CandidateModel, overrideParams?: Record<
   state.sweep = null;
   state.sweepError = '';
   state.error = '';
+  state.trainResult = null;
+  state.trainError = '';
   const defSweep = defaultSweepFor(candidate.schema);
   state.sweepVariable = defSweep.variable;
   state.sweepValues = defSweep.values;
+}
+
+async function runPlantTrain() {
+  if (state.trainBusy || state.busy || !state.recommendation || !state.activeSchema) return;
+  if (state.trainUnits.length <= 1) {
+    state.trainResult = null;
+    state.trainError = '';
+    render();
+    return;
+  }
+  if (state.activeSchema.supports_composition) {
+    const total = Object.values(state.composition).reduce((sum, val) => sum + Number(val || 0), 0);
+    if (!Number.isFinite(total) || Math.abs(total - 100) > 1e-6) {
+      state.trainError = `원료 질량 조성 합계가 100%여야 합니다. 현재 합계: ${fixed(total, 3)}%.`;
+      render();
+      return;
+    }
+  }
+  state.trainBusy = true;
+  state.trainError = '';
+  render();
+  try {
+    const body: Json = {
+      product_id: state.recommendation.product.id,
+      model_id: state.activeModelId,
+      preference: state.preference,
+      reactor_type: state.activeSchema.reactor_type || state.selectedReactorType || undefined,
+      parameters: state.params,
+      topology: state.trainTopology,
+      feed_scaling_mode: state.trainFeedMode,
+      units: state.trainUnits,
+    };
+    if (state.activeSchema.supports_composition) {
+      body.composition = Object.entries(state.composition).map(([species, weight_pct]) => ({ species, weight_pct }));
+    }
+    state.trainResult = await request('/api/platform/plant-train', body);
+  } catch (err) {
+    state.trainError = err instanceof Error ? err.message : String(err);
+  } finally {
+    state.trainBusy = false;
+    render();
+  }
+}
+
+function applyTrainPreset(preset: string) {
+  if (calculationBusy()) return;
+  if (preset === 'single') {
+    state.trainTopology = 'parallel';
+    state.trainUnits = [{ tag: 'R-101A', status: 'online', temp_delta_c: 0, load_pct: 100 }];
+    state.selectedUnitIndex = 0;
+    state.trainResult = null;
+    state.trainError = '';
+    render();
+    return;
+  }
+  if (preset === 'parallel4') {
+    state.trainTopology = 'parallel';
+    state.trainUnits = [0, 1, 2, 3].map(i => ({
+      tag: _defaultUnitTag(i, 'parallel'),
+      status: 'online' as const,
+      temp_delta_c: 0,
+      load_pct: 100,
+    }));
+    state.selectedUnitIndex = 0;
+  } else if (preset === 'plant6') {
+    state.trainTopology = 'parallel';
+    state.trainUnits = [0, 1, 2, 3, 4, 5].map(i => ({
+      tag: _defaultUnitTag(i, 'parallel'),
+      status: i === 5 ? ('standby' as const) : ('online' as const),
+      temp_delta_c: i === 1 ? 5 : i === 2 ? -5 : 0,
+      load_pct: 100,
+    }));
+    state.selectedUnitIndex = 0;
+  } else if (preset === 'series3') {
+    state.trainTopology = 'series';
+    state.trainUnits = [0, 1, 2].map(i => ({
+      tag: _defaultUnitTag(i, 'series'),
+      status: 'online' as const,
+      temp_delta_c: 0,
+      load_pct: 100,
+    }));
+    state.selectedUnitIndex = 0;
+  }
+  state.trainResult = null;
+  render();
+  void runPlantTrain();
 }
 
 async function runPrediction() {
@@ -1240,6 +1775,9 @@ async function runPrediction() {
   } finally {
     state.busy = false;
     render();
+    if (state.trainUnits.length > 1 && !state.error) {
+      void runPlantTrain();
+    }
     void refreshLibrary();
     void loadProducts();
   }
@@ -1327,6 +1865,7 @@ async function runPromptCommand(rawPrompt?: string) {
   state.promptInput = promptText;
   state.promptBusy = true;
   state.promptError = '';
+  state.promptNotice = '';
   render();
   try {
     const ctx = state.view === 'workbench' && state.recommendation
@@ -1561,6 +2100,98 @@ function bind() {
       void openEnvironmentStep(state.recommendation.product.id);
     }
   });
+  document.querySelector('#ribbon-run-btn')?.addEventListener('click', () => {
+    if (!calculationBusy() && state.view === 'workbench') {
+      void runPrediction();
+    }
+  });
+  document.querySelectorAll<HTMLElement | SVGElement>('[data-scroll-target]').forEach(el => el.addEventListener('click', () => {
+    const sel = el.dataset.scrollTarget;
+    if (sel) document.querySelector(sel)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }));
+
+  // Multi-reactor Plant Train Builder events
+  document.querySelectorAll<HTMLButtonElement>('[data-train-topo]').forEach(btn => btn.addEventListener('click', () => {
+    if (calculationBusy()) return;
+    const next = btn.dataset.trainTopo as 'parallel' | 'series';
+    if (!next || next === state.trainTopology) return;
+    state.trainTopology = next;
+    state.trainUnits = state.trainUnits.map((u, idx) => ({ ...u, tag: _defaultUnitTag(idx, next) }));
+    if (next === 'series' && state.trainUnits.length < 2) {
+      state.trainUnits.push({ tag: _defaultUnitTag(1, 'series'), status: 'online', temp_delta_c: 0, load_pct: 100 });
+    }
+    state.trainResult = null;
+    render();
+    if (state.trainUnits.length > 1) void runPlantTrain();
+  }));
+  document.querySelector('#train-add-unit')?.addEventListener('click', () => {
+    if (calculationBusy() || state.trainUnits.length >= 12) return;
+    const idx = state.trainUnits.length;
+    state.trainUnits = [
+      ...state.trainUnits,
+      { tag: _defaultUnitTag(idx, state.trainTopology), status: 'online', temp_delta_c: 0, load_pct: 100 },
+    ];
+    state.selectedUnitIndex = idx;
+    state.trainResult = null;
+    render();
+    void runPlantTrain();
+  });
+  document.querySelector('#train-remove-unit')?.addEventListener('click', () => {
+    if (calculationBusy() || state.trainUnits.length <= 1) return;
+    state.trainUnits = state.trainUnits.slice(0, -1);
+    if (state.trainUnits.every(u => u.status === 'standby')) {
+      state.trainUnits[0].status = 'online';
+    }
+    state.selectedUnitIndex = Math.min(state.selectedUnitIndex, state.trainUnits.length - 1);
+    state.trainResult = null;
+    render();
+    if (state.trainUnits.length > 1) void runPlantTrain();
+  });
+  document.querySelector<HTMLSelectElement>('#train-feed-mode')?.addEventListener('change', e => {
+    state.trainFeedMode = (e.target as HTMLSelectElement).value as 'per_unit_base' | 'split_total';
+    state.trainResult = null;
+    render();
+    if (state.trainUnits.length > 1) void runPlantTrain();
+  });
+  document.querySelectorAll<HTMLButtonElement>('[data-train-preset]').forEach(btn => btn.addEventListener('click', () => {
+    const preset = btn.dataset.trainPreset;
+    if (preset) applyTrainPreset(preset);
+  }));
+  document.querySelector('#train-run-btn')?.addEventListener('click', () => {
+    void runPlantTrain();
+  });
+  document.querySelectorAll<HTMLButtonElement>('[data-select-unit]').forEach(btn => btn.addEventListener('click', () => {
+    const idx = Number(btn.dataset.selectUnit);
+    if (Number.isFinite(idx) && idx >= 0 && idx < state.trainUnits.length) {
+      if (state.trainUnits.length === 1) {
+        document.querySelector('#conditions')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
+      state.selectedUnitIndex = idx;
+      render();
+    }
+  }));
+  document.querySelector<HTMLInputElement>('#unit-tag-input')?.addEventListener('input', e => {
+    const u = state.trainUnits[state.selectedUnitIndex];
+    if (u) u.tag = (e.target as HTMLInputElement).value;
+  });
+  document.querySelector<HTMLSelectElement>('#unit-status-select')?.addEventListener('change', e => {
+    const u = state.trainUnits[state.selectedUnitIndex];
+    if (u) u.status = (e.target as HTMLSelectElement).value as 'online' | 'standby';
+  });
+  document.querySelector<HTMLInputElement>('#unit-temp-delta')?.addEventListener('input', e => {
+    const u = state.trainUnits[state.selectedUnitIndex];
+    const v = Number((e.target as HTMLInputElement).value);
+    if (u && Number.isFinite(v)) u.temp_delta_c = v;
+  });
+  document.querySelector<HTMLInputElement>('#unit-load-pct')?.addEventListener('input', e => {
+    const u = state.trainUnits[state.selectedUnitIndex];
+    const v = Number((e.target as HTMLInputElement).value);
+    if (u && Number.isFinite(v) && v > 0) u.load_pct = v;
+  });
+  document.querySelector('#unit-apply-run-btn')?.addEventListener('click', () => {
+    void runPlantTrain();
+  });
 
   // Compute Accelerator (GPU / CPU) events
   document.querySelector('#toggle-gpu-btn')?.addEventListener('click', () => {
@@ -1594,9 +2225,27 @@ function bind() {
     e.preventDefault();
     void runPromptCommand();
   });
-  document.querySelectorAll<HTMLButtonElement>('[data-prompt-example]').forEach(btn => btn.addEventListener('click', () => {
-    const ex = btn.dataset.promptExample || '';
-    if (ex) void runPromptCommand(ex);
+  document.querySelectorAll<HTMLButtonElement>('[data-prompt-example-idx]').forEach(btn => btn.addEventListener('click', () => {
+    const idx = Number(btn.dataset.promptExampleIdx);
+    const ex = state.promptExamples[idx];
+    if (!ex || calculationBusy()) return;
+    if (ex.fillOnly) {
+      state.promptInput = ex.prompt;
+      state.promptError = '';
+      state.promptNotice = ex.hint || '명령 양식을 입력창에 채웠습니다. 내용을 확인·수정한 뒤 「명령 실행」을 누르세요.';
+      render();
+      const input = document.querySelector<HTMLInputElement>('#prompt-command-input');
+      if (input) {
+        input.focus();
+        const phStart = ex.prompt.indexOf('<');
+        const phEnd = phStart >= 0 ? ex.prompt.indexOf('>', phStart) : -1;
+        if (phStart >= 0 && phEnd > phStart) {
+          input.setSelectionRange(phStart, phEnd + 1);
+        }
+      }
+      return;
+    }
+    void runPromptCommand(ex.prompt);
   }));
   document.querySelectorAll<HTMLButtonElement>('[data-prompt-open-idx]').forEach(btn => btn.addEventListener('click', () => {
     const idx = Number(btn.dataset.promptOpenIdx);

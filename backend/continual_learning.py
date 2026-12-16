@@ -29,6 +29,9 @@ from .process_models import get_model
 
 ROOT = Path(__file__).resolve().parents[1]
 MINIMUM_CONTINUAL_DATA = {"distinct_conditions": 6, "independent_groups": 3}
+MIN_IN_DOMAIN_CV_SAMPLES = 2
+MIN_IN_DOMAIN_CV_GROUPS = 2
+DOMAIN_REL_TOL = 1e-6
 RIDGE_ALPHA = 1.0
 RIDGE_ALPHA_GRID = (1.0, 10.0, 100.0, float("inf"))
 MIN_RELATIVE_IMPROVEMENT = 0.05
@@ -101,6 +104,17 @@ def _extract_feature_vector(
     return np.asarray(vals, dtype=float)
 
 
+def _is_within_domain(
+    vec: np.ndarray,
+    low: np.ndarray,
+    high: np.ndarray,
+    rel_tol: float = DOMAIN_REL_TOL,
+) -> bool:
+    """Return True iff operating-parameter features `vec[:-1]` lie within `[low[:-1], high[:-1]]`."""
+    tol = rel_tol * np.maximum(1.0, np.maximum(np.abs(low), np.abs(high)))
+    return not bool(np.any(vec[:-1] < low[:-1] - tol[:-1]) or np.any(vec[:-1] > high[:-1] + tol[:-1]))
+
+
 def _fit_ridge(
     X: np.ndarray,
     y_residual: np.ndarray,
@@ -123,14 +137,36 @@ def _predict_ridge(x: np.ndarray, mean: np.ndarray, scale: np.ndarray, coeffs: n
     return float(np.r_[1.0, z] @ coeffs)
 
 
+def _predict_with_domain_guard(
+    vec: np.ndarray,
+    physics_value: float,
+    mean: np.ndarray,
+    scale: np.ndarray,
+    coeffs: np.ndarray,
+    low: np.ndarray,
+    high: np.ndarray,
+) -> tuple[float, bool]:
+    """Predict using the exact inference-time operating-domain and physical [0, 100] guards.
+
+    Returns `(predicted_value, calibration_applied)`.
+    """
+    if not _is_within_domain(vec, low, high):
+        return float(physics_value), False
+    cand = float(physics_value) + _predict_ridge(vec, mean, scale, coeffs)
+    if not (0.0 <= cand <= 100.0):
+        return float(physics_value), False
+    return cand, True
+
+
 def _select_ridge_alpha(train_rows: list[dict[str, Any]], library=None) -> float:
-    """Select Ridge regularization strength strictly within `train_rows` via inner LOGO-CV (zero test leakage)."""
+    """Select Ridge regularization strength strictly within `train_rows` via domain-guarded inner CV."""
     if len(train_rows) < 4:
         return float("inf")
     inner_groups = sorted({r["component"] for r in train_rows})
     best_alpha = float("inf")
     best_mae = float("inf")
-    for alpha in RIDGE_ALPHA_GRID:
+    # Iterate from strongest regularization to weakest so ties default to conservative shrinkage
+    for alpha in reversed(RIDGE_ALPHA_GRID):
         errs: list[float] = []
         if len(inner_groups) >= 2:
             for inner_held in inner_groups:
@@ -140,11 +176,11 @@ def _select_ridge_alpha(train_rows: list[dict[str, Any]], library=None) -> float
                     continue
                 X_tr = np.vstack([r["features"] for r in tr])
                 y_tr = np.asarray([r["observed"] - r["physics"] for r in tr], dtype=float)
+                low_tr = np.min(X_tr, axis=0)
+                high_tr = np.max(X_tr, axis=0)
                 m, s, c, _ = _fit_ridge(X_tr, y_tr, alpha=alpha, library=library)
                 for v in va:
-                    pred = v["physics"] + _predict_ridge(v["features"], m, s, c)
-                    if not (0.0 <= pred <= 100.0):
-                        pred = v["physics"]
+                    pred, _ = _predict_with_domain_guard(v["features"], v["physics"], m, s, c, low_tr, high_tr)
                     errs.append(abs(v["observed"] - pred))
         if not errs:
             for idx in range(len(train_rows)):
@@ -154,10 +190,10 @@ def _select_ridge_alpha(train_rows: list[dict[str, Any]], library=None) -> float
                     continue
                 X_tr = np.vstack([r["features"] for r in tr])
                 y_tr = np.asarray([r["observed"] - r["physics"] for r in tr], dtype=float)
+                low_tr = np.min(X_tr, axis=0)
+                high_tr = np.max(X_tr, axis=0)
                 m, s, c, _ = _fit_ridge(X_tr, y_tr, alpha=alpha, library=library)
-                pred = v["physics"] + _predict_ridge(v["features"], m, s, c)
-                if not (0.0 <= pred <= 100.0):
-                    pred = v["physics"]
+                pred, _ = _predict_with_domain_guard(v["features"], v["physics"], m, s, c, low_tr, high_tr)
                 errs.append(abs(v["observed"] - pred))
         mae = float(np.mean(errs)) if errs else float("inf")
         if mae < best_mae - 1e-9:
@@ -341,19 +377,15 @@ def _evaluate_incumbent_unseen(
     coeffs = np.asarray(incumbent["coefficients"], dtype=float)
     low = np.asarray(incumbent["domain"]["minimum"], dtype=float)
     high = np.asarray(incumbent["domain"]["maximum"], dtype=float)
-    tol = 1e-8 * np.maximum(1.0, np.maximum(np.abs(low), np.abs(high)))
-
     errs = []
     ood_count = 0
     for s in unseen:
         vec = s["features"]
-        if np.any(vec[:-1] < low[:-1] - tol[:-1]) or np.any(vec[:-1] > high[:-1] + tol[:-1]):
+        if not _is_within_domain(vec, low, high):
             ood_count += 1
             pred = s["physics"]
         else:
-            corr = _predict_ridge(vec, mean, scale, coeffs)
-            cand = s["physics"] + corr
-            pred = cand if 0.0 <= cand <= 100.0 else s["physics"]
+            pred, _ = _predict_with_domain_guard(vec, s["physics"], mean, scale, coeffs, low, high)
         errs.append(abs(s["observed"] - pred))
     return float(np.mean(errs)), len(unseen), ood_count
 
@@ -407,10 +439,16 @@ def train_continual_model(library, product_id: str, model_id: str) -> dict[str, 
         return report
 
     # Leave-One-Group-Out Cross-Validation across independent campaigns
+    # Applies the exact same operating-domain & physical [0, 100] guard used during live inference
     old_ids = set(incumbent.get("train_record_ids") or []) if incumbent else set()
     baseline_errors: list[float] = []
     candidate_errors: list[float] = []
     candidate_unseen_errors: list[float] = []
+    in_domain_baseline_errors: list[float] = []
+    in_domain_candidate_errors: list[float] = []
+    in_domain_val_count = 0
+    out_of_domain_val_count = 0
+    in_domain_groups: set[str] = set()
     for held_group in groups:
         train_rows = [s for s in samples if s["component"] != held_group]
         val_rows = [s for s in samples if s["component"] == held_group]
@@ -418,23 +456,42 @@ def train_continual_model(library, product_id: str, model_id: str) -> dict[str, 
             continue
         X_tr = np.vstack([r["features"] for r in train_rows])
         y_res_tr = np.asarray([r["observed"] - r["physics"] for r in train_rows], dtype=float)
+        low_cv = np.min(X_tr, axis=0)
+        high_cv = np.max(X_tr, axis=0)
         fold_alpha = _select_ridge_alpha(train_rows, library=library)
         mean_cv, scale_cv, coeffs_cv, _ = _fit_ridge(X_tr, y_res_tr, alpha=fold_alpha, library=library)
         for v in val_rows:
-            baseline_errors.append(abs(v["observed"] - v["physics"]))
-            corr = _predict_ridge(v["features"], mean_cv, scale_cv, coeffs_cv)
-            pred = v["physics"] + corr
-            if not (0.0 <= pred <= 100.0):
-                pred = v["physics"]
+            base_err = abs(v["observed"] - v["physics"])
+            baseline_errors.append(base_err)
+            pred, applied = _predict_with_domain_guard(
+                v["features"], v["physics"], mean_cv, scale_cv, coeffs_cv, low_cv, high_cv
+            )
             err = abs(v["observed"] - pred)
             candidate_errors.append(err)
+            if applied:
+                in_domain_val_count += 1
+                in_domain_groups.add(held_group)
+                in_domain_baseline_errors.append(base_err)
+                in_domain_candidate_errors.append(err)
+            else:
+                out_of_domain_val_count += 1
             if old_ids and not set(v["record_ids"]).issubset(old_ids):
                 candidate_unseen_errors.append(err)
 
+    cv_total_samples = len(candidate_errors)
+    cv_in_domain_groups = len(in_domain_groups)
+    cv_in_domain_coverage_pct = (100.0 * in_domain_val_count / cv_total_samples) if cv_total_samples else 0.0
     baseline_mae = float(np.mean(baseline_errors))
     candidate_mae = float(np.mean(candidate_errors))
     abs_improv = baseline_mae - candidate_mae
     rel_improv = (abs_improv / baseline_mae) if baseline_mae > 1e-12 else 0.0
+    in_domain_baseline_mae = float(np.mean(in_domain_baseline_errors)) if in_domain_baseline_errors else None
+    in_domain_candidate_mae = float(np.mean(in_domain_candidate_errors)) if in_domain_candidate_errors else None
+    in_domain_rel_improv_pct = (
+        ((in_domain_baseline_mae - in_domain_candidate_mae) / in_domain_baseline_mae) * 100.0
+        if in_domain_baseline_mae is not None and in_domain_candidate_mae is not None and in_domain_baseline_mae > 1e-12
+        else None
+    )
     incumbent_unseen_mae, unseen_count, ood_new_count = _evaluate_incumbent_unseen(incumbent, samples, fp)
     incumbent_prev_cv_mae = (
         float(incumbent["validation"]["candidate_mae"])
@@ -454,12 +511,28 @@ def train_continual_model(library, product_id: str, model_id: str) -> dict[str, 
     data_sig = _digest({"record_ids": record_ids, "fp": fp})
     cand_id = f"continual_{product_id}_{model_id}_v{next_version}_{data_sig[:10]}"
 
-    # Promotion gate (strictly out-of-sample)
+    # Promotion gate (strictly out-of-sample, domain-guarded, with minimum in-domain coverage)
     reasons: list[str] = []
+    enough_in_domain = (
+        in_domain_val_count >= MIN_IN_DOMAIN_CV_SAMPLES
+        and cv_in_domain_groups >= MIN_IN_DOMAIN_CV_GROUPS
+    )
+    if not enough_in_domain:
+        if in_domain_val_count == 0:
+            reasons.append(
+                f"도메인 제한을 적용한 교차검증(LOGO-CV)에서 검증 조건 {cv_total_samples}건 모두 "
+                f"학습 범위를 벗어나 실제 예측 시 보정이 적용되지 않으므로(개선율 0.0%) 물리 기준 모델을 유지합니다."
+            )
+        else:
+            reasons.append(
+                f"도메인 제한 교차검증(LOGO-CV)에서 학습 범위 내 검증 표본이 "
+                f"{in_domain_val_count}/{cv_total_samples}건({cv_in_domain_groups}/{len(groups)}개 실험군)에 불과해 "
+                f"최소 도메인 내 검증 기준(>= {MIN_IN_DOMAIN_CV_SAMPLES}건 및 >= {MIN_IN_DOMAIN_CV_GROUPS}개 독립 실험군)을 충족하지 못했습니다."
+            )
     beats_physics = (abs_improv >= MIN_ABSOLUTE_IMPROVEMENT) and (rel_improv >= MIN_RELATIVE_IMPROVEMENT)
     if not beats_physics:
         reasons.append(
-            f"독립 실험군 교차검증(LOGO-CV) 오차 개선({abs_improv:+.3f}, {rel_improv * 100:+.1f}%)이 "
+            f"도메인 제한 독립 실험군 교차검증(LOGO-CV) 오차 개선({abs_improv:+.3f}, {rel_improv * 100:+.1f}%)이 "
             f"승인 기준(>=5% 및 >=0.05)을 충족하지 못했습니다."
         )
     no_regression = True
@@ -485,7 +558,7 @@ def train_continual_model(library, product_id: str, model_id: str) -> dict[str, 
                 f"전체 교차검증 MAE({candidate_mae:.3f})가 기존 v{prev_version}({incumbent_prev_cv_mae:.3f}) 대비 크게 악화되어 기존 버전을 유지합니다."
             )
 
-    approved = beats_physics and no_regression
+    approved = beats_physics and enough_in_domain and no_regression
     status = "approved" if approved else "rejected"
     decision = "promote" if approved else "keep_incumbent"
 
@@ -511,9 +584,18 @@ def train_continual_model(library, product_id: str, model_id: str) -> dict[str, 
         "counts": counts,
         "validation": {
             "method": "leave_one_group_out_cv",
+            "domain_guard_applied_in_cv": True,
             "independent_groups": len(groups),
+            "cv_total_samples": cv_total_samples,
+            "cv_in_domain_samples": in_domain_val_count,
+            "cv_out_of_domain_samples": out_of_domain_val_count,
+            "cv_in_domain_groups": cv_in_domain_groups,
+            "cv_in_domain_coverage_pct": round(cv_in_domain_coverage_pct, 1),
             "baseline_mae": round(baseline_mae, 4),
             "candidate_mae": round(candidate_mae, 4),
+            "in_domain_baseline_mae": round(in_domain_baseline_mae, 4) if in_domain_baseline_mae is not None else None,
+            "in_domain_candidate_mae": round(in_domain_candidate_mae, 4) if in_domain_candidate_mae is not None else None,
+            "in_domain_relative_improvement_pct": round(in_domain_rel_improv_pct, 2) if in_domain_rel_improv_pct is not None else None,
             "incumbent_unseen_mae": round(incumbent_unseen_mae, 4) if incumbent_unseen_mae is not None else None,
             "absolute_improvement": round(abs_improv, 4),
             "relative_improvement_pct": round(rel_improv * 100.0, 2),
@@ -547,7 +629,7 @@ def train_continual_model(library, product_id: str, model_id: str) -> dict[str, 
     if decision == "promote":
         msg = (
             f"지속 학습 v{candidate_doc['version']} 승인·적용 완료! "
-            f"(누적 {len(samples)}개 조건·{len(groups)}개 독립 실험군, "
+            f"(누적 {len(samples)}개 조건·{len(groups)}개 독립 실험군, 도메인 내 검증 {in_domain_val_count}/{cv_total_samples}건, "
             f"교차검증 MAE {baseline_mae:.3f} → {candidate_mae:.3f} {primary_unit}, {rel_improv * 100:.1f}% 개선, 연산: {compute_backend})"
         )
     elif decision == "already_current":
@@ -649,8 +731,7 @@ def apply_continual_calibration(library, prediction: dict[str, Any]) -> dict[str
 
     low = np.asarray(cal["domain"]["minimum"], dtype=float)
     high = np.asarray(cal["domain"]["maximum"], dtype=float)
-    tol = 1e-6 * np.maximum(1.0, np.maximum(np.abs(low), np.abs(high)))
-    if np.any(vec[:-1] < low[:-1] - tol[:-1]) or np.any(vec[:-1] > high[:-1] + tol[:-1]):
+    if not _is_within_domain(vec, low, high):
         return {
             "status": "out_of_domain",
             "model_id": cal["id"],

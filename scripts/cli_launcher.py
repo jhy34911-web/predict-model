@@ -520,10 +520,15 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"\n[검증된 공개 논문 LOGO-CV 정확도 리포트] 총 {s.get('total_experimental_rows')}건 · {s.get('unique_literature_sources')}편")
                 for ev in rep.get("evaluations") or []:
                     tag = "승인" if ev.get("promoted") else "물리기준 유지"
+                    cov = (
+                        f", 도메인 내 {ev['cv_in_domain_samples']}/{ev['cv_total_samples']}건·{ev['cv_in_domain_groups']}군"
+                        if ev.get("cv_in_domain_samples") is not None and ev.get("cv_total_samples") is not None
+                        else ""
+                    )
                     print(
                         f"  - [{tag}] {ev['product_name_ko']} ({ev['model_short_name']}): "
                         f"물리 MAE {ev['baseline_mae']:.2f} → 보정 LOGO-CV MAE {ev['calibrated_logo_cv_mae']:.2f} {ev['unit']} "
-                        f"({ev['relative_improvement_pct']:+.1f}%)"
+                        f"({ev['relative_improvement_pct']:+.1f}%{cov})"
                     )
             return 0
 

@@ -24,12 +24,13 @@ def _synth_ea_br_obs(temp_c: float, batch_min: float, offset: float = -2.4) -> f
 
 def test_continual_self_learning_v1_promotion_existing_plus_new_v2_and_rollback_guard():
     # Step 1: Register 5 points (below minimum 6) -> stays in collecting_data
+    # Three independent campaigns with overlapping (temperature_c, batch_time_min) operating domain
     initial_batch = [
         (65.0, 60.0, "camp_A"),
-        (70.0, 60.0, "camp_A"),
-        (75.0, 60.0, "camp_B"),
-        (80.0, 60.0, "camp_B"),
-        (72.0, 90.0, "camp_C"),
+        (80.0, 90.0, "camp_A"),
+        (68.0, 65.0, "camp_B"),
+        (78.0, 85.0, "camp_B"),
+        (70.0, 70.0, "camp_C"),
     ]
     for t, bmin, grp in initial_batch:
         resp = client.post("/api/platform/measurements", json={
@@ -49,8 +50,8 @@ def test_continual_self_learning_v1_promotion_existing_plus_new_v2_and_rollback_
     sixth = client.post("/api/platform/measurements", json={
         "product_id": "ethyl_acetate",
         "model_id": "ethyl_acetate_br",
-        "parameters": {"temperature_c": 78.0, "batch_time_min": 90.0},
-        "observed_yield": _synth_ea_br_obs(78.0, 90.0),
+        "parameters": {"temperature_c": 75.0, "batch_time_min": 80.0},
+        "observed_yield": _synth_ea_br_obs(75.0, 80.0),
         "group_id": "camp_C",
         "source": "pilot_lab_batch_1",
     })
@@ -58,7 +59,10 @@ def test_continual_self_learning_v1_promotion_existing_plus_new_v2_and_rollback_
     cl1 = sixth.json()["continual_learning"]
     assert cl1["decision"] == "promote"
     assert cl1["active_version"] == 1
-    assert cl1["validation"]["candidate_mae"] < cl1["validation"]["baseline_mae"] * 0.25
+    assert cl1["validation"]["domain_guard_applied_in_cv"] is True
+    assert cl1["validation"]["cv_in_domain_samples"] >= 4
+    assert cl1["validation"]["cv_in_domain_groups"] >= 2
+    assert cl1["validation"]["candidate_mae"] < cl1["validation"]["baseline_mae"] * 0.50
 
     # Step 3: Predictions inside domain automatically carry calibrated estimate alongside raw physics
     pred_in = client.post("/api/platform/predict", json={
@@ -325,21 +329,42 @@ def test_verified_literature_accuracy_report_and_opt_in_training(tmp_path):
     st0 = client.get("/api/library/summary").json()
     assert st0["counts"]["measured"] == 0
 
-    # 2. Literature accuracy report endpoint returns all 6 evaluated models with finite LOGO-CV metrics
+    # 2. Literature accuracy report endpoint returns all 6 evaluated models with domain-guarded LOGO-CV metrics
     rep_resp = client.get("/api/platform/learning/literature-report")
     assert rep_resp.status_code == 200, rep_resp.text
     rep = rep_resp.json()
     assert rep["summary"]["total_experimental_rows"] == 50
     assert rep["summary"]["evaluated_model_pairs"] == 6
-    assert rep["summary"]["promoted_model_pairs"] >= 3
+    assert rep["summary"]["promoted_model_pairs"] == 2
     by_pair = {(e["product_id"], e["model_id"]): e for e in rep["evaluations"]}
-    assert by_pair[("ethylene", "naphtha_steam_cracking_pfr")]["promoted"] is True
-    assert by_pair[("propylene", "naphtha_steam_cracking_pfr")]["promoted"] is True
-    assert by_pair[("propylene", "propane_dehydrogenation_pfr")]["promoted"] is True
-    assert by_pair[("styrene", "ethylbenzene_dehydrogenation_pfr")]["promoted"] is True
-    # Methanol raw physics is already 1.60 wt% MAE -> gate protects physics baseline
-    assert by_pair[("methanol", "methanol_synthesis_pfr")]["baseline_mae"] < 2.0
-    assert by_pair[("methanol", "methanol_synthesis_pfr")]["promoted"] is False
+    for ev in rep["evaluations"]:
+        assert ev["domain_guard_applied_in_cv"] is True
+        assert ev["cv_total_samples"] == ev["distinct_conditions"]
+
+    # Ethylene and propylene (naphtha PFR) have 8/9 in-domain coverage across 3/4 groups and pass promotion gate
+    eth = by_pair[("ethylene", "naphtha_steam_cracking_pfr")]
+    prop_n = by_pair[("propylene", "naphtha_steam_cracking_pfr")]
+    assert eth["promoted"] is True
+    assert eth["cv_in_domain_samples"] == 8
+    assert eth["cv_in_domain_groups"] == 3
+    assert prop_n["promoted"] is True
+    assert prop_n["cv_in_domain_samples"] == 8
+    assert prop_n["cv_in_domain_groups"] == 3
+
+    # Styrene: all 6 validation points are outside training fold domain -> 0.0% improvement, NOT promoted
+    sm = by_pair[("styrene", "ethylbenzene_dehydrogenation_pfr")]
+    assert sm["promoted"] is False
+    assert sm["cv_in_domain_samples"] == 0
+    assert sm["relative_improvement_pct"] == 0.0
+
+    # PDH & Methanol: only 1 in-domain validation point (1 group) -> coverage gate protects against single-point overfitting
+    pdh = by_pair[("propylene", "propane_dehydrogenation_pfr")]
+    assert pdh["promoted"] is False
+    assert pdh["cv_in_domain_samples"] == 1
+    meoh = by_pair[("methanol", "methanol_synthesis_pfr")]
+    assert meoh["baseline_mae"] < 2.0
+    assert meoh["promoted"] is False
+    assert meoh["cv_in_domain_samples"] == 1
 
     # 3. Opt-in import & train via API is fast, promotes verified models, and is idempotent on repeat
     imp1 = client.post("/api/platform/learning/import-literature", json={})
@@ -357,19 +382,29 @@ def test_verified_literature_accuracy_report_and_opt_in_training(tmp_path):
     learn_st = client.get("/api/platform/learning/status").json()
     assert learn_st["active_calibrated_models_count"] == rep["summary"]["promoted_model_pairs"]
 
-    # 5. Live prediction on styrene now carries approved continual calibration alongside untouched raw physics
-    pred_sm = client.post("/api/platform/predict", json={
-        "product_id": "styrene",
-        "model_id": "ethylbenzene_dehydrogenation_pfr",
-        "parameters": {"temperature_c": 625.0, "pressure_bar": 0.8, "steam_to_eb_molar_ratio": 8.0, "whsv_per_h": 0.5},
+    # 5. Live prediction on ethylene (inside Ghent training domain) carries approved calibration alongside untouched raw physics
+    pred_eth = client.post("/api/platform/predict", json={
+        "product_id": "ethylene",
+        "model_id": "naphtha_steam_cracking_pfr",
+        "parameters": {
+            "reactor_basis": "residence_time",
+            "cot_c": 850.0,
+            "inlet_temperature_c": 650.0,
+            "pressure_bar": 1.7,
+            "pressure_drop_bar": 0.0,
+            "steam_ratio": 0.5,
+            "residence_time_s": 0.25,
+            "feed_rate_kg_h": 1000.0,
+        },
     }).json()
-    assert pred_sm["learned_estimate"]["status"] == "applied"
-    assert pred_sm["learned_estimate"]["calibrated_value"] > pred_sm["learned_estimate"]["physics_value"]
+    assert pred_eth["learned_estimate"]["status"] == "applied"
+    assert pred_eth["learned_estimate"]["calibrated_value"] < pred_eth["learned_estimate"]["physics_value"]
 
     # 6. Natural-language prompt intents for literature accuracy report & opt-in training
     p_rep = client.post("/api/platform/prompt", json={"prompt": "공개 논문 정확도 테스트 결과 보여줘"}).json()
     assert p_rep["intent"] == "literature_accuracy_report"
     assert "LOGO-CV" in p_rep["reply_ko"]
+    assert "도메인 내" in p_rep["reply_ko"]
 
     p_imp = client.post("/api/platform/prompt", json={"prompt": "공개 논문 데이터 불러와서 학습해줘"}).json()
     assert p_imp["intent"] == "import_literature_and_train"
@@ -382,5 +417,147 @@ def test_verified_literature_accuracy_report_and_opt_in_training(tmp_path):
     )
     cli_rep = json.loads(cli_out.stdout)
     assert cli_rep["summary"]["total_experimental_rows"] == 50
+    assert cli_rep["summary"]["promoted_model_pairs"] == 2
+
+
+def test_continual_cv_enforces_inference_domain_guard_and_coverage_gate():
+    """Ensure LOGO-CV never inflates improvement on out-of-domain extrapolations or single-point coverage."""
+    # Case 1: 3 triangular-corner campaigns where EVERY held-out group sits outside the other 2 groups' bounding box
+    disjoint_rows = [
+        (60.0, 30.0, "disj_A"),   # T < 70 when disj_A held out
+        (62.0, 32.0, "disj_A"),
+        (84.0, 30.0, "disj_B"),   # T > 72 when disj_B held out
+        (86.0, 32.0, "disj_B"),
+        (70.0, 120.0, "disj_C"),  # batch_time > 32 when disj_C held out
+        (72.0, 125.0, "disj_C"),
+    ]
+    last_rep = None
+    for t, bmin, grp in disjoint_rows:
+        resp = client.post("/api/platform/measurements", json={
+            "product_id": "ethyl_acetate",
+            "model_id": "ethyl_acetate_br",
+            "parameters": {"temperature_c": t, "batch_time_min": bmin},
+            "observed_yield": _synth_ea_br_obs(t, bmin, offset=-6.0),
+            "group_id": grp,
+            "source": "disjoint_campaign_test",
+        })
+        assert resp.status_code == 200, resp.text
+        last_rep = resp.json()["continual_learning"]
+
+    assert last_rep is not None
+    assert last_rep["decision"] == "keep_incumbent"
+    assert last_rep["active_version"] is None
+    assert last_rep["validation"]["domain_guard_applied_in_cv"] is True
+    assert last_rep["validation"]["cv_in_domain_samples"] == 0
+    assert last_rep["validation"]["relative_improvement_pct"] == 0.0
+
+    # Case 2: Only 1 single point (1 group) falls inside the training fold's domain -> coverage gate blocks promotion!
+    meg_model = get_model("meg_hydration_br")
+
+    def _meg_obs(t: float, bmin: float) -> float:
+        base = meg_model.predict({"temperature_c": t, "batch_time_min": bmin}, product_id="ethylene_glycol")
+        return round(max(1.0, min(99.0, base["primary_metric"]["value"] - 5.0)), 3)
+
+    single_in_dom = [
+        (150.0, 20.0, "meg_A"),
+        (155.0, 25.0, "meg_A"),
+        (170.0, 40.0, "meg_B"),   # IN-domain when meg_B is held out (T in 150..195, batch_time in 20..65)
+        (172.0, 85.0, "meg_B"),   # OOD (batch_time > 65)
+        (190.0, 60.0, "meg_C"),   # OOD (T > 172)
+        (195.0, 65.0, "meg_C"),   # OOD (T > 172)
+    ]
+    meg_rep = None
+    for t, bmin, grp in single_in_dom:
+        resp = client.post("/api/platform/measurements", json={
+            "product_id": "ethylene_glycol",
+            "model_id": "meg_hydration_br",
+            "parameters": {"temperature_c": t, "batch_time_min": bmin},
+            "observed_yield": _meg_obs(t, bmin),
+            "group_id": grp,
+            "source": "single_in_domain_test",
+        })
+        assert resp.status_code == 200, resp.text
+        meg_rep = resp.json()["continual_learning"]
+
+    assert meg_rep is not None
+    assert meg_rep["validation"]["cv_in_domain_samples"] == 1
+    assert meg_rep["validation"]["cv_in_domain_groups"] == 1
+    assert meg_rep["validation"]["relative_improvement_pct"] >= 5.0
+    assert meg_rep["decision"] == "keep_incumbent"
+    assert meg_rep["active_version"] is None
+
+
+def test_prompt_examples_prevent_accidental_mutation_and_reject_placeholders():
+    """Example prompts that mutate library data must be fill-only templates and must never write fictional data."""
+    ex_resp = client.get("/api/platform/prompt/examples")
+    assert ex_resp.status_code == 200
+    examples = ex_resp.json()["examples"]
+
+    meas_examples = [e for e in examples if "실측" in e["label"] or "실측" in e["prompt"]]
+    assert len(meas_examples) >= 1
+    for ex in meas_examples:
+        assert ex["fill_only"] is True
+        assert ex["mutates_library"] is True
+        assert "52.8" not in ex["prompt"]
+        assert "<" in ex["prompt"] and ">" in ex["prompt"]
+
+    # Even if someone submits the template prompt directly without editing placeholders, backend rejects it
+    bad = client.post("/api/platform/prompt", json={"prompt": meas_examples[0]["prompt"]})
+    assert bad.status_code == 422
+
+    # Verify library still has zero measured rows
+    summary = client.get("/api/library/summary").json()
+    assert summary["counts"]["measured"] == 0
+
+
+def test_multi_reactor_plant_train_parallel_and_series():
+    """Verify real first-principles parallel (6-unit with standby & ΔT) and series (3-stage) plant train API."""
+    # 1. Parallel 6-unit plant (5 online + 1 standby, two with custom ΔT, identical units cached cleanly)
+    units_6 = [
+        {"tag": "R-101A", "status": "online", "temp_delta_c": 0.0, "load_pct": 100.0},
+        {"tag": "R-101B", "status": "online", "temp_delta_c": 5.0, "load_pct": 100.0},
+        {"tag": "R-101C", "status": "online", "temp_delta_c": -5.0, "load_pct": 100.0},
+        {"tag": "R-101D", "status": "online", "temp_delta_c": 0.0, "load_pct": 100.0},
+        {"tag": "R-101E", "status": "online", "temp_delta_c": 0.0, "load_pct": 100.0},
+        {"tag": "R-101F", "status": "standby", "temp_delta_c": 0.0, "load_pct": 100.0},
+    ]
+    r_par = client.post("/api/platform/plant-train", json={
+        "product_id": "ethyl_acetate",
+        "model_id": "ethyl_acetate_br",
+        "parameters": {"temperature_c": 75.0, "batch_time_min": 60.0},
+        "topology": "parallel",
+        "feed_scaling_mode": "per_unit_base",
+        "units": units_6,
+    })
+    assert r_par.status_code == 200, r_par.text
+    d_par = r_par.json()
+    assert d_par["summary"]["total_units"] == 6
+    assert d_par["summary"]["online_units"] == 5
+    assert d_par["summary"]["standby_units"] == 1
+    # 3 distinct operating temperatures (75, 80, 70) -> cached to 3 real physics solves!
+    assert d_par["summary"]["unique_physics_solves"] == 3
+    assert abs(d_par["summary"]["plant_mass_balance_error_pct"]) < 1e-4
+    assert d_par["units"][5]["status"] == "standby"
+    assert d_par["units"][5]["primary_yield"] is None
+    assert d_par["units"][1]["primary_yield"] > d_par["units"][2]["primary_yield"]
+
+    # 2. Series 3-stage cascade (ammonia PFR) -> monotonically increasing cumulative yield across stages
+    r_ser = client.post("/api/platform/plant-train", json={
+        "product_id": "ammonia",
+        "model_id": "haber_bosch_kinetics_pfr",
+        "topology": "series",
+        "units": [
+            {"tag": "R-101", "status": "online", "temp_delta_c": 0.0, "load_pct": 100.0},
+            {"tag": "R-102", "status": "online", "temp_delta_c": 0.0, "load_pct": 100.0},
+            {"tag": "R-103", "status": "online", "temp_delta_c": 0.0, "load_pct": 100.0},
+        ],
+    })
+    assert r_ser.status_code == 200, r_ser.text
+    d_ser = r_ser.json()
+    ys = [u["primary_yield"] for u in d_ser["units"]]
+    assert ys[0] < ys[1] < ys[2]
+    assert abs(d_ser["summary"]["plant_mass_balance_error_pct"]) < 1e-4
+
+
 
 
