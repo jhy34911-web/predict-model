@@ -34,6 +34,24 @@
       ],
       "problemMatcher": [],
       "group": "test"
+    },
+    {
+      "label": "CLI 대화형·프롬프트 실행",
+      "type": "process",
+      "command": "bash",
+      "args": [
+        "scripts/cli.sh"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "공개 논문 정확도 테스트 (LOGO-CV)",
+      "type": "process",
+      "command": ".venv/bin/python",
+      "args": [
+        "scripts/evaluate_literature_learning.py"
+      ],
+      "problemMatcher": []
     }
   ]
 }

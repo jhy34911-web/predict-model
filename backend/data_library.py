@@ -156,6 +156,101 @@ def validate_measurement(row):
                    training_eligible=flags["rights_confirmed"] and flags["use_for_training"])
 
 
+def validate_process_measurement(row):
+    """Validate a measured observation for any registered chemical process/product."""
+    from .model_selector import PRODUCTS_BY_ID
+    from .process_models import get_all_model_ids
+
+    if not isinstance(row, dict):
+        raise ValueError("실측 자료 행은 객체여야 합니다.")
+    allowed = {
+        "product_id", "model_id", "parameters", "composition", "observed_yields",
+        "group_id", "source", "observed_date", "yield_basis",
+        "rights_confirmed", "use_for_training", "citation", "uncertainty", "label",
+    }
+    if set(row) - allowed:
+        raise ValueError("알 수 없는 실측 필드: " + ", ".join(sorted(set(row) - allowed)))
+    product_id = _text(row.get("product_id"), "product_id", 64)
+    if product_id not in PRODUCTS_BY_ID:
+        raise ValueError(f"지원하지 않는 product_id입니다: {product_id}")
+    model_id = _text(row.get("model_id"), "model_id", 128)
+    if model_id not in get_all_model_ids():
+        raise ValueError(f"지원하지 않는 model_id입니다: {model_id}")
+    parameters = row.get("parameters")
+    if not isinstance(parameters, dict) or not parameters:
+        raise ValueError("실제 운전 parameters를 명시해야 합니다.")
+    _json(parameters)
+    composition = row.get("composition") or {}
+    if not isinstance(composition, dict):
+        raise ValueError("composition은 객체여야 합니다.")
+    _json(composition)
+    observed = row.get("observed_yields")
+    if not isinstance(observed, dict) or not observed:
+        raise ValueError("관측 수율 observed_yields를 1개 이상 명시해야 합니다.")
+    observed = {str(key): _finite(val, f"observed_yields.{key}", 0, 100) for key, val in observed.items()}
+    yield_basis = _text(row.get("yield_basis", "feed_wt_pct"), "yield_basis", 64)
+    source = _text(row.get("source"), "source")
+    group = _text(row.get("group_id"), "독립 실험 group_id", 256)
+    observed_date = _text(row.get("observed_date"), "observed_date", 10)
+    try:
+        if date.fromisoformat(observed_date).isoformat() != observed_date:
+            raise ValueError()
+    except ValueError as exc:
+        raise ValueError("observed_date는 YYYY-MM-DD 형식이어야 합니다.") from exc
+    flags = {}
+    for key in ("rights_confirmed", "use_for_training"):
+        value = row.get(key, False)
+        if not isinstance(value, bool):
+            raise ValueError(f"{key}는 true 또는 false여야 합니다.")
+        flags[key] = value
+    citation = row.get("citation", "")
+    if not isinstance(citation, str) or len(citation) > 5000:
+        raise ValueError("citation은 문자열이어야 합니다.")
+    uncertainty = row.get("uncertainty")
+    if uncertainty is not None:
+        if not isinstance(uncertainty, dict):
+            raise ValueError("불확도는 null 또는 숫자 사전이어야 합니다.")
+        uncertainty = {str(k): _finite(v, f"uncertainty.{k}", 0, 100) for k, v in uncertainty.items()}
+    payload = {
+        "product_id": product_id,
+        "model_id": model_id,
+        "parameters": parameters,
+        "composition": composition,
+        "observed_yields": observed,
+        "observed_date": observed_date,
+        "yield_basis": yield_basis,
+    }
+    provenance = {
+        "source": source,
+        "citation": citation,
+        "uncertainty": uncertainty,
+        **flags,
+        "origin": "chemical_process_measurement",
+        "product_id": product_id,
+        "model_id": model_id,
+        "independence": "user_declared_campaign_group",
+        "measurement_identity": _digest({
+            "product_id": product_id,
+            "model_id": model_id,
+            "parameters": parameters,
+            "composition": composition,
+            "observed_yields": observed,
+            "source": source,
+            "observed_date": observed_date,
+        }),
+    }
+    return _record(
+        "measured",
+        payload,
+        label=row.get("label") or f"{product_id} 실측 자료",
+        group_id=group,
+        source=source,
+        provenance=provenance,
+        compatible=True,
+        training_eligible=flags["rights_confirmed"] and flags["use_for_training"],
+    )
+
+
 class DataLibrary:
     def __init__(self, data_dir=None, *, bootstrap=True):
         self.data_dir = Path(data_dir or os.environ.get("NAPHTHA_DATA_DIR", "/workspace/.local/share/predict-model"))
@@ -246,25 +341,55 @@ class DataLibrary:
             row = connection.execute("SELECT record_json FROM records WHERE id=?", (record_id,)).fetchone()
         return json.loads(row[0]) if row else None
 
-    def list_records(self, kind=None, limit=100, offset=0):
+    @staticmethod
+    def _record_identity_tags(record):
+        payload = record.get("payload") if isinstance(record.get("payload"), dict) else {}
+        prov = record.get("provenance") if isinstance(record.get("provenance"), dict) else {}
+        model_id = prov.get("model_id") or payload.get("model_id")
+        product_id = prov.get("product_id") or payload.get("product_id")
+        if model_id is None and record.get("kind") in ("simulation", "measured"):
+            if prov.get("origin") in ("cantera_pfr_simulation", "frozen_previous_test", "user_declared_measurement"):
+                model_id = "naphtha_steam_cracking_pfr"
+                product_id = product_id or "ethylene"
+        return product_id, model_id
+
+    def list_records(self, kind=None, limit=100, offset=0, product_id=None, model_id=None):
         if kind is not None and kind not in KINDS:
             raise ValueError("지원하지 않는 자료 종류입니다.")
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 10000 or isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
             raise ValueError("자료 조회 범위가 잘못됐습니다.")
         where = " WHERE kind=?" if kind else ""
-        values = (kind, limit, offset) if kind else (limit, offset)
         with self._connection() as connection:
+            if product_id or model_id:
+                rows = connection.execute(
+                    "SELECT record_json FROM records" + where + " ORDER BY created_at DESC,id",
+                    (kind,) if kind else (),
+                ).fetchall()
+                matched = []
+                for row in rows:
+                    rec = json.loads(row[0])
+                    r_prod, r_model = self._record_identity_tags(rec)
+                    if product_id and r_prod != product_id:
+                        continue
+                    if model_id and r_model != model_id:
+                        continue
+                    matched.append(rec)
+                return matched[offset:offset + limit]
+            values = (kind, limit, offset) if kind else (limit, offset)
             rows = connection.execute("SELECT record_json FROM records" + where + " ORDER BY created_at DESC,id LIMIT ? OFFSET ?", values).fetchall()
         return [json.loads(row[0]) for row in rows]
 
     def eligible_measurements(self):
         # One physical observation cannot enter twice merely under a new group
         # name or a revised declaration. Prefer the latest stored revision.
+        # Keep Naphtha residual learning strictly scoped to naphtha-domain measurements.
         with self._connection() as connection:
             rows = connection.execute("SELECT record_json FROM records WHERE kind='measured' ORDER BY created_at DESC,id").fetchall()
         seen, accepted = set(), []
         for row in rows:
             record = json.loads(row[0])
+            if record.get("provenance", {}).get("origin") == "chemical_process_measurement":
+                continue
             identity = record["provenance"]["measurement_identity"]
             if identity in seen:
                 continue
@@ -272,6 +397,51 @@ class DataLibrary:
             if record["training_eligible"] and record["compatible"]:
                 accepted.append(record)
         return accepted
+
+    def model_evidence(self, model_id: str, product_id: str | None = None):
+        """Summarize internal library evidence for a specific (model_id, product_id)."""
+        sim_count = 0
+        measured_count = 0
+        eligible_count = 0
+        with self._connection() as connection:
+            rows = connection.execute("SELECT kind, record_json FROM records WHERE kind IN ('simulation','measured')").fetchall()
+        for kind, raw in rows:
+            rec = json.loads(raw)
+            r_prod, r_model = self._record_identity_tags(rec)
+            if r_model != model_id:
+                continue
+            if product_id and r_prod != product_id:
+                # Legacy naphtha ethylene records also inform naphtha cracking propylene/butadiene/btx evidence only if exact product matches
+                continue
+            if kind == "simulation":
+                sim_count += 1
+            elif kind == "measured":
+                measured_count += 1
+                if rec.get("training_eligible") and rec.get("compatible"):
+                    eligible_count += 1
+
+        if model_id == "naphtha_steam_cracking_pfr":
+            active = self.active_model()
+            has_approved = bool(active and active.get("status") == "approved")
+            holdout_mae = None
+            if has_approved and isinstance(active.get("validation"), dict):
+                holdout_mae = active["validation"].get("candidate_mae_pp")
+        else:
+            from .continual_learning import get_active_continual_model
+            active = get_active_continual_model(self, product_id, model_id) if product_id else None
+            has_approved = bool(active and active.get("status") == "approved")
+            holdout_mae = None
+            if has_approved and isinstance(active.get("validation"), dict):
+                holdout_mae = active["validation"].get("candidate_mae")
+        return {
+            "simulation_count": sim_count,
+            "measured_count": measured_count,
+            "training_eligible_count": eligible_count,
+            "total_records": sim_count + measured_count,
+            "has_approved_calibration": has_approved,
+            "approved_model_id": active.get("id") if has_approved else None,
+            "holdout_mae_pp": holdout_mae,
+        }
 
     def summary(self):
         with self._connection() as connection:
@@ -296,6 +466,40 @@ class DataLibrary:
             self._insert(connection, record)
         return self.get_record(record["id"])
 
+    def save_process_simulation(self, result, label="", source="platform_prediction"):
+        """Persist any completed, mass-balance-verified multi-chemical simulation."""
+        from .process_models import get_all_model_ids
+
+        if (
+            not isinstance(result, dict)
+            or result.get("status") != "completed"
+            or not result.get("solver", {}).get("completed")
+            or not result.get("balance", {}).get("passed")
+        ):
+            raise ValueError("완료되고 질량·원소 수지가 검증된 시뮬레이션만 보존할 수 있습니다.")
+        model_id = _text(result.get("model_id"), "model_id", 128)
+        if model_id not in get_all_model_ids():
+            raise ValueError(f"지원하지 않는 model_id입니다: {model_id}")
+        product_id = _text(result.get("product_id"), "product_id", 64)
+        if not isinstance(result.get("parameters"), dict) or not isinstance(result.get("metrics"), dict):
+            raise ValueError("시뮬레이션 결과에 parameters와 metrics가 필요합니다.")
+        _json(result)
+        provenance = {
+            "origin": "chemical_process_simulation",
+            "model_id": model_id,
+            "product_id": product_id,
+            "model_name": result.get("model_name", model_id),
+            "rights_confirmed": False,
+            "use_for_training": False,
+            "not_experimental_measurement": True,
+            "measurement_uncertainty": None,
+        }
+        default_label = label or f"{result.get('model_name', model_id)} ({product_id})"
+        record = _record("simulation", result, label=default_label, source=source, provenance=provenance)
+        with self._connection() as connection:
+            self._insert(connection, record)
+        return self.get_record(record["id"])
+
     def save_verification(self, result, label="", source="runtime"):
         if not isinstance(result, dict) or result.get("status") != "completed" or not isinstance(result.get("passed"), bool):
             raise ValueError("완료된 해석해 검산 결과만 보존할 수 있습니다.")
@@ -311,6 +515,17 @@ class DataLibrary:
         if not isinstance(rows, list) or not 1 <= len(rows) <= 1000:
             raise ValueError("실측 자료는 1~1000개 행의 배열이어야 합니다.")
         records = [validate_measurement(row) for row in rows]
+        inserted = 0
+        with self._connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            for record in records:
+                inserted += self._insert(connection, record)
+        return {"inserted": inserted, "duplicates": len(records) - inserted, "record_ids": [record["id"] for record in records]}
+
+    def import_process_measurements(self, rows):
+        if not isinstance(rows, list) or not 1 <= len(rows) <= 1000:
+            raise ValueError("실측 자료는 1~1000개 행의 배열이어야 합니다.")
+        records = [validate_process_measurement(row) for row in rows]
         inserted = 0
         with self._connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
@@ -453,7 +668,10 @@ class DataLibrary:
             if original["kind"] == "measured":
                 row = {**original["payload"], "source": original["source"], "group_id": original["group_id"], "label": original["label"]}
                 row.update({key: original["provenance"].get(key) for key in ("rights_confirmed", "use_for_training", "citation", "uncertainty")})
-                checked = validate_measurement(row)
+                if original.get("provenance", {}).get("origin") == "chemical_process_measurement":
+                    checked = validate_process_measurement(row)
+                else:
+                    checked = validate_measurement(row)
                 if checked["content_sha256"] != original["content_sha256"]:
                     raise ValueError("실측 백업의 학습 권한·조건 기록이 일치하지 않습니다.")
             elif original.get("training_eligible") or original.get("compatible"):

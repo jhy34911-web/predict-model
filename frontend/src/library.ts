@@ -4,10 +4,16 @@ type Json = Record<string, any>;
 type LibraryRecord = { id: string; kind: string; label?: string; created_at?: string; training_eligible?: boolean; source?: string | Json; group_id?: string | null; payload?: Json; provenance?: Json };
 export type LibraryHooks = { onLoadCase?: (payload: Json) => void; onChange?: () => void };
 
-const kinds: Record<string, string> = { simulation: 'PFR 계산', measured: '실측', verification: '수치 검산', external_observation: '범위 밖 공개 관측' };
+const kinds: Record<string, string> = { simulation: '공정 계산', measured: '실측', verification: '수치 검산', external_observation: '범위 밖 공개 관측' };
+const productLabels: Record<string, string> = {
+  ethylene: '에틸렌 (C₂H₄)', propylene: '프로필렌 (C₃H₆)', ammonia: '암모니아 (NH₃)',
+  methanol: '메탄올 (CH₃OH)', hydrogen: '수소 · 합성가스 (H₂)', styrene: '스티렌 (C₈H₈)',
+  butadiene: '1,3-부타디엔 (C₄H₆)', btx: 'BTX 방향족',
+  ethyl_acetate: '초산에틸 (CH₃COOC₂H₅)', meg: '모노에틸렌 글리콜 (MEG)',
+};
 const state = {
   summary: null as Json | null, learning: null as Json | null, records: [] as LibraryRecord[], models: [] as Json[],
-  kind: '', offset: 0, selectedId: '', busy: false, loading: false, loaded: false, error: '', notice: '',
+  kind: '', productFilter: '', offset: 0, selectedId: '', busy: false, loading: false, loaded: false, error: '', notice: '',
   fileName: '', fileText: '', restoreName: '', restoreText: '', hooks: {} as LibraryHooks,
 };
 let timer: ReturnType<typeof window.setTimeout> | undefined;
@@ -50,7 +56,7 @@ function stateLabel() {
 function summaryCards() {
   const counts = object(state.summary?.counts);
   return `<div class="library-counts">${[
-    ['simulation', '보존한 PFR 계산'], ['measured', '등록한 실측'],
+    ['simulation', '보존한 공정 계산'], ['measured', '등록한 실측'],
     ['verification', '수치 검산'], ['external_observation', '범위 밖 관측'],
   ].map(([key, label]) => `<div><span>${label}</span><strong>${state.summary ? value(counts[key] ?? 0, 0) : '—'}<small>건</small></strong></div>`).join('')}</div>`;
 }
@@ -62,19 +68,37 @@ function sourceLabel(record: LibraryRecord) {
 
 function storedValues(record: LibraryRecord) {
   const payload = object(record.payload), metrics = object(payload.metrics || payload.observed_yields);
+  const primary = object(payload.primary_metric);
+  if (finite(primary.value)) {
+    return `<strong>${escape(primary.label || '주 수율')} ${value(primary.value, 2)} ${escape(primary.unit || '')}</strong><small>${escape(primary.basis || payload.model_name || '')}</small>`;
+  }
   if (finite(metrics.ethylene_yield_pct) || finite(metrics.propylene_yield_pct)) return `<strong>E ${value(metrics.ethylene_yield_pct)} / P ${value(metrics.propylene_yield_pct)}</strong><small>건조 원료 기준 wt%</small>`;
+  if (record.kind === 'measured' && Object.keys(metrics).length) {
+    const first = Object.entries(metrics)[0];
+    return `<strong>${escape(first[0])} ${value(first[1], 2)}</strong><small>${escape(payload.yield_basis || '실측')}</small>`;
+  }
   if (record.kind === 'verification') return `<strong>${value(payload.numerical_conversion_pct ?? payload.analytical_conversion_pct, 6)}%</strong><small>분리 반응 전환율</small>`;
   if (finite(payload.mole_fraction)) return `<strong>${escape(payload.species || payload.mechanism_species || '')} ${payload.mole_fraction.toExponential(4)}</strong><small>관측 몰분율 · ${value(payload.temperature_k)} K</small>`;
   return '<span>원자료·계산 기록</span>';
 }
 
+function paramSummary(record: LibraryRecord) {
+  const p = object(record.payload?.parameters);
+  const rt = record.payload?.reactor_type ? `[${escape(record.payload.reactor_type)}] ` : '';
+  if (p.cot_c !== undefined) return `${rt}${value(p.cot_c)} °C · ${value(p.steam_ratio)} kg/kg · ${value(p.feed_rate_kg_h, 0)} kg/h`;
+  if (p.temperature_c !== undefined && p.batch_time_min !== undefined) return `${rt}${value(p.temperature_c)} °C · 배치 ${value(p.batch_time_min)} min`;
+  if (p.temperature_c !== undefined && p.residence_time_min !== undefined) return `${rt}${value(p.temperature_c)} °C · τ=${value(p.residence_time_min)} min`;
+  if (p.temperature_c !== undefined && p.pressure_bar !== undefined) return `${rt}${value(p.temperature_c)} °C · ${value(p.pressure_bar)} bar · ${value(p.feed_rate_kg_h, 0)} kg/h`;
+  if (p.outlet_temperature_c !== undefined && p.pressure_bar !== undefined) return `${rt}${value(p.inlet_temperature_c)}→${value(p.outlet_temperature_c)} °C · ${value(p.pressure_bar)} bar`;
+  return `${rt}${escape(record.created_at?.slice(0, 10) || '')}`;
+}
+
 function table() {
   if (!state.loaded) return '<p class="note">보존된 자료를 불러오는 중입니다.</p>';
-  if (!state.records.length) return '<p class="library-empty">해당 종류의 자료가 아직 없습니다. 새 계산 결과는 라이브러리에 보존됩니다.</p>';
+  if (!state.records.length) return '<p class="library-empty">해당 조건의 자료가 아직 없습니다. 새 계산 결과는 내부 라이브러리에 자동 보존됩니다.</p>';
   return `<div class="table-wrap library-table"><table><thead><tr><th>자료 종류</th><th>기록·조건</th><th>보존한 값</th><th>출처·학습 구분</th><th>보기</th></tr></thead><tbody>${state.records.map(record => {
-    const p = object(record.payload?.parameters);
-    const canLoad = (record.kind === 'simulation' || record.kind === 'measured') && record.payload?.parameters && record.payload?.composition;
-    return `<tr><td><span class="library-kind library-kind-${escape(record.kind)}">${escape(kinds[record.kind] || record.kind)}</span></td><td><strong>${escape(record.label || record.id.slice(0, 12))}</strong><small>${p.cot_c !== undefined ? `${value(p.cot_c)} °C · ${value(p.steam_ratio)} kg/kg · ${value(p.feed_rate_kg_h, 0)} kg/h` : escape(record.created_at?.slice(0, 10) || '')}</small></td><td>${storedValues(record)}</td><td><span class="library-source" title="${escape(sourceLabel(record))}">${escape(sourceLabel(record))}</span><small>${record.training_eligible ? '학습 사용 가능 · 실측' : '실측 보정 학습에서 제외'}</small></td><td><div class="library-row-actions"><button class="button" type="button" data-library-view="${escape(record.id)}">기록 보기</button>${canLoad ? `<button class="button" type="button" data-library-load="${escape(record.id)}">조건 불러오기</button>` : ''}</div></td></tr>`;
+    const canLoad = (record.kind === 'simulation' || record.kind === 'measured') && record.payload?.parameters;
+    return `<tr><td><span class="library-kind library-kind-${escape(record.kind)}">${escape(kinds[record.kind] || record.kind)}</span></td><td><strong>${escape(record.label || record.id.slice(0, 12))}</strong><small>${paramSummary(record)}</small></td><td>${storedValues(record)}</td><td><span class="library-source" title="${escape(sourceLabel(record))}">${escape(sourceLabel(record))}</span><small>${record.training_eligible ? '학습 사용 가능 · 실측' : '실측 보정 학습에서 제외'}</small></td><td><div class="library-row-actions"><button class="button" type="button" data-library-view="${escape(record.id)}">기록 보기</button>${canLoad ? `<button class="button" type="button" data-library-load="${escape(record.id)}">조건 불러오기</button>` : ''}</div></td></tr>`;
   }).join('')}</tbody></table></div>`;
 }
 
@@ -118,10 +142,10 @@ export function renderLibrarySection() {
   <p class="note library-intro">기존 테스트값과 새 계산 결과를 조건·출처와 함께 보존합니다. 실측값은 별도로 등록하며 시뮬레이션 결과를 실제 관측값으로 바꾸지 않습니다.</p>
   ${state.error ? `<p class="error" role="alert" id="library-error">${escape(state.error)}</p>` : ''}${state.notice ? `<p class="library-notice" role="status">${escape(state.notice)}</p>` : ''}
   ${summaryCards()}
-  <div class="library-toolbar"><div class="field"><label class="field-label" for="library-kind">자료 종류</label><select id="library-kind" ${state.loading ? 'disabled' : ''}><option value="">전체 자료</option>${Object.entries(kinds).map(([key, label]) => `<option value="${key}" ${state.kind === key ? 'selected' : ''}>${label}</option>`).join('')}</select></div><button class="button" id="library-refresh" type="button" ${state.loading ? 'disabled' : ''}>${state.loading ? '불러오는 중…' : '목록 새로고침'}</button><a class="button" id="library-export" href="/api/library/export" download="naphtha-data-library.json">전체 라이브러리 백업</a></div>
+  <div class="library-toolbar"><div class="field"><label class="field-label" for="library-kind">자료 종류</label><select id="library-kind" ${state.loading ? 'disabled' : ''}><option value="">전체 자료</option>${Object.entries(kinds).map(([key, label]) => `<option value="${key}" ${state.kind === key ? 'selected' : ''}>${label}</option>`).join('')}</select></div><div class="field"><label class="field-label" for="library-product">화학 물질 필터</label><select id="library-product" ${state.loading ? 'disabled' : ''}><option value="">전체 물질</option>${Object.entries(productLabels).map(([key, label]) => `<option value="${key}" ${state.productFilter === key ? 'selected' : ''}>${label}</option>`).join('')}</select></div><button class="button" id="library-refresh" type="button" ${state.loading ? 'disabled' : ''}>${state.loading ? '불러오는 중…' : '목록 새로고침'}</button><a class="button" id="library-export" href="/api/library/export" download="chemical-data-library.json">전체 라이브러리 백업</a></div>
   ${table()}${pagination()}
   ${selected ? `<details class="library-record-detail" open><summary>보존된 원본 기록 · ${escape(selected.id)}</summary><pre>${escape(JSON.stringify(selected, null, 2))}</pre></details>` : ''}
-  <div class="library-bottom-grid"><section class="library-subpanel"><h3>실제 측정자료 등록</h3><p class="note">온도·압력·스팀 비·유량·조성과 생성물 질량 수율을 함께 입력합니다. 독립 실험군 ID와 출처도 필요합니다. 양식의 빈 값은 실제 자료로 채워야 합니다.</p><div class="library-file-actions"><button class="button" id="library-template" type="button">빈 실측 양식 JSON</button><label class="button library-file-label" for="library-import-file">실측 JSON 파일 선택<input id="library-import-file" type="file" accept=".json,application/json" ${state.busy ? 'disabled' : ''} /></label></div><div class="library-file-state">${state.fileName ? `선택한 파일: <strong>${escape(state.fileName)}</strong>` : '파일 최대2MB · {"records": [...]} 또는 행 배열'}</div><button class="button primary" id="library-import" type="button" ${state.busy || !state.fileText ? 'disabled' : ''}>${state.busy ? '처리 중…' : '실측자료 검토·등록'}</button><p class="note">전체 백업에는 등록한 자료와 학습 기록이 포함됩니다. 백업 파일은 보관 목적이며, 실측 등록 양식과 구분합니다.</p></section><section class="library-subpanel" id="autonomous-learning">${learningReport()}</section></div>
+  <div class="library-bottom-grid"><section class="library-subpanel"><h3>실제 측정자료 등록</h3><p class="note">나프타 스팀 크래킹뿐 아니라 암모니아·메탄올·수소·스티렌·PDH 등 다른 화학 공정 실측자료도 JSON으로 등록해 내부 라이브러리에 보존할 수 있습니다.</p><div class="library-file-actions"><button class="button" id="library-template" type="button">나프타 실측 양식</button><button class="button" id="library-process-template" type="button">다물질 실측 양식</button><label class="button library-file-label" for="library-import-file">실측 JSON 파일 선택<input id="library-import-file" type="file" accept=".json,application/json" ${state.busy ? 'disabled' : ''} /></label></div><div class="library-file-state">${state.fileName ? `선택한 파일: <strong>${escape(state.fileName)}</strong>` : '파일 최대2MB · {"records": [...]} 또는 행 배열'}</div><button class="button primary" id="library-import" type="button" ${state.busy || !state.fileText ? 'disabled' : ''}>${state.busy ? '처리 중…' : '실측자료 검토·등록'}</button><p class="note">전체 백업에는 등록한 자료와 학습 기록이 포함됩니다. 백업 파일은 보관 목적이며, 실측 등록 양식과 구분합니다.</p></section><section class="library-subpanel" id="autonomous-learning">${learningReport()}</section></div>
   ${modelRegistry()}<details class="library-report-details library-restore"><summary>다른 환경에 보관한 전체 라이브러리 복원</summary><p class="note">이 프로그램에서 내보낸 전체 백업을 등록합니다. 실측자료 양식과 구분하며 원본 기록·출처·모델 이력의 무결성을 검토합니다.</p><div class="library-file-actions"><label class="button library-file-label" for="library-restore-file">전체 백업 JSON 선택<input id="library-restore-file" type="file" accept=".json,application/json" ${state.busy ? 'disabled' : ''} /></label><button class="button" id="library-restore" type="button" ${state.busy || !state.restoreText ? 'disabled' : ''}>라이브러리 복원</button></div><p class="library-file-state">${state.restoreName ? `선택한 백업: ${escape(state.restoreName)}` : '전체 백업 파일 최대20MB'}</p></details>
   </div></section>`;
 }
@@ -143,9 +167,12 @@ export function refreshLibrary(): Promise<void> {
   if (refreshInFlight) return refreshInFlight;
   state.loading = true;
   repaint();
+  const params = new URLSearchParams({ limit: '100', offset: String(state.offset) });
+  if (state.kind) params.set('kind', state.kind);
+  if (state.productFilter) params.set('product_id', state.productFilter);
   const operation = (async () => {
     const results = await Promise.allSettled([
-      request('/api/library/summary'), request(`/api/library/records?limit=100&offset=${state.offset}${state.kind ? `&kind=${encodeURIComponent(state.kind)}` : ''}`), request('/api/learning/status'), request('/api/learning/models'),
+      request('/api/library/summary'), request(`/api/library/records?${params.toString()}`), request('/api/learning/status'), request('/api/learning/models'),
     ]);
     const failures: string[] = [];
     if (results[0].status === 'fulfilled') state.summary = results[0].value;
@@ -180,6 +207,31 @@ function downloadTemplate() {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+function downloadProcessTemplate() {
+  const payload = {
+    _instructions: '암모니아·메탄올·수소·스티렌·PDH 등 화학 공정 실측 등록 양식입니다. product_id와 model_id를 지정하고 실제 측정된 parameters와 observed_yields를 입력하세요.',
+    records: [{
+      product_id: 'ammonia',
+      model_id: 'haber_bosch_kinetics_pfr',
+      parameters: { inlet_temperature_c: 400, outlet_temperature_c: 465, pressure_bar: 150, h2_to_n2_ratio: 3.0, inert_mole_pct: 2.0, ghsv_per_h: 12000, feed_rate_kg_h: 1000 },
+      composition: {},
+      observed_yields: { ammonia_yield_pct: null },
+      group_id: '',
+      source: '',
+      observed_date: '',
+      yield_basis: 'feed_wt_pct',
+      rights_confirmed: false,
+      use_for_training: false,
+      citation: '',
+      uncertainty: null,
+      label: '실측 자료 예시',
+    }],
+  };
+  const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }));
+  const link = document.createElement('a'); link.href = url; link.download = 'chemical-process-measured-template.json'; link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 async function perform(action: () => Promise<any>, success: (result: Json) => string) {
   if (state.busy) return;
   state.busy = true; state.error = ''; state.notice = ''; repaint();
@@ -200,10 +252,14 @@ export function bindLibrarySection(hooks: LibraryHooks = {}) {
   section.querySelector<HTMLSelectElement>('#library-kind')?.addEventListener('change', event => {
     state.kind = (event.target as HTMLSelectElement).value; state.offset = 0; state.selectedId = ''; state.error = ''; void refreshLibrary();
   });
+  section.querySelector<HTMLSelectElement>('#library-product')?.addEventListener('change', event => {
+    state.productFilter = (event.target as HTMLSelectElement).value; state.offset = 0; state.selectedId = ''; state.error = ''; void refreshLibrary();
+  });
   section.querySelector('#library-refresh')?.addEventListener('click', () => { state.error = ''; void refreshLibrary(); });
   section.querySelector('#library-prev')?.addEventListener('click', () => { state.offset = Math.max(0, state.offset - 100); state.selectedId = ''; void refreshLibrary(); });
   section.querySelector('#library-next')?.addEventListener('click', () => { state.offset += 100; state.selectedId = ''; void refreshLibrary(); });
   section.querySelector('#library-template')?.addEventListener('click', downloadTemplate);
+  section.querySelector('#library-process-template')?.addEventListener('click', downloadProcessTemplate);
   section.querySelector<HTMLInputElement>('#library-import-file')?.addEventListener('change', async event => {
     const file = (event.target as HTMLInputElement).files?.[0];
     if (!file) return;
@@ -219,10 +275,11 @@ export function bindLibrarySection(hooks: LibraryHooks = {}) {
       try { data = JSON.parse(state.fileText); } catch { throw new Error('올바른 JSON 파일이 아닙니다. 선택한 파일을 확인하세요.'); }
       const rows = Array.isArray(data) ? data : object(data).records;
       if (!Array.isArray(rows) || rows.length === 0) throw new Error('비어 있지 않은 실측 행 배열 또는 {"records": [...]} 형식이 필요합니다.');
-      return request('/api/library/import', 'POST', { records: rows });
+      const isMultiChemical = rows.some(row => row && typeof row === 'object' && ('product_id' in row || 'model_id' in row));
+      return request(isMultiChemical ? '/api/platform/library/import' : '/api/library/import', 'POST', { records: rows });
     }, result => {
       state.fileText = ''; state.fileName = '';
-      return `실측 등록 완료: 새 자료 ${value(result.inserted ?? result.result?.inserted ?? 0, 0)}건, 중복 ${value(result.duplicates ?? result.result?.duplicates ?? 0, 0)}건. 자료와 학습 상태가 갱신됐습니다.`;
+      return `실측 등록 완료: 새 자료 ${value(result.inserted ?? result.result?.inserted ?? 0, 0)}건, 중복 ${value(result.duplicates ?? result.result?.duplicates ?? 0, 0)}건. 자료와 모델 추천 근거가 갱신됐습니다.`;
     });
   });
   section.querySelector<HTMLInputElement>('#library-restore-file')?.addEventListener('change', async event => {
@@ -256,8 +313,11 @@ export function bindLibrarySection(hooks: LibraryHooks = {}) {
   section.querySelectorAll<HTMLButtonElement>('[data-library-view]').forEach(button => button.addEventListener('click', () => { state.selectedId = state.selectedId === button.dataset.libraryView ? '' : button.dataset.libraryView || ''; repaint(); }));
   section.querySelectorAll<HTMLButtonElement>('[data-library-load]').forEach(button => button.addEventListener('click', () => {
     const record = state.records.find(item => item.id === button.dataset.libraryLoad);
-    if (record?.payload?.parameters && record.payload.composition) {
-      state.hooks.onLoadCase?.(structuredClone(record.payload));
+    if (record?.payload?.parameters) {
+      const payload = structuredClone(record.payload);
+      if (!payload.product_id && record.provenance?.product_id) payload.product_id = record.provenance.product_id;
+      if (!payload.model_id && record.provenance?.model_id) payload.model_id = record.provenance.model_id;
+      state.hooks.onLoadCase?.(payload);
       state.notice = '보존한 조건을 운전 조건 입력에 불러왔습니다. 새 수율은 계산을 실행해 확인하세요.';
       repaint();
       document.querySelector('#conditions')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
