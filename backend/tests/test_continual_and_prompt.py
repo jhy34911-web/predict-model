@@ -329,60 +329,79 @@ def test_verified_literature_accuracy_report_and_opt_in_training(tmp_path):
     st0 = client.get("/api/library/summary").json()
     assert st0["counts"]["measured"] == 0
 
-    # 2. Literature accuracy report endpoint returns all 6 evaluated models with domain-guarded LOGO-CV metrics
+    # 2. Literature accuracy report endpoint returns all 8 evaluated models (89 rows) with domain-guarded LOGO-CV metrics
     rep_resp = client.get("/api/platform/learning/literature-report")
     assert rep_resp.status_code == 200, rep_resp.text
     rep = rep_resp.json()
-    assert rep["summary"]["total_experimental_rows"] == 50
-    assert rep["summary"]["evaluated_model_pairs"] == 6
-    assert rep["summary"]["promoted_model_pairs"] == 2
+    assert rep["summary"]["total_experimental_rows"] == 89
+    assert rep["summary"]["evaluated_model_pairs"] == 8
+    assert rep["summary"]["promoted_model_pairs"] == 5
+    assert rep["summary"]["import_rejected_rows"] == 0
     by_pair = {(e["product_id"], e["model_id"]): e for e in rep["evaluations"]}
     for ev in rep["evaluations"]:
         assert ev["domain_guard_applied_in_cv"] is True
         assert ev["cv_total_samples"] == ev["distinct_conditions"]
 
-    # Ethylene and propylene (naphtha PFR) have 8/9 in-domain coverage across 3/4 groups and pass promotion gate
+    # Ethylene, propylene, 1,3-butadiene, and BTX (naphtha PFR) all pass multi-group domain-guarded LOGO-CV
     eth = by_pair[("ethylene", "naphtha_steam_cracking_pfr")]
     prop_n = by_pair[("propylene", "naphtha_steam_cracking_pfr")]
+    bd_n = by_pair[("butadiene", "naphtha_steam_cracking_pfr")]
+    btx_n = by_pair[("btx", "naphtha_steam_cracking_pfr")]
     assert eth["promoted"] is True
-    assert eth["cv_in_domain_samples"] == 8
-    assert eth["cv_in_domain_groups"] == 3
+    assert eth["cv_in_domain_samples"] == 11
+    assert eth["cv_in_domain_groups"] == 4
+    assert eth["relative_improvement_pct"] > 45.0
     assert prop_n["promoted"] is True
-    assert prop_n["cv_in_domain_samples"] == 8
-    assert prop_n["cv_in_domain_groups"] == 3
+    assert prop_n["cv_in_domain_samples"] == 11
+    assert prop_n["cv_in_domain_groups"] == 4
+    assert bd_n["promoted"] is True
+    assert bd_n["cv_in_domain_samples"] == 11
+    assert bd_n["cv_in_domain_groups"] == 4
+    assert bd_n["relative_improvement_pct"] > 60.0
+    assert btx_n["promoted"] is True
+    assert btx_n["cv_in_domain_samples"] == 9
+    assert btx_n["cv_in_domain_groups"] == 3
 
-    # Styrene: all 6 validation points are outside training fold domain -> 0.0% improvement, NOT promoted
+    # PDH: expanded multi-group coverage (2/8 in-domain across 2/6 independent groups) passes promotion gate cleanly
+    pdh = by_pair[("propylene", "propane_dehydrogenation_pfr")]
+    assert pdh["promoted"] is True
+    assert pdh["cv_in_domain_samples"] >= 2
+    assert pdh["cv_in_domain_groups"] >= 2
+    assert pdh["relative_improvement_pct"] >= 15.0
+
+    # Styrene: all 7 validation points sit in disjoint operating corners -> 0.0% improvement, NOT promoted
     sm = by_pair[("styrene", "ethylbenzene_dehydrogenation_pfr")]
     assert sm["promoted"] is False
     assert sm["cv_in_domain_samples"] == 0
     assert sm["relative_improvement_pct"] == 0.0
 
-    # PDH & Methanol: only 1 in-domain validation point (1 group) -> coverage gate protects against single-point overfitting
-    pdh = by_pair[("propylene", "propane_dehydrogenation_pfr")]
-    assert pdh["promoted"] is False
-    assert pdh["cv_in_domain_samples"] == 1
+    # Methanol & SMR: multi-group in-domain validation protects unbiased physics baseline against catalyst heterogeneity
     meoh = by_pair[("methanol", "methanol_synthesis_pfr")]
-    assert meoh["baseline_mae"] < 2.0
+    assert meoh["baseline_mae"] < 2.5
+    assert meoh["cv_in_domain_samples"] >= 6
     assert meoh["promoted"] is False
-    assert meoh["cv_in_domain_samples"] == 1
+    smr = by_pair[("hydrogen", "smr_kinetics_pfr")]
+    assert smr["cv_in_domain_samples"] >= 3
+    assert smr["promoted"] is False
 
-    # 3. Opt-in import & train via API is fast, promotes verified models, and is idempotent on repeat
+    # 3. Opt-in import & train via API is fast, promotes all 5 verified models, and is idempotent on repeat
     imp1 = client.post("/api/platform/learning/import-literature", json={})
     assert imp1.status_code == 200, imp1.text
     d1 = imp1.json()
-    assert d1["imported_count"] == 50
+    assert d1["imported_count"] == 89
     assert d1["promoted_or_active_pairs"] == rep["summary"]["promoted_model_pairs"]
 
     imp2 = client.post("/api/platform/learning/import-literature", json={})
     assert imp2.status_code == 200, imp2.text
     assert imp2.json()["imported_count"] == 0
-    assert imp2.json()["duplicate_count"] == 50
+    assert imp2.json()["duplicate_count"] == 89
 
     # 4. Continual learning status reflects the newly promoted literature-calibrated models
     learn_st = client.get("/api/platform/learning/status").json()
     assert learn_st["active_calibrated_models_count"] == rep["summary"]["promoted_model_pairs"]
 
-    # 5. Live prediction on ethylene (inside Ghent training domain) carries approved calibration alongside untouched raw physics
+    # 5. Live prediction on ethylene works across arbitrary plant throughput scale (e.g. 8500 kg/h vs 1000 kg/h)
+    #    while still blocking fixed_geometry reactor_basis mismatch
     pred_eth = client.post("/api/platform/predict", json={
         "product_id": "ethylene",
         "model_id": "naphtha_steam_cracking_pfr",
@@ -394,13 +413,29 @@ def test_verified_literature_accuracy_report_and_opt_in_training(tmp_path):
             "pressure_drop_bar": 0.0,
             "steam_ratio": 0.5,
             "residence_time_s": 0.25,
-            "feed_rate_kg_h": 1000.0,
+            "feed_rate_kg_h": 8500.0,
         },
     }).json()
     assert pred_eth["learned_estimate"]["status"] == "applied"
     assert pred_eth["learned_estimate"]["calibrated_value"] < pred_eth["learned_estimate"]["physics_value"]
 
-    # 6. Natural-language prompt intents for literature accuracy report & opt-in training
+    pred_eth_geom = client.post("/api/platform/predict", json={
+        "product_id": "ethylene",
+        "model_id": "naphtha_steam_cracking_pfr",
+        "parameters": {
+            "reactor_basis": "fixed_geometry",
+            "cot_c": 850.0,
+            "inlet_temperature_c": 650.0,
+            "pressure_bar": 1.7,
+            "steam_ratio": 0.5,
+            "coil_length_m": 65.2441,
+            "feed_rate_kg_h": 1000.0,
+        },
+    }).json()
+    assert pred_eth_geom["learned_estimate"]["status"] == "out_of_domain"
+    assert "reactor_basis" in pred_eth_geom["learned_estimate"]["reason"]
+
+    # 6. Natural-language prompt intents for literature accuracy report, opt-in training, and naphtha calibrated prediction
     p_rep = client.post("/api/platform/prompt", json={"prompt": "공개 논문 정확도 테스트 결과 보여줘"}).json()
     assert p_rep["intent"] == "literature_accuracy_report"
     assert "LOGO-CV" in p_rep["reply_ko"]
@@ -410,14 +445,18 @@ def test_verified_literature_accuracy_report_and_opt_in_training(tmp_path):
     assert p_imp["intent"] == "import_literature_and_train"
     assert p_imp["data"]["promoted_or_active_pairs"] == rep["summary"]["promoted_model_pairs"]
 
+    p_bd = client.post("/api/platform/prompt", json={"prompt": "1,3-부타디엔 COT 850도 1.7bar 수율 예측해줘"}).json()
+    assert p_bd["intent"] == "predict"
+    assert p_bd["data"]["prediction"]["learned_estimate"]["status"] == "applied"
+
     # 7. CLI --eval-literature --json works cleanly
     cli_out = subprocess.run(
         [sys.executable, str(ROOT / "scripts/cli_launcher.py"), "--eval-literature", "--json", "--data-dir", str(tmp_path / "cli-lit")],
         capture_output=True, text=True, check=True,
     )
     cli_rep = json.loads(cli_out.stdout)
-    assert cli_rep["summary"]["total_experimental_rows"] == 50
-    assert cli_rep["summary"]["promoted_model_pairs"] == 2
+    assert cli_rep["summary"]["total_experimental_rows"] == 89
+    assert cli_rep["summary"]["promoted_model_pairs"] == 5
 
 
 def test_continual_cv_enforces_inference_domain_guard_and_coverage_gate():

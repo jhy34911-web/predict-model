@@ -807,7 +807,12 @@ def execute_prompt(
     result = model.predict(merged_params, None, product_id=spec.id)
     result["benchmark_comparison"] = evaluate_against_benchmarks(result)
     if chosen["model_id"] == "naphtha_steam_cracking_pfr":
-        result["learned_estimate"] = service.learned_estimate(result)
+        legacy_est = service.learned_estimate(result)
+        if legacy_est.get("status") == "applied":
+            result["learned_estimate"] = legacy_est
+        else:
+            cont_est = apply_continual_calibration(library, result)
+            result["learned_estimate"] = cont_est if cont_est.get("status") in ("applied", "out_of_domain") else legacy_est
     else:
         result["learned_estimate"] = apply_continual_calibration(library, result)
     saved = library.save_process_simulation(

@@ -1,18 +1,959 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-16T06:03:17.508590+00:00",
+  "generated_at": "2026-12-17T04:57:25.416428+00:00",
   "dataset_path": "data/public_benchmarks/literature_experimental_dataset.json",
   "validation_method": "Domain-guarded Leave-One-Group-Out Cross-Validation (LOGO-CV) across independent peer-reviewed campaigns (matching live inference operating-domain bounds)",
   "policy": "100% 실제 공개 학술논문·산업 플랜트 실측 데이터만 사용하며, 실제 예측과 동일한 학습 도메인 제한을 적용한 독립 논문 교차검증(LOGO-CV)에서 최소 도메인 내 검증(>=2조건 및 >=2독립 실험군)과 물리 기준 대비 MAE >=5% 및 >=0.05 개선을 모두 충족한 모델만 승인합니다.",
   "summary": {
-    "total_experimental_rows": 50,
-    "unique_literature_sources": 20,
-    "evaluated_model_pairs": 6,
-    "promoted_model_pairs": 2,
-    "kept_physics_baseline_pairs": 4,
+    "total_experimental_rows": 89,
+    "unique_literature_sources": 26,
+    "evaluated_model_pairs": 8,
+    "promoted_model_pairs": 5,
+    "kept_physics_baseline_pairs": 3,
     "import_rejected_rows": 0
   },
   "evaluations": [
+    {
+      "product_id": "btx",
+      "product_name_ko": "BTX 방향족 (벤젠·톨루엔)",
+      "model_id": "naphtha_steam_cracking_pfr",
+      "model_short_name": "나프타 스팀 크래킹 PFR",
+      "reactor_type": "PFR",
+      "primary_metric_key": "benzene_yield_pct",
+      "unit": "wt%",
+      "fingerprints": {
+        "model_id": "naphtha_steam_cracking_pfr",
+        "process_models_sha256": "96197cf9db6f6a8cf58c3b250a44ec4964d3f351f1ab72e51429a4798583c3d5",
+        "reactor_models_sha256": "9249022fe3d2e482f77d45efbfac0f0f3a88346bcf73080b54bfa597dd8992d4",
+        "continual_learner_sha256": "aaf95287b8c87c94653999a2f8a38591607283e9ac129a93c2a2fc8902df078e"
+      },
+      "row_count": 10,
+      "distinct_conditions": 10,
+      "independent_groups": 4,
+      "group_ids": [
+        "ghent_2026_fossil_naphtha",
+        "ghent_2026_hdt_ft_naphtha",
+        "ghent_2026_hdt_ft_oil",
+        "sundaram_ullmann_industrial"
+      ],
+      "domain_guard_applied_in_cv": true,
+      "cv_total_samples": 10,
+      "cv_in_domain_samples": 9,
+      "cv_out_of_domain_samples": 1,
+      "cv_in_domain_groups": 3,
+      "cv_in_domain_coverage_pct": 90.0,
+      "baseline_mae": 3.7751,
+      "baseline_rmse": 4.2093,
+      "baseline_bias_obs_minus_physics": 3.2575,
+      "calibrated_logo_cv_mae": 1.7229,
+      "in_domain_baseline_mae": 3.907,
+      "in_domain_calibrated_mae": 1.6268,
+      "in_domain_relative_improvement_pct": 58.36,
+      "absolute_improvement": 2.0521,
+      "relative_improvement_pct": 54.36,
+      "decision": "promote",
+      "state": "approved",
+      "promoted": true,
+      "reasons": [],
+      "interpretation_ko": "승인됨 (도메인 제한 LOGO-CV 통과): 4개 독립 논문/캠페인 교차검증 (도메인 내 검증 9/10건 · 3/4군)에서 물리 기준 오차(MAE 3.78 wt%)를 보정 후 MAE 1.72 wt%로 54.4% 개선했습니다.",
+      "sources": [
+        "Abdulrahman et al. / Van Geem (2026), J. CO2 Util. 111, 103555, Table 2 (https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/)",
+        "Zimmermann & Walzl, Ullmann's Encyclopedia of Industrial Chemistry — Pyrolysis Gasoline BTX Yield (https://doi.org/10.1002/14356007.a10_045.pub3)"
+      ],
+      "points": [
+        {
+          "id": "naphtha_btx_ghent2026_fossilnaphtha_820c",
+          "record_id": "measured_70738543f918ad18e2e102e295897a4bfe3448ad3d4d9d7d09a3fed45f299323",
+          "label": "Abdulrahman/Van Geem (2026) Fossil Naphtha BSSC 820°C — Benzene (BTX)",
+          "group_id": "ghent_2026_fossil_naphtha",
+          "catalyst": "Non-catalytic thermal steam cracking coil (Ghent LCT BSSC)",
+          "citation": "Abdulrahman et al. / Van Geem (2026), J. CO2 Util. 111, 103555, Table 2",
+          "doi_or_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/",
+          "observed_value": 2.35,
+          "physics_baseline_value": 0.82,
+          "residual_obs_minus_physics": 1.53,
+          "abs_error": 1.53,
+          "normalized_parameters": {
+            "inlet_temperature_c": 650.0,
+            "cot_c": 820.0,
+            "pressure_bar": 1.7,
+            "pressure_drop_bar": 0.0,
+            "steam_ratio": 0.5,
+            "residence_time_s": 0.25,
+            "feed_rate_kg_h": 1000.0,
+            "tube_diameter_m": 0.08,
+            "coil_length_m": 65.2441,
+            "reactor_basis": "residence_time"
+          },
+          "normalized_composition": {
+            "NC5H12": 10.9,
+            "NC6H14": 30.0,
+            "NC7H16": 30.0,
+            "cC6H12": 20.9,
+            "C6H5CH3": 8.2
+          },
+          "primary_metric": {
+            "key": "benzene_yield_pct",
+            "label": "벤젠 (C₆H₆) 수율",
+            "value": 0.8199910097171328,
+            "unit": "wt%",
+            "basis": "건조 원료 질량 기준"
+          }
+        },
+        {
+          "id": "naphtha_btx_ghent2026_fossilnaphtha_850c",
+          "record_id": "measured_12e4e2d1d886716267c5219f5bf3f7f11397764705d2407ac24f641dfef523cd",
+          "label": "Abdulrahman/Van Geem (2026) Fossil Naphtha BSSC 850°C — Benzene (BTX)",
+          "group_id": "ghent_2026_fossil_naphtha",
+          "catalyst": "Non-catalytic thermal steam cracking coil (Ghent LCT BSSC)",
+          "citation": "Abdulrahman et al. / Van Geem (2026), J. CO2 Util. 111, 103555, Table 2",
+          "doi_or_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/",
+          "observed_value": 6.61,
+          "physics_baseline_value": 1.377,
+          "residual_obs_minus_physics": 5.233,
+          "abs_error": 5.233,
+          "normalized_parameters": {
+            "inlet_temperature_c": 650.0,
+            "cot_c": 850.0,
+            "pressure_bar": 1.7,
+            "pressure_drop_bar": 0.0,
+            "steam_ratio": 0.5,
+            "residence_time_s": 0.25,
+            "feed_rate_kg_h": 1000.0,
+            "tube_diameter_m": 0.08,
+            "coil_length_m": 65.2441,
+            "reactor_basis": "residence_time"
+          },
+          "normalized_composition": {
+            "NC5H12": 10.9,
+            "NC6H14": 30.0,
+            "NC7H16": 30.0,
+            "cC6H12": 20.9,
+            "C6H5CH3": 8.2
+          },
+          "primary_metric": {
+            "key": "benzene_yield_pct",
+            "label": "벤젠 (C₆H₆) 수율",
+            "value": 1.3774033308460654,
+            "unit": "wt%",
+            "basis": "건조 원료 질량 기준"
+          }
+        },
+        {
+          "id": "naphtha_btx_ghent2026_fossilnaphtha_880c",
+          "record_id": "measured_709b8d3f407049904f78ed9376161ecaec0533f6a03f84bbe13507d3910f4d59",
+          "label": "Abdulrahman/Van Geem (2026) Fossil Naphtha BSSC 880°C — Benzene (BTX)",
+          "group_id": "ghent_2026_fossil_naphtha",
+          "catalyst": "Non-catalytic thermal steam cracking coil (Ghent LCT BSSC)",
+          "citation": "Abdulrahman et al. / Van Geem (2026), J. CO2 Util. 111, 103555, Table 2",
+          "doi_or_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/",
+          "observed_value": 8.46,
+          "physics_baseline_value": 2.066,
+          "residual_obs_minus_physics": 6.394,
+          "abs_error": 6.394,
+          "normalized_parameters": {
+            "inlet_temperature_c": 650.0,
+            "cot_c": 880.0,
+            "pressure_bar": 1.7,
+            "pressure_drop_bar": 0.0,
+            "steam_ratio": 0.5,
+            "residence_time_s": 0.25,
+            "feed_rate_kg_h": 1000.0,
+            "tube_diameter_m": 0.08,
+            "coil_length_m": 65.2441,
+            "reactor_basis": "residence_time"
+          },
+          "normalized_composition": {
+            "NC5H12": 10.9,
+            "NC6H14": 30.0,
+            "NC7H16": 30.0,
+            "cC6H12": 20.9,
+            "C6H5CH3": 8.2
+          },
+          "primary_metric": {
+            "key": "benzene_yield_pct",
+            "label": "벤젠 (C₆H₆) 수율",
+            "value": 2.066230468247214,
+            "unit": "wt%",
+            "basis": "건조 원료 질량 기준"
+          }
+        },
+        {
+          "id": "naphtha_btx_ghent2026_hdtftnaphtha_820c",
+          "record_id": "measured_fa0557ea44e7f6db5cd562192cdbc3bb1d898df4f757087556d50c86581e43b6",
+          "label": "Abdulrahman/Van Geem (2026) HDT FT Naphtha BSSC 820°C — Benzene (BTX)",
+          "group_id": "ghent_2026_hdt_ft_naphtha",
+          "catalyst": "Non-catalytic thermal steam cracking coil (Ghent LCT BSSC)",
+          "citation": "Abdulrahman et al. / Van Geem (2026), J. CO2 Util. 111, 103555, Table 2",
+          "doi_or_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/",
+          "observed_value": 1.63,
+          "physics_baseline_value": 0.114,
+          "residual_obs_minus_physics": 1.516,
+          "abs_error": 1.516,
+          "normalized_parameters": {
+            "inlet_temperature_c": 650.0,
+            "cot_c": 820.0,
+            "pressure_bar": 1.7,
+            "pressure_drop_bar": 0.0,
+            "steam_ratio": 0.5,
+            "residence_time_s": 0.25,
+            "feed_rate_kg_h": 1000.0,
+            "tube_diameter_m": 0.08,
+            "coil_length_m": 65.2441,
+            "reactor_basis": "residence_time"
+          },
+          "normalized_composition": {
+            "NC5H12": 20.0,
+            "NC6H14": 40.0,
+            "NC7H16": 40.0
+          },
+          "primary_metric": {
+            "key": "benzene_yield_pct",
+            "label": "벤젠 (C₆H₆) 수율",
+            "value": 0.11414788129608973,
+            "unit": "wt%",
+            "basis": "건조 원료 질량 기준"
+          }
+        },
+        {
+          "id": "naphtha_btx_ghent2026_hdtftnaphtha_850c",
+          "record_id": "measured_689a3442ba4807063a0c544e3564e65b98056cf5e31082e7565fda8db9fe7041",
+          "label": "Abdulrahman/Van Geem (2026) HDT FT Naphtha BSSC 850°C — Benzene (BTX)",
+          "group_id": "ghent_2026_hdt_ft_naphtha",
+          "catalyst": "Non-catalytic thermal steam cracking coil (Ghent LCT BSSC)",
+          "citation": "Abdulrahman et al. / Van Geem (2026), J. CO2 Util. 111, 103555, Table 2",
+          "doi_or_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/",
+          "observed_value": 2.38,
+          "physics_baseline_value": 0.273,
+          "residual_obs_minus_physics": 2.107,
+          "abs_error": 2.107,
+          "normalized_parameters": {
+            "inlet_temperature_c": 650.0,
+            "cot_c": 850.0,
+            "pressure_bar": 1.7,
+            "pressure_drop_bar": 0.0,
+            "steam_ratio": 0.5,
+            "residence_time_s": 0.25,
+            "feed_rate_kg_h": 1000.0,
+            "tube_diameter_m": 0.08,
+            "coil_length_m": 65.2441,
+            "reactor_basis": "residence_time"
+          },
+          "normalized_composition": {
+            "NC5H12": 20.0,
+            "NC6H14": 40.0,
+            "NC7H16": 40.0
+          },
+          "primary_metric": {
+            "key": "benzene_yield_pct",
+            "label": "벤젠 (C₆H₆) 수율",
+            "value": 0.2729751471947249,
+            "unit": "wt%",
+            "basis": "건조 원료 질량 기준"
+          }
+        },
+        {
+          "id": "naphtha_btx_ghent2026_hdtftnaphtha_880c",
+          "record_id": "measured_be96dc8c505891200d6569f6c5dcd169aab67727e9c395e904aefe561c35a226",
+          "label": "Abdulrahman/Van Geem (2026) HDT FT Naphtha BSSC 880°C — Benzene (BTX)",
+          "group_id": "ghent_2026_hdt_ft_naphtha",
+          "catalyst": "Non-catalytic thermal steam cracking coil (Ghent LCT BSSC)",
+          "citation": "Abdulrahman et al. / Van Geem (2026), J. CO2 Util. 111, 103555, Table 2",
+          "doi_or_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/",
+          "observed_value": 5.72,
+          "physics_baseline_value": 0.535,
+          "residual_obs_minus_physics": 5.185,
+          "abs_error": 5.185,
+          "normalized_parameters": {
+            "inlet_temperature_c": 650.0,
+            "cot_c": 880.0,
+            "pressure_bar": 1.7,
+            "pressure_drop_bar": 0.0,
+            "steam_ratio": 0.5,
+            "residence_time_s": 0.25,
+            "feed_rate_kg_h": 1000.0,
+            "tube_diameter_m": 0.08,
+            "coil_length_m": 65.2441,
+            "reactor_basis": "residence_time"
+          },
+          "normalized_composition": {
+            "NC5H12": 20.0,
+            "NC6H14": 40.0,
+            "NC7H16": 40.0
+          },
+          "primary_metric": {
+            "key": "benzene_yield_pct",
+            "label": "벤젠 (C₆H₆) 수율",
+            "value": 0.534750752014926,
+            "unit": "wt%",
+            "basis": "건조 원료 질량 기준"
+          }
+        },
+        {
+          "id": "naphtha_btx_ghent2026_hdtftoil_820c",
+          "record_id": "measured_58998e8e20ed128d9063a15795c542ea3b2f72312427587390b7e2c09163db47",
+          "label": "Abdulrahman/Van Geem (2026) HDT FT Oil BSSC 820°C — Benzene (BTX)",
+          "group_id": "ghent_2026_hdt_ft_oil",
+          "catalyst": "Non-catalytic thermal steam cracking coil (Ghent LCT BSSC)",
+          "citation": "Abdulrahman et al. / Van Geem (2026), J. CO2 Util. 111, 103555, Table 2",
+          "doi_or_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/",
+          "observed_value": 2.32,
+          "physics_baseline_value": 0.145,
+          "residual_obs_minus_physics": 2.175,
+          "abs_error": 2.175,
+          "normalized_parameters": {
+            "inlet_temperature_c": 650.0,
+            "cot_c": 820.0,
+            "pressure_bar": 1.7,
+            "pressure_drop_bar": 0.0,
+            "steam_ratio": 0.5,
+            "residence_time_s": 0.25,
+            "feed_rate_kg_h": 1000.0,
+            "tube_diameter_m": 0.08,
+            "coil_length_m": 65.2441,
+            "reactor_basis": "residence_time"
+          },
+          "normalized_composition": {
+            "NC6H14": 19.7,
+            "NC7H16": 40.0,
+            "NC8H18": 40.0,
+            "cC6H12": 0.3
+          },
+          "primary_metric": {
+            "key": "benzene_yield_pct",
+            "label": "벤젠 (C₆H₆) 수율",
+            "value": 0.14496828319746213,
+            "unit": "wt%",
+            "basis": "건조 원료 질량 기준"
+          }
+        },
+        {
+          "id": "naphtha_btx_ghent2026_hdtftoil_850c",
+          "record_id": "measured_9ed5c32c7da6fd2bd9144e40ec0e3a18a2535bfa0360b32bb03d66cce5cae365",
+          "label": "Abdulrahman/Van Geem (2026) HDT FT Oil BSSC 850°C — Benzene (BTX)",
+          "group_id": "ghent_2026_hdt_ft_oil",
+          "catalyst": "Non-catalytic thermal steam cracking coil (Ghent LCT BSSC)",
+          "citation": "Abdulrahman et al. / Van Geem (2026), J. CO2 Util. 111, 103555, Table 2",
+          "doi_or_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/",
+          "observed_value": 5.2,
+          "physics_baseline_value": 0.308,
+          "residual_obs_minus_physics": 4.892,
+          "abs_error": 4.892,
+          "normalized_parameters": {
+            "inlet_temperature_c": 650.0,
+            "cot_c": 850.0,
+            "pressure_bar": 1.7,
+            "pressure_drop_bar": 0.0,
+            "steam_ratio": 0.5,
+            "residence_time_s": 0.25,
+            "feed_rate_kg_h": 1000.0,
+            "tube_diameter_m": 0.08,
+            "coil_length_m": 65.2441,
+            "reactor_basis": "residence_time"
+          },
+          "normalized_composition": {
+            "NC6H14": 19.7,
+            "NC7H16": 40.0,
+            "NC8H18": 40.0,
+            "cC6H12": 0.3
+          },
+          "primary_metric": {
+            "key": "benzene_yield_pct",
+            "label": "벤젠 (C₆H₆) 수율",
+            "value": 0.30843083006819955,
+            "unit": "wt%",
+            "basis": "건조 원료 질량 기준"
+          }
+        },
+        {
+          "id": "naphtha_btx_ghent2026_hdtftoil_880c",
+          "record_id": "measured_ae89debe962ecc73ddc623c512d21f034d9d3f7e2ae62e22012fd6ef5c8b540a",
+          "label": "Abdulrahman/Van Geem (2026) HDT FT Oil BSSC 880°C — Benzene (BTX)",
+          "group_id": "ghent_2026_hdt_ft_oil",
+          "catalyst": "Non-catalytic thermal steam cracking coil (Ghent LCT BSSC)",
+          "citation": "Abdulrahman et al. / Van Geem (2026), J. CO2 Util. 111, 103555, Table 2",
+          "doi_or_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/",
+          "observed_value": 6.68,
+          "physics_baseline_value": 0.548,
+          "residual_obs_minus_physics": 6.132,
+          "abs_error": 6.132,
+          "normalized_parameters": {
+            "inlet_temperature_c": 650.0,
+            "cot_c": 880.0,
+            "pressure_bar": 1.7,
+            "pressure_drop_bar": 0.0,
+            "steam_ratio": 0.5,
+            "residence_time_s": 0.25,
+            "feed_rate_kg_h": 1000.0,
+            "tube_diameter_m": 0.08,
+            "coil_length_m": 65.2441,
+            "reactor_basis": "residence_time"
+          },
+          "normalized_composition": {
+            "NC6H14": 19.7,
+            "NC7H16": 40.0,
+            "NC8H18": 40.0,
+            "cC6H12": 0.3
+          },
+          "primary_metric": {
+            "key": "benzene_yield_pct",
+            "label": "벤젠 (C₆H₆) 수율",
+            "value": 0.5481871171960591,
+            "unit": "wt%",
+            "basis": "건조 원료 질량 기준"
+          }
+        },
+        {
+          "id": "naphtha_btx_ullmann_pygas_845c",
+          "record_id": "measured_ffff535694689ab835f09bb8199281b28868d04214477a8753cd4d12c379e7a9",
+          "label": "Ullmann Industrial Pyrolysis Gasoline 845°C — Benzene (BTX)",
+          "group_id": "sundaram_ullmann_industrial",
+          "catalyst": "Non-catalytic thermal steam cracking coil",
+          "citation": "Zimmermann & Walzl, Ullmann's Encyclopedia of Industrial Chemistry — Pyrolysis Gasoline BTX Yield",
+          "doi_or_url": "https://doi.org/10.1002/14356007.a10_045.pub3",
+          "observed_value": 9.5,
+          "physics_baseline_value": 12.088,
+          "residual_obs_minus_physics": -2.588,
+          "abs_error": 2.588,
+          "normalized_parameters": {
+            "inlet_temperature_c": 680.0,
+            "cot_c": 845.0,
+            "pressure_bar": 1.01325,
+            "pressure_drop_bar": 0.0,
+            "steam_ratio": 0.55,
+            "residence_time_s": 0.28,
+            "feed_rate_kg_h": 1000.0,
+            "tube_diameter_m": 0.08,
+            "coil_length_m": 65.2441,
+            "reactor_basis": "residence_time"
+          },
+          "normalized_composition": {
+            "NC5H12": 5.0,
+            "NC6H14": 20.0,
+            "NC7H16": 20.0,
+            "cC6H12": 25.0,
+            "C6H5CH3": 20.0,
+            "C6H6": 10.0
+          },
+          "primary_metric": {
+            "key": "benzene_yield_pct",
+            "label": "벤젠 (C₆H₆) 수율",
+            "value": 12.087782794287307,
+            "unit": "wt%",
+            "basis": "건조 원료 질량 기준"
+          }
+        }
+      ]
+    },
+    {
+      "product_id": "butadiene",
+      "product_name_ko": "1,3-부타디엔",
+      "model_id": "naphtha_steam_cracking_pfr",
+      "model_short_name": "나프타 스팀 크래킹 PFR",
+      "reactor_type": "PFR",
+      "primary_metric_key": "butadiene_yield_pct",
+      "unit": "wt%",
+      "fingerprints": {
+        "model_id": "naphtha_steam_cracking_pfr",
+        "process_models_sha256": "96197cf9db6f6a8cf58c3b250a44ec4964d3f351f1ab72e51429a4798583c3d5",
+        "reactor_models_sha256": "9249022fe3d2e482f77d45efbfac0f0f3a88346bcf73080b54bfa597dd8992d4",
+        "continual_learner_sha256": "aaf95287b8c87c94653999a2f8a38591607283e9ac129a93c2a2fc8902df078e"
+      },
+      "row_count": 12,
+      "distinct_conditions": 12,
+      "independent_groups": 5,
+      "group_ids": [
+        "dijkmans_ghent_naphtha",
+        "ghent_2026_fossil_naphtha",
+        "ghent_2026_hdt_ft_naphtha",
+        "ghent_2026_hdt_ft_oil",
+        "sundaram_ullmann_industrial"
+      ],
+      "domain_guard_applied_in_cv": true,
+      "cv_total_samples": 12,
+      "cv_in_domain_samples": 11,
+      "cv_out_of_domain_samples": 1,
+      "cv_in_domain_groups": 4,
+      "cv_in_domain_coverage_pct": 91.7,
+      "baseline_mae": 2.2944,
+      "baseline_rmse": 2.4552,
+      "baseline_bias_obs_minus_physics": 0.35,
+      "calibrated_logo_cv_mae": 0.8087,
+      "in_domain_baseline_mae": 2.1485,
+      "in_domain_calibrated_mae": 0.5278,
+      "in_domain_relative_improvement_pct": 75.43,
+      "absolute_improvement": 1.4856,
+      "relative_improvement_pct": 64.75,
+      "decision": "promote",
+      "state": "approved",
+      "promoted": true,
+      "reasons": [],
+      "interpretation_ko": "승인됨 (도메인 제한 LOGO-CV 통과): 5개 독립 논문/캠페인 교차검증 (도메인 내 검증 11/12건 · 4/5군)에서 물리 기준 오차(MAE 2.29 wt%)를 보정 후 MAE 0.81 wt%로 64.8% 개선했습니다.",
+      "sources": [
+        "Abdulrahman et al. / Van Geem (2026), J. CO2 Util. 111, 103555, Table 2 (https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/)",
+        "Dijkmans et al., cited in Abdulrahman et al. (2026) PMC13525925 Sec. 2.2 (https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/)",
+        "Zimmermann & Walzl, Ullmann's Encyclopedia of Industrial Chemistry — Steam Cracking Product Distribution (https://doi.org/10.1002/14356007.a10_045.pub3)"
+      ],
+      "points": [
+        {
+          "id": "naphtha_bd_ghent2026_fossilnaphtha_820c",
+          "record_id": "measured_b339b73db91e4f4296dff7e3f03303d6905160779e8c5ecc7f51deddd8d23d3f",
+          "label": "Abdulrahman/Van Geem (2026) Fossil Naphtha BSSC 820°C — 1,3-Butadiene",
+          "group_id": "ghent_2026_fossil_naphtha",
+          "catalyst": "Non-catalytic thermal steam cracking coil (Ghent LCT BSSC)",
+          "citation": "Abdulrahman et al. / Van Geem (2026), J. CO2 Util. 111, 103555, Table 2",
+          "doi_or_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/",
+          "observed_value": 4.71,
+          "physics_baseline_value": 6.375,
+          "residual_obs_minus_physics": -1.665,
+          "abs_error": 1.665,
+          "normalized_parameters": {
+            "inlet_temperature_c": 650.0,
+            "cot_c": 820.0,
+            "pressure_bar": 1.7,
+            "pressure_drop_bar": 0.0,
+            "steam_ratio": 0.5,
+            "residence_time_s": 0.25,
+            "feed_rate_kg_h": 1000.0,
+            "tube_diameter_m": 0.08,
+            "coil_length_m": 65.2441,
+            "reactor_basis": "residence_time"
+          },
+          "normalized_composition": {
+            "NC5H12": 10.9,
+            "NC6H14": 30.0,
+            "NC7H16": 30.0,
+            "cC6H12": 20.9,
+            "C6H5CH3": 8.2
+          },
+          "primary_metric": {
+            "key": "butadiene_yield_pct",
+            "label": "1,3-부타디엔 (C₄H₆) 수율",
+            "value": 6.375375050229838,
+            "unit": "wt%",
+            "basis": "건조 원료 질량 기준"
+          }
+        },
+        {
+          "id": "naphtha_bd_ghent2026_fossilnaphtha_850c",
+          "record_id": "measured_a66a9dfb85f6138799c054150df5f7470c5f8765c3e0449ea1fa5a3d341b0119",
+          "label": "Abdulrahman/Van Geem (2026) Fossil Naphtha BSSC 850°C — 1,3-Butadiene",
+          "group_id": "ghent_2026_fossil_naphtha",
+          "catalyst": "Non-catalytic thermal steam cracking coil (Ghent LCT BSSC)",
+          "citation": "Abdulrahman et al. / Van Geem (2026), J. CO2 Util. 111, 103555, Table 2",
+          "doi_or_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/",
+          "observed_value": 5.12,
+          "physics_baseline_value": 7.286,
+          "residual_obs_minus_physics": -2.166,
+          "abs_error": 2.166,
+          "normalized_parameters": {
+            "inlet_temperature_c": 650.0,
+            "cot_c": 850.0,
+            "pressure_bar": 1.7,
+            "pressure_drop_bar": 0.0,
+            "steam_ratio": 0.5,
+            "residence_time_s": 0.25,
+            "feed_rate_kg_h": 1000.0,
+            "tube_diameter_m": 0.08,
+            "coil_length_m": 65.2441,
+            "reactor_basis": "residence_time"
+          },
+          "normalized_composition": {
+            "NC5H12": 10.9,
+            "NC6H14": 30.0,
+            "NC7H16": 30.0,
+            "cC6H12": 20.9,
+            "C6H5CH3": 8.2
+          },
+          "primary_metric": {
+            "key": "butadiene_yield_pct",
+            "label": "1,3-부타디엔 (C₄H₆) 수율",
+            "value": 7.286374756660047,
+            "unit": "wt%",
+            "basis": "건조 원료 질량 기준"
+          }
+        },
+        {
+          "id": "naphtha_bd_ghent2026_fossilnaphtha_880c",
+          "record_id": "measured_549adf9fcb252c8df3de604ece42e4f3f4c6a7f33db27ac03078e0ae5da79c00",
+          "label": "Abdulrahman/Van Geem (2026) Fossil Naphtha BSSC 880°C — 1,3-Butadiene",
+          "group_id": "ghent_2026_fossil_naphtha",
+          "catalyst": "Non-catalytic thermal steam cracking coil (Ghent LCT BSSC)",
+          "citation": "Abdulrahman et al. / Van Geem (2026), J. CO2 Util. 111, 103555, Table 2",
+          "doi_or_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/",
+          "observed_value": 4.83,
+          "physics_baseline_value": 7.183,
+          "residual_obs_minus_physics": -2.353,
+          "abs_error": 2.353,
+          "normalized_parameters": {
+            "inlet_temperature_c": 650.0,
+            "cot_c": 880.0,
+            "pressure_bar": 1.7,
+            "pressure_drop_bar": 0.0,
+            "steam_ratio": 0.5,
+            "residence_time_s": 0.25,
+            "feed_rate_kg_h": 1000.0,
+            "tube_diameter_m": 0.08,
+            "coil_length_m": 65.2441,
+            "reactor_basis": "residence_time"
+          },
+          "normalized_composition": {
+            "NC5H12": 10.9,
+            "NC6H14": 30.0,
+            "NC7H16": 30.0,
+            "cC6H12": 20.9,
+            "C6H5CH3": 8.2
+          },
+          "primary_metric": {
+            "key": "butadiene_yield_pct",
+            "label": "1,3-부타디엔 (C₄H₆) 수율",
+            "value": 7.183360435375878,
+            "unit": "wt%",
+            "basis": "건조 원료 질량 기준"
+          }
+        },
+        {
+          "id": "naphtha_bd_ghent2026_hdtftnaphtha_820c",
+          "record_id": "measured_0b5195543df7516bbd9c4f10438a8f341be557b2c891bf1012e117ced0d1b4a7",
+          "label": "Abdulrahman/Van Geem (2026) HDT FT Naphtha BSSC 820°C — 1,3-Butadiene",
+          "group_id": "ghent_2026_hdt_ft_naphtha",
+          "catalyst": "Non-catalytic thermal steam cracking coil (Ghent LCT BSSC)",
+          "citation": "Abdulrahman et al. / Van Geem (2026), J. CO2 Util. 111, 103555, Table 2",
+          "doi_or_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/",
+          "observed_value": 5.26,
+          "physics_baseline_value": 2.742,
+          "residual_obs_minus_physics": 2.518,
+          "abs_error": 2.518,
+          "normalized_parameters": {
+            "inlet_temperature_c": 650.0,
+            "cot_c": 820.0,
+            "pressure_bar": 1.7,
+            "pressure_drop_bar": 0.0,
+            "steam_ratio": 0.5,
+            "residence_time_s": 0.25,
+            "feed_rate_kg_h": 1000.0,
+            "tube_diameter_m": 0.08,
+            "coil_length_m": 65.2441,
+            "reactor_basis": "residence_time"
+          },
+          "normalized_composition": {
+            "NC5H12": 20.0,
+            "NC6H14": 40.0,
+            "NC7H16": 40.0
+          },
+          "primary_metric": {
+            "key": "butadiene_yield_pct",
+            "label": "1,3-부타디엔 (C₄H₆) 수율",
+            "value": 2.74226044329552,
+            "unit": "wt%",
+            "basis": "건조 원료 질량 기준"
+          }
+        },
+        {
+          "id": "naphtha_bd_ghent2026_hdtftnaphtha_850c",
+          "record_id": "measured_1af54630bf44fff8d00ab3b6222b02fc23af65d22c560acaded49abb36f184c8",
+          "label": "Abdulrahman/Van Geem (2026) HDT FT Naphtha BSSC 850°C — 1,3-Butadiene",
+          "group_id": "ghent_2026_hdt_ft_naphtha",
+          "catalyst": "Non-catalytic thermal steam cracking coil (Ghent LCT BSSC)",
+          "citation": "Abdulrahman et al. / Van Geem (2026), J. CO2 Util. 111, 103555, Table 2",
+          "doi_or_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/",
+          "observed_value": 5.77,
+          "physics_baseline_value": 3.606,
+          "residual_obs_minus_physics": 2.164,
+          "abs_error": 2.164,
+          "normalized_parameters": {
+            "inlet_temperature_c": 650.0,
+            "cot_c": 850.0,
+            "pressure_bar": 1.7,
+            "pressure_drop_bar": 0.0,
+            "steam_ratio": 0.5,
+            "residence_time_s": 0.25,
+            "feed_rate_kg_h": 1000.0,
+            "tube_diameter_m": 0.08,
+            "coil_length_m": 65.2441,
+            "reactor_basis": "residence_time"
+          },
+          "normalized_composition": {
+            "NC5H12": 20.0,
+            "NC6H14": 40.0,
+            "NC7H16": 40.0
+          },
+          "primary_metric": {
+            "key": "butadiene_yield_pct",
+            "label": "1,3-부타디엔 (C₄H₆) 수율",
+            "value": 3.6060990630423477,
+            "unit": "wt%",
+            "basis": "건조 원료 질량 기준"
+          }
+        },
+        {
+          "id": "naphtha_bd_ghent2026_hdtftnaphtha_880c",
+          "record_id": "measured_700362ed0586ce411242208d9910c87791ab59e6ad5a833d3b1122e40fe2dc36",
+          "label": "Abdulrahman/Van Geem (2026) HDT FT Naphtha BSSC 880°C — 1,3-Butadiene",
+          "group_id": "ghent_2026_hdt_ft_naphtha",
+          "catalyst": "Non-catalytic thermal steam cracking coil (Ghent LCT BSSC)",
+          "citation": "Abdulrahman et al. / Van Geem (2026), J. CO2 Util. 111, 103555, Table 2",
+          "doi_or_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/",
+          "observed_value": 5.32,
+          "physics_baseline_value": 4.061,
+          "residual_obs_minus_physics": 1.259,
+          "abs_error": 1.259,
+          "normalized_parameters": {
+            "inlet_temperature_c": 650.0,
+            "cot_c": 880.0,
+            "pressure_bar": 1.7,
+            "pressure_drop_bar": 0.0,
+            "steam_ratio": 0.5,
+            "residence_time_s": 0.25,
+            "feed_rate_kg_h": 1000.0,
+            "tube_diameter_m": 0.08,
+            "coil_length_m": 65.2441,
+            "reactor_basis": "residence_time"
+          },
+          "normalized_composition": {
+            "NC5H12": 20.0,
+            "NC6H14": 40.0,
+            "NC7H16": 40.0
+          },
+          "primary_metric": {
+            "key": "butadiene_yield_pct",
+            "label": "1,3-부타디엔 (C₄H₆) 수율",
+            "value": 4.060964179603495,
+            "unit": "wt%",
+            "basis": "건조 원료 질량 기준"
+          }
+        },
+        {
+          "id": "naphtha_bd_ghent2026_hdtftoil_820c",
+          "record_id": "measured_68bdfa02364db0147da5a4809c1475292066c1211db8b1aad0d2783ba374d66a",
+          "label": "Abdulrahman/Van Geem (2026) HDT FT Oil BSSC 820°C — 1,3-Butadiene",
+          "group_id": "ghent_2026_hdt_ft_oil",
+          "catalyst": "Non-catalytic thermal steam cracking coil (Ghent LCT BSSC)",
+          "citation": "Abdulrahman et al. / Van Geem (2026), J. CO2 Util. 111, 103555, Table 2",
+          "doi_or_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/",
+          "observed_value": 5.56,
+          "physics_baseline_value": 3.494,
+          "residual_obs_minus_physics": 2.066,
+          "abs_error": 2.066,
+          "normalized_parameters": {
+            "inlet_temperature_c": 650.0,
+            "cot_c": 820.0,
+            "pressure_bar": 1.7,
+            "pressure_drop_bar": 0.0,
+            "steam_ratio": 0.5,
+            "residence_time_s": 0.25,
+            "feed_rate_kg_h": 1000.0,
+            "tube_diameter_m": 0.08,
+            "coil_length_m": 65.2441,
+            "reactor_basis": "residence_time"
+          },
+          "normalized_composition": {
+            "NC6H14": 19.7,
+            "NC7H16": 40.0,
+            "NC8H18": 40.0,
+            "cC6H12": 0.3
+          },
+          "primary_metric": {
+            "key": "butadiene_yield_pct",
+            "label": "1,3-부타디엔 (C₄H₆) 수율",
+            "value": 3.494353505342531,
+            "unit": "wt%",
+            "basis": "건조 원료 질량 기준"
+          }
+        },
+        {
+          "id": "naphtha_bd_ghent2026_hdtftoil_850c",
+          "record_id": "measured_702660230262753782d1a6d742fe6827923d6c6329e36468964459c77a6d21d8",
+          "label": "Abdulrahman/Van Geem (2026) HDT FT Oil BSSC 850°C — 1,3-Butadiene",
+          "group_id": "ghent_2026_hdt_ft_oil",
+          "catalyst": "Non-catalytic thermal steam cracking coil (Ghent LCT BSSC)",
+          "citation": "Abdulrahman et al. / Van Geem (2026), J. CO2 Util. 111, 103555, Table 2",
+          "doi_or_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/",
+          "observed_value": 6.07,
+          "physics_baseline_value": 4.072,
+          "residual_obs_minus_physics": 1.998,
+          "abs_error": 1.998,
+          "normalized_parameters": {
+            "inlet_temperature_c": 650.0,
+            "cot_c": 850.0,
+            "pressure_bar": 1.7,
+            "pressure_drop_bar": 0.0,
+            "steam_ratio": 0.5,
+            "residence_time_s": 0.25,
+            "feed_rate_kg_h": 1000.0,
+            "tube_diameter_m": 0.08,
+            "coil_length_m": 65.2441,
+            "reactor_basis": "residence_time"
+          },
+          "normalized_composition": {
+            "NC6H14": 19.7,
+            "NC7H16": 40.0,
+            "NC8H18": 40.0,
+            "cC6H12": 0.3
+          },
+          "primary_metric": {
+            "key": "butadiene_yield_pct",
+            "label": "1,3-부타디엔 (C₄H₆) 수율",
+            "value": 4.072496966284641,
+            "unit": "wt%",
+            "basis": "건조 원료 질량 기준"
+          }
+        },
+        {
+          "id": "naphtha_bd_ghent2026_hdtftoil_880c",
+          "record_id": "measured_302b1dd99ece5643572c671396e42d758fee1aa8444b87cda8ac68f6a4e3bdfb",
+          "label": "Abdulrahman/Van Geem (2026) HDT FT Oil BSSC 880°C — 1,3-Butadiene",
+          "group_id": "ghent_2026_hdt_ft_oil",
+          "catalyst": "Non-catalytic thermal steam cracking coil (Ghent LCT BSSC)",
+          "citation": "Abdulrahman et al. / Van Geem (2026), J. CO2 Util. 111, 103555, Table 2",
+          "doi_or_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/",
+          "observed_value": 5.84,
+          "physics_baseline_value": 4.247,
+          "residual_obs_minus_physics": 1.593,
+          "abs_error": 1.593,
+          "normalized_parameters": {
+            "inlet_temperature_c": 650.0,
+            "cot_c": 880.0,
+            "pressure_bar": 1.7,
+            "pressure_drop_bar": 0.0,
+            "steam_ratio": 0.5,
+            "residence_time_s": 0.25,
+            "feed_rate_kg_h": 1000.0,
+            "tube_diameter_m": 0.08,
+            "coil_length_m": 65.2441,
+            "reactor_basis": "residence_time"
+          },
+          "normalized_composition": {
+            "NC6H14": 19.7,
+            "NC7H16": 40.0,
+            "NC8H18": 40.0,
+            "cC6H12": 0.3
+          },
+          "primary_metric": {
+            "key": "butadiene_yield_pct",
+            "label": "1,3-부타디엔 (C₄H₆) 수율",
+            "value": 4.246836783344823,
+            "unit": "wt%",
+            "basis": "건조 원료 질량 기준"
+          }
+        },
+        {
+          "id": "naphtha_bd_dijkmans_fossil_835c",
+          "record_id": "measured_c85699e903283c8431829106b7344bcf18fc83ddd74ae49ed69dafbf33d8e7f0",
+          "label": "Dijkmans et al. (via PMC13525925) Fossil Naphtha 835°C — 1,3-Butadiene",
+          "group_id": "dijkmans_ghent_naphtha",
+          "catalyst": "Non-catalytic thermal steam cracking coil",
+          "citation": "Dijkmans et al., cited in Abdulrahman et al. (2026) PMC13525925 Sec. 2.2",
+          "doi_or_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/",
+          "observed_value": 4.7,
+          "physics_baseline_value": 6.283,
+          "residual_obs_minus_physics": -1.583,
+          "abs_error": 1.583,
+          "normalized_parameters": {
+            "inlet_temperature_c": 650.0,
+            "cot_c": 835.0,
+            "pressure_bar": 1.7,
+            "pressure_drop_bar": 0.0,
+            "steam_ratio": 0.5,
+            "residence_time_s": 0.25,
+            "feed_rate_kg_h": 1000.0,
+            "tube_diameter_m": 0.08,
+            "coil_length_m": 65.2441,
+            "reactor_basis": "residence_time"
+          },
+          "normalized_composition": {
+            "NC5H12": 10.0,
+            "NC6H14": 30.0,
+            "NC7H16": 35.0,
+            "cC6H12": 17.0,
+            "C6H5CH3": 8.0
+          },
+          "primary_metric": {
+            "key": "butadiene_yield_pct",
+            "label": "1,3-부타디엔 (C₄H₆) 수율",
+            "value": 6.2826075502409395,
+            "unit": "wt%",
+            "basis": "건조 원료 질량 기준"
+          }
+        },
+        {
+          "id": "naphtha_bd_dijkmans_hdo_835c",
+          "record_id": "measured_2efe39de75a55ab38b860fb5b1c0264e79457da45ad0350b68287fa93e147e6d",
+          "label": "Dijkmans et al. (via PMC13525925) HDO Paraffinic Naphtha 835°C — 1,3-Butadiene",
+          "group_id": "dijkmans_ghent_naphtha",
+          "catalyst": "Non-catalytic thermal steam cracking coil",
+          "citation": "Dijkmans et al., cited in Abdulrahman et al. (2026) PMC13525925 Sec. 2.2",
+          "doi_or_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/",
+          "observed_value": 7.5,
+          "physics_baseline_value": 3.231,
+          "residual_obs_minus_physics": 4.269,
+          "abs_error": 4.269,
+          "normalized_parameters": {
+            "inlet_temperature_c": 650.0,
+            "cot_c": 835.0,
+            "pressure_bar": 1.7,
+            "pressure_drop_bar": 0.0,
+            "steam_ratio": 0.5,
+            "residence_time_s": 0.25,
+            "feed_rate_kg_h": 1000.0,
+            "tube_diameter_m": 0.08,
+            "coil_length_m": 65.2441,
+            "reactor_basis": "residence_time"
+          },
+          "normalized_composition": {
+            "NC5H12": 15.0,
+            "NC6H14": 40.0,
+            "NC7H16": 45.0
+          },
+          "primary_metric": {
+            "key": "butadiene_yield_pct",
+            "label": "1,3-부타디엔 (C₄H₆) 수율",
+            "value": 3.230852777060257,
+            "unit": "wt%",
+            "basis": "건조 원료 질량 기준"
+          }
+        },
+        {
+          "id": "naphtha_bd_ullmann_industrial_835c",
+          "record_id": "measured_9c7f5d5472abefaf9671eae5848f722cd7d769ba575bc811d7fb482a2ebb4a40",
+          "label": "Ullmann Industrial Naphtha Cracking 835°C — 1,3-Butadiene",
+          "group_id": "sundaram_ullmann_industrial",
+          "catalyst": "Non-catalytic thermal steam cracking coil",
+          "citation": "Zimmermann & Walzl, Ullmann's Encyclopedia of Industrial Chemistry — Steam Cracking Product Distribution",
+          "doi_or_url": "https://doi.org/10.1002/14356007.a10_045.pub3",
+          "observed_value": 4.6,
+          "physics_baseline_value": 8.498,
+          "residual_obs_minus_physics": -3.898,
+          "abs_error": 3.898,
+          "normalized_parameters": {
+            "inlet_temperature_c": 680.0,
+            "cot_c": 835.0,
+            "pressure_bar": 1.01325,
+            "pressure_drop_bar": 0.0,
+            "steam_ratio": 0.55,
+            "residence_time_s": 0.25,
+            "feed_rate_kg_h": 1000.0,
+            "tube_diameter_m": 0.08,
+            "coil_length_m": 65.2441,
+            "reactor_basis": "residence_time"
+          },
+          "normalized_composition": {
+            "NC5H12": 10.0,
+            "NC6H14": 25.0,
+            "NC7H16": 25.0,
+            "cC6H12": 30.0,
+            "C6H5CH3": 10.0
+          },
+          "primary_metric": {
+            "key": "butadiene_yield_pct",
+            "label": "1,3-부타디엔 (C₄H₆) 수율",
+            "value": 8.49847387982577,
+            "unit": "wt%",
+            "basis": "건조 원료 질량 기준"
+          }
+        }
+      ]
+    },
     {
       "product_id": "ethylene",
       "product_name_ko": "에틸렌",
@@ -25,39 +966,41 @@
         "model_id": "naphtha_steam_cracking_pfr",
         "process_models_sha256": "96197cf9db6f6a8cf58c3b250a44ec4964d3f351f1ab72e51429a4798583c3d5",
         "reactor_models_sha256": "9249022fe3d2e482f77d45efbfac0f0f3a88346bcf73080b54bfa597dd8992d4",
-        "continual_learner_sha256": "8f786a2e8f17f13b59a423de866c6023292a19a75a034051552b1e0c05201828"
+        "continual_learner_sha256": "aaf95287b8c87c94653999a2f8a38591607283e9ac129a93c2a2fc8902df078e"
       },
-      "row_count": 9,
-      "distinct_conditions": 9,
-      "independent_groups": 4,
+      "row_count": 12,
+      "distinct_conditions": 12,
+      "independent_groups": 5,
       "group_ids": [
         "dijkmans_ghent_naphtha",
         "ghent_2026_fossil_naphtha",
         "ghent_2026_hdt_ft_naphtha",
+        "ghent_2026_hdt_ft_oil",
         "sundaram_ullmann_industrial"
       ],
       "domain_guard_applied_in_cv": true,
-      "cv_total_samples": 9,
-      "cv_in_domain_samples": 8,
+      "cv_total_samples": 12,
+      "cv_in_domain_samples": 11,
       "cv_out_of_domain_samples": 1,
-      "cv_in_domain_groups": 3,
-      "cv_in_domain_coverage_pct": 88.9,
-      "baseline_mae": 6.2871,
-      "baseline_rmse": 6.9379,
-      "baseline_bias_obs_minus_physics": -6.2871,
-      "calibrated_logo_cv_mae": 3.7668,
-      "in_domain_baseline_mae": 6.2866,
-      "in_domain_calibrated_mae": 3.4513,
-      "in_domain_relative_improvement_pct": 45.1,
-      "absolute_improvement": 2.5203,
-      "relative_improvement_pct": 40.09,
+      "cv_in_domain_groups": 4,
+      "cv_in_domain_coverage_pct": 91.7,
+      "baseline_mae": 6.3145,
+      "baseline_rmse": 6.8073,
+      "baseline_bias_obs_minus_physics": -6.3145,
+      "calibrated_logo_cv_mae": 3.2083,
+      "in_domain_baseline_mae": 6.3166,
+      "in_domain_calibrated_mae": 2.928,
+      "in_domain_relative_improvement_pct": 53.64,
+      "absolute_improvement": 3.1061,
+      "relative_improvement_pct": 49.19,
       "decision": "promote",
       "state": "approved",
       "promoted": true,
       "reasons": [],
-      "interpretation_ko": "승인됨 (도메인 제한 LOGO-CV 통과): 4개 독립 논문/캠페인 교차검증 (도메인 내 검증 8/9건 · 3/4군)에서 물리 기준 오차(MAE 6.29 wt%)를 보정 후 MAE 3.77 wt%로 40.1% 개선했습니다.",
+      "interpretation_ko": "승인됨 (도메인 제한 LOGO-CV 통과): 5개 독립 논문/캠페인 교차검증 (도메인 내 검증 11/12건 · 4/5군)에서 물리 기준 오차(MAE 6.31 wt%)를 보정 후 MAE 3.21 wt%로 49.2% 개선했습니다.",
       "sources": [
         "Abdulrahman et al. / Van Geem (2026), J. CO2 Util. 111, 103555, Table 2 (https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/)",
+        "Abdulrahman et al. / Van Geem (2026), J. CO2 Util. 111, 103555, Tables 1–2 (https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/)",
         "Dijkmans et al., cited in Abdulrahman et al. (2026) PMC13525925 Sec. 2.2 (https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/)",
         "Sundaram & Froment (1977), Chem. Eng. Sci. 32, 601 (https://doi.org/10.1016/0009-2509(77)80225-X)"
       ],
@@ -404,6 +1347,120 @@
             "unit": "wt%",
             "basis": "건조 원료 질량 기준"
           }
+        },
+        {
+          "id": "naphtha_eth_ghent2026_hdtftoil_820c",
+          "record_id": "measured_346aac91972b4bc733bcd362ca23836b313b88b401ac60cc387ab10971e453be",
+          "label": "Abdulrahman/Van Geem (2026) HDT FT Oil BSSC 820°C — Ethylene",
+          "group_id": "ghent_2026_hdt_ft_oil",
+          "catalyst": "Non-catalytic thermal steam cracking coil (Ghent LCT BSSC)",
+          "citation": "Abdulrahman et al. / Van Geem (2026), J. CO2 Util. 111, 103555, Tables 1–2",
+          "doi_or_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/",
+          "observed_value": 34.97,
+          "physics_baseline_value": 41.512,
+          "residual_obs_minus_physics": -6.542,
+          "abs_error": 6.542,
+          "normalized_parameters": {
+            "inlet_temperature_c": 650.0,
+            "cot_c": 820.0,
+            "pressure_bar": 1.7,
+            "pressure_drop_bar": 0.0,
+            "steam_ratio": 0.5,
+            "residence_time_s": 0.25,
+            "feed_rate_kg_h": 1000.0,
+            "tube_diameter_m": 0.08,
+            "coil_length_m": 65.2441,
+            "reactor_basis": "residence_time"
+          },
+          "normalized_composition": {
+            "NC6H14": 19.7,
+            "NC7H16": 40.0,
+            "NC8H18": 40.0,
+            "cC6H12": 0.3
+          },
+          "primary_metric": {
+            "key": "ethylene_yield_pct",
+            "label": "에틸렌 (C₂H₄) 수율",
+            "value": 41.51184687084629,
+            "unit": "wt%",
+            "basis": "건조 원료 질량 기준"
+          }
+        },
+        {
+          "id": "naphtha_eth_ghent2026_hdtftoil_850c",
+          "record_id": "measured_96afc2342d572dbee46e656dc89828d440075c3597b86bc9dba90cc3c659886b",
+          "label": "Abdulrahman/Van Geem (2026) HDT FT Oil BSSC 850°C — Ethylene",
+          "group_id": "ghent_2026_hdt_ft_oil",
+          "catalyst": "Non-catalytic thermal steam cracking coil (Ghent LCT BSSC)",
+          "citation": "Abdulrahman et al. / Van Geem (2026), J. CO2 Util. 111, 103555, Tables 1–2",
+          "doi_or_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/",
+          "observed_value": 40.29,
+          "physics_baseline_value": 46.401,
+          "residual_obs_minus_physics": -6.111,
+          "abs_error": 6.111,
+          "normalized_parameters": {
+            "inlet_temperature_c": 650.0,
+            "cot_c": 850.0,
+            "pressure_bar": 1.7,
+            "pressure_drop_bar": 0.0,
+            "steam_ratio": 0.5,
+            "residence_time_s": 0.25,
+            "feed_rate_kg_h": 1000.0,
+            "tube_diameter_m": 0.08,
+            "coil_length_m": 65.2441,
+            "reactor_basis": "residence_time"
+          },
+          "normalized_composition": {
+            "NC6H14": 19.7,
+            "NC7H16": 40.0,
+            "NC8H18": 40.0,
+            "cC6H12": 0.3
+          },
+          "primary_metric": {
+            "key": "ethylene_yield_pct",
+            "label": "에틸렌 (C₂H₄) 수율",
+            "value": 46.40112299797837,
+            "unit": "wt%",
+            "basis": "건조 원료 질량 기준"
+          }
+        },
+        {
+          "id": "naphtha_eth_ghent2026_hdtftoil_880c",
+          "record_id": "measured_559f7b848b0d70d0a8604b43cc87480541dd2b612421a32cdce30cf4fb8ac32b",
+          "label": "Abdulrahman/Van Geem (2026) HDT FT Oil BSSC 880°C — Ethylene",
+          "group_id": "ghent_2026_hdt_ft_oil",
+          "catalyst": "Non-catalytic thermal steam cracking coil (Ghent LCT BSSC)",
+          "citation": "Abdulrahman et al. / Van Geem (2026), J. CO2 Util. 111, 103555, Tables 1–2",
+          "doi_or_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/",
+          "observed_value": 41.69,
+          "physics_baseline_value": 48.227,
+          "residual_obs_minus_physics": -6.537,
+          "abs_error": 6.537,
+          "normalized_parameters": {
+            "inlet_temperature_c": 650.0,
+            "cot_c": 880.0,
+            "pressure_bar": 1.7,
+            "pressure_drop_bar": 0.0,
+            "steam_ratio": 0.5,
+            "residence_time_s": 0.25,
+            "feed_rate_kg_h": 1000.0,
+            "tube_diameter_m": 0.08,
+            "coil_length_m": 65.2441,
+            "reactor_basis": "residence_time"
+          },
+          "normalized_composition": {
+            "NC6H14": 19.7,
+            "NC7H16": 40.0,
+            "NC8H18": 40.0,
+            "cC6H12": 0.3
+          },
+          "primary_metric": {
+            "key": "ethylene_yield_pct",
+            "label": "에틸렌 (C₂H₄) 수율",
+            "value": 48.226743038544186,
+            "unit": "wt%",
+            "basis": "건조 원료 질량 기준"
+          }
         }
       ]
     },
@@ -419,42 +1476,44 @@
         "model_id": "smr_kinetics_pfr",
         "process_models_sha256": "96197cf9db6f6a8cf58c3b250a44ec4964d3f351f1ab72e51429a4798583c3d5",
         "reactor_models_sha256": "9249022fe3d2e482f77d45efbfac0f0f3a88346bcf73080b54bfa597dd8992d4",
-        "continual_learner_sha256": "8f786a2e8f17f13b59a423de866c6023292a19a75a034051552b1e0c05201828"
+        "continual_learner_sha256": "aaf95287b8c87c94653999a2f8a38591607283e9ac129a93c2a2fc8902df078e"
       },
-      "row_count": 9,
-      "distinct_conditions": 9,
-      "independent_groups": 4,
+      "row_count": 10,
+      "distinct_conditions": 10,
+      "independent_groups": 5,
       "group_ids": [
         "bousada2026_acsomega_table1",
         "catalysts2018_8_5",
+        "kim2023_catalysts_949",
         "park2019_catalysts_615",
         "xufroment1989_aiche"
       ],
       "domain_guard_applied_in_cv": true,
-      "cv_total_samples": 9,
-      "cv_in_domain_samples": 2,
+      "cv_total_samples": 10,
+      "cv_in_domain_samples": 3,
       "cv_out_of_domain_samples": 7,
-      "cv_in_domain_groups": 2,
-      "cv_in_domain_coverage_pct": 22.2,
-      "baseline_mae": 4.6559,
-      "baseline_rmse": 5.2344,
-      "baseline_bias_obs_minus_physics": 0.0686,
-      "calibrated_logo_cv_mae": 4.8375,
-      "in_domain_baseline_mae": 8.3364,
-      "in_domain_calibrated_mae": 9.154,
-      "in_domain_relative_improvement_pct": -9.81,
-      "absolute_improvement": -0.1817,
-      "relative_improvement_pct": -3.9,
+      "cv_in_domain_groups": 3,
+      "cv_in_domain_coverage_pct": 30.0,
+      "baseline_mae": 4.2405,
+      "baseline_rmse": 4.9683,
+      "baseline_bias_obs_minus_physics": 0.1119,
+      "calibrated_logo_cv_mae": 4.1247,
+      "in_domain_baseline_mae": 5.7249,
+      "in_domain_calibrated_mae": 5.3389,
+      "in_domain_relative_improvement_pct": 6.74,
+      "absolute_improvement": 0.1158,
+      "relative_improvement_pct": 2.73,
       "decision": "keep_incumbent",
       "state": "rejected",
       "promoted": false,
       "reasons": [
-        "도메인 제한 독립 실험군 교차검증(LOGO-CV) 오차 개선(-0.182, -3.9%)이 승인 기준(>=5% 및 >=0.05)을 충족하지 못했습니다."
+        "도메인 제한 독립 실험군 교차검증(LOGO-CV) 오차 개선(+0.116, +2.7%)이 승인 기준(>=5% 및 >=0.05)을 충족하지 못했습니다."
       ],
-      "interpretation_ko": "물리 기준 유지 (촉매·공정 이질성): 물리 기준 자체가 이미 편향 없이 작동하거나(MAE 4.66 wt%) 독립 논문 간 촉매 활성 편차가 커서 보정 시 미관측 논문 오차가 증가(MAE 4.84 wt%)하므로 검증 게이트가 자동으로 물리 기준 모델을 보호했습니다.",
+      "interpretation_ko": "물리 기준 유지 (보수적 게이트): 도메인 제한 LOGO-CV에서 2.7% 소폭 개선되었으나 승인 기준(>=5% 및 >=0.05)에 미달하여 물리 기준 모델을 유지합니다.",
       "sources": [
         "Bousada et al. (2026), ACS Omega 11(19), 27659–27706, Table 1 (https://pmc.ncbi.nlm.nih.gov/articles/PMC13191711/)",
         "Catalysts (2018), 8(1), 5, Sec. 3.2 (https://www.mdpi.com/2073-4344/8/1/5)",
+        "Kim et al. (2023), Catalysts 13(6), 949, Sec. 2.2 & Sec. 3.4 (https://www.mdpi.com/2073-4344/13/6/949)",
         "Park et al. (2019), Catalysts 9(7), 615, Table 1(a) (https://www.mdpi.com/2073-4344/9/7/615)",
         "Xu & Froment (1989), AIChE J. 35(1), 88–96 (https://doi.org/10.1002/aic.690350109)"
       ],
@@ -719,6 +1778,35 @@
             "unit": "wt%",
             "basis": "유입 메탄 질량 기준 (이론 최대 50.3 wt%)"
           }
+        },
+        {
+          "id": "smr_kim2023_10ni_al2o3_700c_sc3",
+          "record_id": "measured_ca7d2f26a7a12308bad0271ceb11ef7a3033d2b8c21454bd26e104673f0bdad8",
+          "label": "Kim et al. (2023) 10 wt% Ni/Al2O3 Pellet SMR 700°C S/C=3",
+          "group_id": "kim2023_catalysts_949",
+          "catalyst": "10 wt% Ni/Al2O3 pellet catalyst",
+          "citation": "Kim et al. (2023), Catalysts 13(6), 949, Sec. 2.2 & Sec. 3.4",
+          "doi_or_url": "https://www.mdpi.com/2073-4344/13/6/949",
+          "observed_value": 42.41,
+          "physics_baseline_value": 41.908,
+          "residual_obs_minus_physics": 0.502,
+          "abs_error": 0.502,
+          "normalized_parameters": {
+            "inlet_temperature_c": 650.0,
+            "outlet_temperature_c": 700.0,
+            "pressure_bar": 1.013,
+            "steam_to_carbon_ratio": 3.0,
+            "whsv_per_h": 0.859,
+            "feed_rate_kg_h": 1000.0
+          },
+          "normalized_composition": {},
+          "primary_metric": {
+            "key": "hydrogen_yield_pct",
+            "label": "수소 (H₂) 질량 수율",
+            "value": 41.908126993539796,
+            "unit": "wt%",
+            "basis": "유입 메탄 질량 기준 (이론 최대 50.3 wt%)"
+          }
         }
       ]
     },
@@ -734,46 +1822,55 @@
         "model_id": "methanol_synthesis_pfr",
         "process_models_sha256": "96197cf9db6f6a8cf58c3b250a44ec4964d3f351f1ab72e51429a4798583c3d5",
         "reactor_models_sha256": "9249022fe3d2e482f77d45efbfac0f0f3a88346bcf73080b54bfa597dd8992d4",
-        "continual_learner_sha256": "8f786a2e8f17f13b59a423de866c6023292a19a75a034051552b1e0c05201828"
+        "continual_learner_sha256": "aaf95287b8c87c94653999a2f8a38591607283e9ac129a93c2a2fc8902df078e"
       },
-      "row_count": 10,
-      "distinct_conditions": 10,
-      "independent_groups": 5,
+      "row_count": 18,
+      "distinct_conditions": 18,
+      "independent_groups": 9,
       "group_ids": [
         "bahruji2018_topcatal_pmc6405179",
         "berahim2023_processes_719",
         "catalysts2022_12_636",
         "gallucci2026_catalysts_53",
-        "vandenbussche1996_jcat"
+        "musavuli2023_chemeng_16",
+        "shi2025_molecules_1350",
+        "vandenbussche1996_jcat",
+        "wang2019_natcommun_pmc6411953",
+        "xie2023_catalysts_800"
       ],
       "domain_guard_applied_in_cv": true,
-      "cv_total_samples": 10,
-      "cv_in_domain_samples": 1,
-      "cv_out_of_domain_samples": 9,
-      "cv_in_domain_groups": 1,
-      "cv_in_domain_coverage_pct": 10.0,
-      "baseline_mae": 1.6012,
-      "baseline_rmse": 2.3813,
-      "baseline_bias_obs_minus_physics": 1.2643,
-      "calibrated_logo_cv_mae": 1.5016,
-      "in_domain_baseline_mae": 3.6766,
-      "in_domain_calibrated_mae": 2.6803,
-      "in_domain_relative_improvement_pct": 27.1,
-      "absolute_improvement": 0.0996,
-      "relative_improvement_pct": 6.22,
+      "cv_total_samples": 18,
+      "cv_in_domain_samples": 8,
+      "cv_out_of_domain_samples": 10,
+      "cv_in_domain_groups": 4,
+      "cv_in_domain_coverage_pct": 44.4,
+      "baseline_mae": 2.3158,
+      "baseline_rmse": 2.88,
+      "baseline_bias_obs_minus_physics": 1.0489,
+      "calibrated_logo_cv_mae": 2.5059,
+      "in_domain_baseline_mae": 3.2375,
+      "in_domain_calibrated_mae": 3.6652,
+      "in_domain_relative_improvement_pct": -13.21,
+      "absolute_improvement": -0.1901,
+      "relative_improvement_pct": -8.21,
       "decision": "keep_incumbent",
       "state": "rejected",
       "promoted": false,
       "reasons": [
-        "도메인 제한 교차검증(LOGO-CV)에서 학습 범위 내 검증 표본이 1/10건(1/5개 실험군)에 불과해 최소 도메인 내 검증 기준(>= 2건 및 >= 2개 독립 실험군)을 충족하지 못했습니다."
+        "도메인 제한 독립 실험군 교차검증(LOGO-CV) 오차 개선(-0.190, -8.2%)이 승인 기준(>=5% 및 >=0.05)을 충족하지 못했습니다."
       ],
-      "interpretation_ko": "물리 기준 유지 (도메인 내 검증 표본 부족): 도메인 제한 LOGO-CV에서 학습 범위 내 검증 표본이 1/10건(1/5군)에 불과해 단일 지점 과적합을 방지하고자 물리 기준 모델을 유지합니다.",
+      "interpretation_ko": "물리 기준 유지 (촉매·공정 이질성): 물리 기준 자체가 이미 편향 없이 작동하거나(MAE 2.32 wt%) 독립 논문 간 촉매 활성 편차가 커서 보정 시 미관측 논문 오차가 증가(MAE 2.51 wt%)하므로 검증 게이트가 자동으로 물리 기준 모델을 보호했습니다.",
       "sources": [
         "Bahruji et al. (2018), Topics in Catalysis 61(3), 144–153, Table 4 (https://pmc.ncbi.nlm.nih.gov/articles/PMC6405179/)",
         "Berahim et al. (2023), Processes 11(3), 719, Sec. 3.2 (7-day steady state) (https://www.mdpi.com/2227-9717/11/3/719)",
         "Catalysts (2022), 12(6), 636, Sec. 3.3 (https://www.mdpi.com/2073-4344/12/6/636)",
         "Gallucci et al. (2026), Catalysts 16(1), 53, Table A2 (Standard PBR) (https://www.mdpi.com/2073-4344/16/1/53)",
-        "Vanden Bussche & Froment (1996), J. Catal. 161(1), 1–10 (https://doi.org/10.1006/jcat.1996.0156)"
+        "Musavuli et al. (2023), ChemEngineering 7(2), 16, Abstract & Sec. 3.2.3 (https://www.mdpi.com/2305-7084/7/2/16)",
+        "Musavuli et al. (2023), ChemEngineering 7(2), 16, Sec. 3.2.3 (https://www.mdpi.com/2305-7084/7/2/16)",
+        "Shi et al. (2025), Molecules 30(6), 1350, Table 3 & Sec. 3.4 (https://pmc.ncbi.nlm.nih.gov/articles/PMC11946585/)",
+        "Vanden Bussche & Froment (1996), J. Catal. 161(1), 1–10 (https://doi.org/10.1006/jcat.1996.0156)",
+        "Wang et al. (2019), Nat. Commun. 10, 1166, Fig. 2a & Methods (Activity test) (https://pmc.ncbi.nlm.nih.gov/articles/PMC6411953/)",
+        "Xie et al. (2023), Catalysts 13(5), 800, Sec. 2.3 & Sec. 3.3 (https://www.mdpi.com/2073-4344/13/5/800)"
       ],
       "points": [
         {
@@ -1075,6 +2172,246 @@
             "unit": "wt%",
             "basis": "유입 합성가스 질량 기준"
           }
+        },
+        {
+          "id": "meoh_shi2025_czahc2_250c_30bar",
+          "record_id": "measured_3e067ea7167bd7530629b09b0d424d7734ee142d2da8e8c6c8875f43d405925d",
+          "label": "Shi et al. (2025) CZA-H-C2 Cu/ZnO/Al2O3 250°C 30bar",
+          "group_id": "shi2025_molecules_1350",
+          "catalyst": "CZA-H-C2 (Cu/ZnO/Al2O3)",
+          "citation": "Shi et al. (2025), Molecules 30(6), 1350, Table 3 & Sec. 3.4",
+          "doi_or_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC11946585/",
+          "observed_value": 6.63,
+          "physics_baseline_value": 3.181,
+          "residual_obs_minus_physics": 3.449,
+          "abs_error": 3.449,
+          "normalized_parameters": {
+            "temperature_c": 250.0,
+            "pressure_bar": 30.0,
+            "h2_mole_pct": 72.0,
+            "co_mole_pct": 0.0,
+            "co2_mole_pct": 24.0,
+            "whsv_per_h": 21.86,
+            "feed_rate_kg_h": 1000.0
+          },
+          "normalized_composition": {},
+          "primary_metric": {
+            "key": "methanol_yield_pct",
+            "label": "메탄올 (CH₃OH) 질량 수율",
+            "value": 3.1810370382317994,
+            "unit": "wt%",
+            "basis": "유입 합성가스 질량 기준"
+          }
+        },
+        {
+          "id": "meoh_wang2019_3dom_czz16_220c_30bar",
+          "record_id": "measured_45b9331a222be9d2b5f36dd66ce894d1f8228f69e88c81852adc78b98faabaf7",
+          "label": "Wang et al. (2019) 3DOM M-CZZ(16) Cu-ZnO-ZrO2 220°C 30bar",
+          "group_id": "wang2019_natcommun_pmc6411953",
+          "catalyst": "3DOM M-CZZ(16) (Cu/ZnO/ZrO2, ZnO 15.8 nm)",
+          "citation": "Wang et al. (2019), Nat. Commun. 10, 1166, Fig. 2a & Methods (Activity test)",
+          "doi_or_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC6411953/",
+          "observed_value": 9.3,
+          "physics_baseline_value": 3.996,
+          "residual_obs_minus_physics": 5.304,
+          "abs_error": 5.304,
+          "normalized_parameters": {
+            "temperature_c": 219.85,
+            "pressure_bar": 30.0,
+            "h2_mole_pct": 75.6,
+            "co_mole_pct": 0.0,
+            "co2_mole_pct": 24.4,
+            "whsv_per_h": 3.0,
+            "feed_rate_kg_h": 1000.0
+          },
+          "normalized_composition": {},
+          "primary_metric": {
+            "key": "methanol_yield_pct",
+            "label": "메탄올 (CH₃OH) 질량 수율",
+            "value": 3.996375669875671,
+            "unit": "wt%",
+            "basis": "유입 합성가스 질량 기준"
+          }
+        },
+        {
+          "id": "meoh_xie2023_ccza_240c_h2co2_4",
+          "record_id": "measured_62ab557ab64e585a6cef0ade7995bc479c53ccf7cb116edad86e7a4d23327a45",
+          "label": "Xie et al. (2023) CCZA-3.5-de 240°C 30bar (H2/CO2=4:1)",
+          "group_id": "xie2023_catalysts_800",
+          "catalyst": "CCZA-3.5-de (Cu/ZnO/Al2O3 on activated carbon)",
+          "citation": "Xie et al. (2023), Catalysts 13(5), 800, Sec. 2.3 & Sec. 3.3",
+          "doi_or_url": "https://www.mdpi.com/2073-4344/13/5/800",
+          "observed_value": 4.02,
+          "physics_baseline_value": 7.621,
+          "residual_obs_minus_physics": -3.601,
+          "abs_error": 3.601,
+          "normalized_parameters": {
+            "temperature_c": 240.0,
+            "pressure_bar": 30.0,
+            "h2_mole_pct": 80.0,
+            "co_mole_pct": 0.0,
+            "co2_mole_pct": 20.0,
+            "whsv_per_h": 1.301,
+            "feed_rate_kg_h": 1000.0
+          },
+          "normalized_composition": {},
+          "primary_metric": {
+            "key": "methanol_yield_pct",
+            "label": "메탄올 (CH₃OH) 질량 수율",
+            "value": 7.621178515837168,
+            "unit": "wt%",
+            "basis": "유입 합성가스 질량 기준"
+          }
+        },
+        {
+          "id": "meoh_xie2023_ccza_240c_h2co2_3",
+          "record_id": "measured_1448c22a2662c78a17463be22e559af860a11bf077841d03a5e8aad7b899f52c",
+          "label": "Xie et al. (2023) CCZA-3.5-de 240°C 30bar (H2/CO2=3:1)",
+          "group_id": "xie2023_catalysts_800",
+          "catalyst": "CCZA-3.5-de (Cu/ZnO/Al2O3 on activated carbon)",
+          "citation": "Xie et al. (2023), Catalysts 13(5), 800, Sec. 2.3 & Sec. 3.3",
+          "doi_or_url": "https://www.mdpi.com/2073-4344/13/5/800",
+          "observed_value": 3.75,
+          "physics_baseline_value": 6.391,
+          "residual_obs_minus_physics": -2.641,
+          "abs_error": 2.641,
+          "normalized_parameters": {
+            "temperature_c": 240.0,
+            "pressure_bar": 30.0,
+            "h2_mole_pct": 75.0,
+            "co_mole_pct": 0.0,
+            "co2_mole_pct": 25.0,
+            "whsv_per_h": 1.228,
+            "feed_rate_kg_h": 1000.0
+          },
+          "normalized_composition": {},
+          "primary_metric": {
+            "key": "methanol_yield_pct",
+            "label": "메탄올 (CH₃OH) 질량 수율",
+            "value": 6.391249651911652,
+            "unit": "wt%",
+            "basis": "유입 합성가스 질량 기준"
+          }
+        },
+        {
+          "id": "meoh_xie2023_ccza_240c_h2co2_3p5",
+          "record_id": "measured_7da075dac3f5547c01c64dda70f3b81e85af203d3634728a988aa3efcd17cd82",
+          "label": "Xie et al. (2023) CCZA-3.5-de 240°C 30bar (H2/CO2=3.5:1, GHSV 5000)",
+          "group_id": "xie2023_catalysts_800",
+          "catalyst": "CCZA-3.5-de (Cu/ZnO/Al2O3 on activated carbon)",
+          "citation": "Xie et al. (2023), Catalysts 13(5), 800, Sec. 2.3 & Sec. 3.3",
+          "doi_or_url": "https://www.mdpi.com/2073-4344/13/5/800",
+          "observed_value": 2.8,
+          "physics_baseline_value": 6.275,
+          "residual_obs_minus_physics": -3.475,
+          "abs_error": 3.475,
+          "normalized_parameters": {
+            "temperature_c": 240.0,
+            "pressure_bar": 30.0,
+            "h2_mole_pct": 77.78,
+            "co_mole_pct": 0.0,
+            "co2_mole_pct": 22.22,
+            "whsv_per_h": 2.531,
+            "feed_rate_kg_h": 1000.0
+          },
+          "normalized_composition": {},
+          "primary_metric": {
+            "key": "methanol_yield_pct",
+            "label": "메탄올 (CH₃OH) 질량 수율",
+            "value": 6.275313994496734,
+            "unit": "wt%",
+            "basis": "유입 합성가스 질량 기준"
+          }
+        },
+        {
+          "id": "meoh_musavuli2023_cza_240c_30bar_lowflow",
+          "record_id": "measured_a09fe4c44fb81db61b0a730f7aac7d11e6db03b8158bb82bbd804f4ad8545eab",
+          "label": "Musavuli et al. (2023) Commercial Cu/ZnO/Al2O3 240°C 30bar",
+          "group_id": "musavuli2023_chemeng_16",
+          "catalyst": "Commercial Cu/ZnO/Al2O3 pellets (160 g bench reactor)",
+          "citation": "Musavuli et al. (2023), ChemEngineering 7(2), 16, Sec. 3.2.3",
+          "doi_or_url": "https://www.mdpi.com/2305-7084/7/2/16",
+          "observed_value": 7.74,
+          "physics_baseline_value": 6.594,
+          "residual_obs_minus_physics": 1.146,
+          "abs_error": 1.146,
+          "normalized_parameters": {
+            "temperature_c": 240.0,
+            "pressure_bar": 30.0,
+            "h2_mole_pct": 75.0,
+            "co_mole_pct": 0.0,
+            "co2_mole_pct": 25.0,
+            "whsv_per_h": 0.6281,
+            "feed_rate_kg_h": 1000.0
+          },
+          "normalized_composition": {},
+          "primary_metric": {
+            "key": "methanol_yield_pct",
+            "label": "메탄올 (CH₃OH) 질량 수율",
+            "value": 6.593980131315327,
+            "unit": "wt%",
+            "basis": "유입 합성가스 질량 기준"
+          }
+        },
+        {
+          "id": "meoh_musavuli2023_cza_240c_50bar_lowflow",
+          "record_id": "measured_ab1aa244e82dd7ed39a8368119102b2bc018270fd2b9e3274ab11da46b0dc8f2",
+          "label": "Musavuli et al. (2023) Commercial Cu/ZnO/Al2O3 240°C 50bar (WHSV 0.63)",
+          "group_id": "musavuli2023_chemeng_16",
+          "catalyst": "Commercial Cu/ZnO/Al2O3 pellets (160 g bench reactor)",
+          "citation": "Musavuli et al. (2023), ChemEngineering 7(2), 16, Abstract & Sec. 3.2.3",
+          "doi_or_url": "https://www.mdpi.com/2305-7084/7/2/16",
+          "observed_value": 14.58,
+          "physics_baseline_value": 10.881,
+          "residual_obs_minus_physics": 3.699,
+          "abs_error": 3.699,
+          "normalized_parameters": {
+            "temperature_c": 240.0,
+            "pressure_bar": 50.0,
+            "h2_mole_pct": 75.0,
+            "co_mole_pct": 0.0,
+            "co2_mole_pct": 25.0,
+            "whsv_per_h": 0.6281,
+            "feed_rate_kg_h": 1000.0
+          },
+          "normalized_composition": {},
+          "primary_metric": {
+            "key": "methanol_yield_pct",
+            "label": "메탄올 (CH₃OH) 질량 수율",
+            "value": 10.881186208170822,
+            "unit": "wt%",
+            "basis": "유입 합성가스 질량 기준"
+          }
+        },
+        {
+          "id": "meoh_musavuli2023_cza_240c_50bar_highflow",
+          "record_id": "measured_ed10557c60fa86a8b0ef17ac491da9b49e1043db8267730fd2f649827e1d900c",
+          "label": "Musavuli et al. (2023) Commercial Cu/ZnO/Al2O3 240°C 50bar (WHSV 1.63)",
+          "group_id": "musavuli2023_chemeng_16",
+          "catalyst": "Commercial Cu/ZnO/Al2O3 pellets (160 g bench reactor)",
+          "citation": "Musavuli et al. (2023), ChemEngineering 7(2), 16, Abstract & Sec. 3.2.3",
+          "doi_or_url": "https://www.mdpi.com/2305-7084/7/2/16",
+          "observed_value": 11.02,
+          "physics_baseline_value": 8.663,
+          "residual_obs_minus_physics": 2.357,
+          "abs_error": 2.357,
+          "normalized_parameters": {
+            "temperature_c": 240.0,
+            "pressure_bar": 50.0,
+            "h2_mole_pct": 75.0,
+            "co_mole_pct": 0.0,
+            "co2_mole_pct": 25.0,
+            "whsv_per_h": 1.6331,
+            "feed_rate_kg_h": 1000.0
+          },
+          "normalized_composition": {},
+          "primary_metric": {
+            "key": "methanol_yield_pct",
+            "label": "메탄올 (CH₃OH) 질량 수율",
+            "value": 8.662620124006022,
+            "unit": "wt%",
+            "basis": "유입 합성가스 질량 기준"
+          }
         }
       ]
     },
@@ -1090,39 +2427,41 @@
         "model_id": "naphtha_steam_cracking_pfr",
         "process_models_sha256": "96197cf9db6f6a8cf58c3b250a44ec4964d3f351f1ab72e51429a4798583c3d5",
         "reactor_models_sha256": "9249022fe3d2e482f77d45efbfac0f0f3a88346bcf73080b54bfa597dd8992d4",
-        "continual_learner_sha256": "8f786a2e8f17f13b59a423de866c6023292a19a75a034051552b1e0c05201828"
+        "continual_learner_sha256": "aaf95287b8c87c94653999a2f8a38591607283e9ac129a93c2a2fc8902df078e"
       },
-      "row_count": 9,
-      "distinct_conditions": 9,
-      "independent_groups": 4,
+      "row_count": 12,
+      "distinct_conditions": 12,
+      "independent_groups": 5,
       "group_ids": [
         "dijkmans_ghent_naphtha",
         "ghent_2026_fossil_naphtha",
         "ghent_2026_hdt_ft_naphtha",
+        "ghent_2026_hdt_ft_oil",
         "sundaram_ullmann_industrial"
       ],
       "domain_guard_applied_in_cv": true,
-      "cv_total_samples": 9,
-      "cv_in_domain_samples": 8,
+      "cv_total_samples": 12,
+      "cv_in_domain_samples": 11,
       "cv_out_of_domain_samples": 1,
-      "cv_in_domain_groups": 3,
-      "cv_in_domain_coverage_pct": 88.9,
-      "baseline_mae": 4.5923,
-      "baseline_rmse": 4.8395,
-      "baseline_bias_obs_minus_physics": 4.5923,
-      "calibrated_logo_cv_mae": 2.2657,
-      "in_domain_baseline_mae": 4.3201,
-      "in_domain_calibrated_mae": 1.7026,
-      "in_domain_relative_improvement_pct": 60.59,
-      "absolute_improvement": 2.3266,
-      "relative_improvement_pct": 50.66,
+      "cv_in_domain_groups": 4,
+      "cv_in_domain_coverage_pct": 91.7,
+      "baseline_mae": 3.9596,
+      "baseline_rmse": 4.328,
+      "baseline_bias_obs_minus_physics": 3.9596,
+      "calibrated_logo_cv_mae": 1.9021,
+      "in_domain_baseline_mae": 3.7041,
+      "in_domain_calibrated_mae": 1.4595,
+      "in_domain_relative_improvement_pct": 60.6,
+      "absolute_improvement": 2.0575,
+      "relative_improvement_pct": 51.96,
       "decision": "promote",
       "state": "approved",
       "promoted": true,
       "reasons": [],
-      "interpretation_ko": "승인됨 (도메인 제한 LOGO-CV 통과): 4개 독립 논문/캠페인 교차검증 (도메인 내 검증 8/9건 · 3/4군)에서 물리 기준 오차(MAE 4.59 wt%)를 보정 후 MAE 2.27 wt%로 50.7% 개선했습니다.",
+      "interpretation_ko": "승인됨 (도메인 제한 LOGO-CV 통과): 5개 독립 논문/캠페인 교차검증 (도메인 내 검증 11/12건 · 4/5군)에서 물리 기준 오차(MAE 3.96 wt%)를 보정 후 MAE 1.90 wt%로 52.0% 개선했습니다.",
       "sources": [
         "Abdulrahman et al. / Van Geem (2026), J. CO2 Util. 111, 103555, Table 2 (https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/)",
+        "Abdulrahman et al. / Van Geem (2026), J. CO2 Util. 111, 103555, Tables 1–2 (https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/)",
         "Dijkmans et al., cited in Abdulrahman et al. (2026) PMC13525925 Sec. 2.2 (https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/)",
         "Zimmermann & Walzl, Ullmann's Encyclopedia of Industrial Chemistry (Mild Cracking) (https://doi.org/10.1002/14356007.a10_045.pub3)"
       ],
@@ -1469,6 +2808,120 @@
             "unit": "wt%",
             "basis": "건조 원료 질량 기준"
           }
+        },
+        {
+          "id": "naphtha_prop_ghent2026_hdtftoil_820c",
+          "record_id": "measured_da8fe72229f919a7134adad3decfe5c4ccd4f07b5c12a4c64946b27231c26196",
+          "label": "Abdulrahman/Van Geem (2026) HDT FT Oil BSSC 820°C — Propylene",
+          "group_id": "ghent_2026_hdt_ft_oil",
+          "catalyst": "Non-catalytic thermal steam cracking coil (Ghent LCT BSSC)",
+          "citation": "Abdulrahman et al. / Van Geem (2026), J. CO2 Util. 111, 103555, Tables 1–2",
+          "doi_or_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/",
+          "observed_value": 17.34,
+          "physics_baseline_value": 14.752,
+          "residual_obs_minus_physics": 2.588,
+          "abs_error": 2.588,
+          "normalized_parameters": {
+            "inlet_temperature_c": 650.0,
+            "cot_c": 820.0,
+            "pressure_bar": 1.7,
+            "pressure_drop_bar": 0.0,
+            "steam_ratio": 0.5,
+            "residence_time_s": 0.25,
+            "feed_rate_kg_h": 1000.0,
+            "tube_diameter_m": 0.08,
+            "coil_length_m": 65.2441,
+            "reactor_basis": "residence_time"
+          },
+          "normalized_composition": {
+            "NC6H14": 19.7,
+            "NC7H16": 40.0,
+            "NC8H18": 40.0,
+            "cC6H12": 0.3
+          },
+          "primary_metric": {
+            "key": "propylene_yield_pct",
+            "label": "프로필렌 (C₃H₆) 수율",
+            "value": 14.752228132045804,
+            "unit": "wt%",
+            "basis": "건조 원료 질량 기준"
+          }
+        },
+        {
+          "id": "naphtha_prop_ghent2026_hdtftoil_850c",
+          "record_id": "measured_9b4d6d3da91813218b99ae9af30a1dc4a2a5a8b5b672a22438ffba2a82725f81",
+          "label": "Abdulrahman/Van Geem (2026) HDT FT Oil BSSC 850°C — Propylene",
+          "group_id": "ghent_2026_hdt_ft_oil",
+          "catalyst": "Non-catalytic thermal steam cracking coil (Ghent LCT BSSC)",
+          "citation": "Abdulrahman et al. / Van Geem (2026), J. CO2 Util. 111, 103555, Tables 1–2",
+          "doi_or_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/",
+          "observed_value": 17.0,
+          "physics_baseline_value": 14.559,
+          "residual_obs_minus_physics": 2.441,
+          "abs_error": 2.441,
+          "normalized_parameters": {
+            "inlet_temperature_c": 650.0,
+            "cot_c": 850.0,
+            "pressure_bar": 1.7,
+            "pressure_drop_bar": 0.0,
+            "steam_ratio": 0.5,
+            "residence_time_s": 0.25,
+            "feed_rate_kg_h": 1000.0,
+            "tube_diameter_m": 0.08,
+            "coil_length_m": 65.2441,
+            "reactor_basis": "residence_time"
+          },
+          "normalized_composition": {
+            "NC6H14": 19.7,
+            "NC7H16": 40.0,
+            "NC8H18": 40.0,
+            "cC6H12": 0.3
+          },
+          "primary_metric": {
+            "key": "propylene_yield_pct",
+            "label": "프로필렌 (C₃H₆) 수율",
+            "value": 14.559474870111154,
+            "unit": "wt%",
+            "basis": "건조 원료 질량 기준"
+          }
+        },
+        {
+          "id": "naphtha_prop_ghent2026_hdtftoil_880c",
+          "record_id": "measured_425d5a8af483a8a0c5eae97eb3bcb518c3254bb0e42cda227dbf1148f0953361",
+          "label": "Abdulrahman/Van Geem (2026) HDT FT Oil BSSC 880°C — Propylene",
+          "group_id": "ghent_2026_hdt_ft_oil",
+          "catalyst": "Non-catalytic thermal steam cracking coil (Ghent LCT BSSC)",
+          "citation": "Abdulrahman et al. / Van Geem (2026), J. CO2 Util. 111, 103555, Tables 1–2",
+          "doi_or_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/",
+          "observed_value": 14.09,
+          "physics_baseline_value": 12.934,
+          "residual_obs_minus_physics": 1.156,
+          "abs_error": 1.156,
+          "normalized_parameters": {
+            "inlet_temperature_c": 650.0,
+            "cot_c": 880.0,
+            "pressure_bar": 1.7,
+            "pressure_drop_bar": 0.0,
+            "steam_ratio": 0.5,
+            "residence_time_s": 0.25,
+            "feed_rate_kg_h": 1000.0,
+            "tube_diameter_m": 0.08,
+            "coil_length_m": 65.2441,
+            "reactor_basis": "residence_time"
+          },
+          "normalized_composition": {
+            "NC6H14": 19.7,
+            "NC7H16": 40.0,
+            "NC8H18": 40.0,
+            "cC6H12": 0.3
+          },
+          "primary_metric": {
+            "key": "propylene_yield_pct",
+            "label": "프로필렌 (C₃H₆) 수율",
+            "value": 12.93391587530395,
+            "unit": "wt%",
+            "basis": "건조 원료 질량 기준"
+          }
         }
       ]
     },
@@ -1484,44 +2937,44 @@
         "model_id": "propane_dehydrogenation_pfr",
         "process_models_sha256": "96197cf9db6f6a8cf58c3b250a44ec4964d3f351f1ab72e51429a4798583c3d5",
         "reactor_models_sha256": "9249022fe3d2e482f77d45efbfac0f0f3a88346bcf73080b54bfa597dd8992d4",
-        "continual_learner_sha256": "8f786a2e8f17f13b59a423de866c6023292a19a75a034051552b1e0c05201828"
+        "continual_learner_sha256": "aaf95287b8c87c94653999a2f8a38591607283e9ac129a93c2a2fc8902df078e"
       },
-      "row_count": 7,
-      "distinct_conditions": 7,
-      "independent_groups": 5,
+      "row_count": 8,
+      "distinct_conditions": 8,
+      "independent_groups": 6,
       "group_ids": [
         "festa2024_iecr_salerno_csic",
+        "lee2021_catalysts_25",
         "liu2025_catalysts_506",
         "lobera2008_iecr",
         "phan_via_pmc11863546",
         "wang2022_catalysts_157"
       ],
       "domain_guard_applied_in_cv": true,
-      "cv_total_samples": 7,
-      "cv_in_domain_samples": 1,
+      "cv_total_samples": 8,
+      "cv_in_domain_samples": 2,
       "cv_out_of_domain_samples": 6,
-      "cv_in_domain_groups": 1,
-      "cv_in_domain_coverage_pct": 14.3,
-      "baseline_mae": 5.4263,
-      "baseline_rmse": 6.9818,
-      "baseline_bias_obs_minus_physics": -5.2623,
-      "calibrated_logo_cv_mae": 4.793,
-      "in_domain_baseline_mae": 4.8796,
-      "in_domain_calibrated_mae": 0.4465,
-      "in_domain_relative_improvement_pct": 90.85,
-      "absolute_improvement": 0.6333,
-      "relative_improvement_pct": 11.67,
-      "decision": "keep_incumbent",
-      "state": "rejected",
-      "promoted": false,
-      "reasons": [
-        "도메인 제한 교차검증(LOGO-CV)에서 학습 범위 내 검증 표본이 1/7건(1/5개 실험군)에 불과해 최소 도메인 내 검증 기준(>= 2건 및 >= 2개 독립 실험군)을 충족하지 못했습니다."
-      ],
-      "interpretation_ko": "물리 기준 유지 (도메인 내 검증 표본 부족): 도메인 제한 LOGO-CV에서 학습 범위 내 검증 표본이 1/7건(1/5군)에 불과해 단일 지점 과적합을 방지하고자 물리 기준 모델을 유지합니다.",
+      "cv_in_domain_groups": 2,
+      "cv_in_domain_coverage_pct": 25.0,
+      "baseline_mae": 5.3841,
+      "baseline_rmse": 6.7742,
+      "baseline_bias_obs_minus_physics": -5.2407,
+      "calibrated_logo_cv_mae": 4.4147,
+      "in_domain_baseline_mae": 6.0134,
+      "in_domain_calibrated_mae": 2.136,
+      "in_domain_relative_improvement_pct": 64.48,
+      "absolute_improvement": 0.9694,
+      "relative_improvement_pct": 18.0,
+      "decision": "promote",
+      "state": "approved",
+      "promoted": true,
+      "reasons": [],
+      "interpretation_ko": "승인됨 (도메인 제한 LOGO-CV 통과): 6개 독립 논문/캠페인 교차검증 (도메인 내 검증 2/8건 · 2/6군)에서 물리 기준 오차(MAE 5.38 wt%)를 보정 후 MAE 4.41 wt%로 18.0% 개선했습니다.",
       "sources": [
         "Festa et al. (2024), Ind. Eng. Chem. Res. 63(38), 16269–16284, Sec. 3.1.1 (https://pmc.ncbi.nlm.nih.gov/articles/PMC11440506/)",
         "Festa et al. (2024), Ind. Eng. Chem. Res. 63(38), 16269–16284, Sec. 3.1.2 (https://pmc.ncbi.nlm.nih.gov/articles/PMC11440506/)",
         "Festa et al. (2024), Ind. Eng. Chem. Res. 63(38), 16269–16284, Table 1 (https://pmc.ncbi.nlm.nih.gov/articles/PMC11440506/)",
+        "Lee et al. (2021), Catalysts 11(1), 25, Sec. 2.2 & Sec. 3.3 (https://www.mdpi.com/2073-4344/11/1/25)",
         "Liu et al. (2025), Catalysts 15(5), 506, Abstract & Sec. 2.2 (https://www.mdpi.com/2073-4344/15/5/506)",
         "Lobera et al. (2008), Ind. Eng. Chem. Res. 47(23), 9314–9322 (https://doi.org/10.1021/ie800848c)",
         "Phan et al., reported in PMC11863546 (2025), Table / Sec. 3 Comparison (https://pmc.ncbi.nlm.nih.gov/articles/PMC11863546/)",
@@ -1737,6 +3190,36 @@
             "unit": "wt%",
             "basis": "유입 프로판 질량 기준"
           }
+        },
+        {
+          "id": "pdh_lee2021_620_ptsn_theta_al2o3",
+          "record_id": "measured_9d169f833444e5bf2e2e8177e736f16a5c5167f819fce49e47664c3e64bfd493",
+          "label": "Lee et al. (2021) Pt-Sn/θ-Al2O3 PDH 620°C (WHSV 6.0 h⁻¹)",
+          "group_id": "lee2021_catalysts_25",
+          "catalyst": "Pt-Sn/θ-Al2O3 (1 wt% Pt, Sn/Pt)",
+          "citation": "Lee et al. (2021), Catalysts 11(1), 25, Sec. 2.2 & Sec. 3.3",
+          "doi_or_url": "https://www.mdpi.com/2073-4344/11/1/25",
+          "observed_value": 41.12,
+          "physics_baseline_value": 46.209,
+          "residual_obs_minus_physics": -5.089,
+          "abs_error": 5.089,
+          "normalized_parameters": {
+            "temperature_c": 620.0,
+            "pressure_bar": 0.921,
+            "h2_to_propane_ratio": 0.0,
+            "whsv_per_h": 6.0,
+            "feed_rate_kg_h": 1000.0
+          },
+          "normalized_composition": {
+            "C3H8": 100.0
+          },
+          "primary_metric": {
+            "key": "propylene_yield_pct",
+            "label": "프로필렌 (C₃H₆) 질량 수율",
+            "value": 46.209004145484585,
+            "unit": "wt%",
+            "basis": "유입 프로판 질량 기준"
+          }
         }
       ]
     },
@@ -1752,10 +3235,10 @@
         "model_id": "ethylbenzene_dehydrogenation_pfr",
         "process_models_sha256": "96197cf9db6f6a8cf58c3b250a44ec4964d3f351f1ab72e51429a4798583c3d5",
         "reactor_models_sha256": "9249022fe3d2e482f77d45efbfac0f0f3a88346bcf73080b54bfa597dd8992d4",
-        "continual_learner_sha256": "8f786a2e8f17f13b59a423de866c6023292a19a75a034051552b1e0c05201828"
+        "continual_learner_sha256": "aaf95287b8c87c94653999a2f8a38591607283e9ac129a93c2a2fc8902df078e"
       },
-      "row_count": 6,
-      "distinct_conditions": 6,
+      "row_count": 7,
+      "distinct_conditions": 7,
       "independent_groups": 3,
       "group_ids": [
         "liao2025_lyondellbasell_350kty",
@@ -1763,15 +3246,15 @@
         "sheel_crowe_1969_industrial"
       ],
       "domain_guard_applied_in_cv": true,
-      "cv_total_samples": 6,
+      "cv_total_samples": 7,
       "cv_in_domain_samples": 0,
-      "cv_out_of_domain_samples": 6,
+      "cv_out_of_domain_samples": 7,
       "cv_in_domain_groups": 0,
       "cv_in_domain_coverage_pct": 0.0,
-      "baseline_mae": 19.637,
-      "baseline_rmse": 21.9925,
-      "baseline_bias_obs_minus_physics": 19.637,
-      "calibrated_logo_cv_mae": 19.637,
+      "baseline_mae": 20.3515,
+      "baseline_rmse": 22.3896,
+      "baseline_bias_obs_minus_physics": 20.3515,
+      "calibrated_logo_cv_mae": 20.3515,
       "in_domain_baseline_mae": null,
       "in_domain_calibrated_mae": null,
       "in_domain_relative_improvement_pct": null,
@@ -1781,12 +3264,13 @@
       "state": "rejected",
       "promoted": false,
       "reasons": [
-        "도메인 제한을 적용한 교차검증(LOGO-CV)에서 검증 조건 6건 모두 학습 범위를 벗어나 실제 예측 시 보정이 적용되지 않으므로(개선율 0.0%) 물리 기준 모델을 유지합니다.",
+        "도메인 제한을 적용한 교차검증(LOGO-CV)에서 검증 조건 7건 모두 학습 범위를 벗어나 실제 예측 시 보정이 적용되지 않으므로(개선율 0.0%) 물리 기준 모델을 유지합니다.",
         "도메인 제한 독립 실험군 교차검증(LOGO-CV) 오차 개선(+0.000, +0.0%)이 승인 기준(>=5% 및 >=0.05)을 충족하지 못했습니다."
       ],
-      "interpretation_ko": "물리 기준 유지 (도메인 외 검증): 독립 논문 교차검증(LOGO-CV) 6건 모두 학습 범위를 벗어나 실제 예측 시 보정이 적용되지 않으므로(개선율 0.0%) 물리 기준 모델을 유지합니다.",
+      "interpretation_ko": "물리 기준 유지 (도메인 외 검증): 독립 논문 교차검증(LOGO-CV) 7건 모두 학습 범위를 벗어나 실제 예측 시 보정이 적용되지 않으므로(개선율 0.0%) 물리 기준 모델을 유지합니다.",
       "sources": [
         "Liao et al. (2025), Catalysts 15(4), 308, Sec. 2.1 (https://www.mdpi.com/2073-4344/15/4/308)",
+        "Liao et al. (2025), Catalysts 15(4), 308, Table 4 & Sec. 3.3 (https://www.mdpi.com/2073-4344/15/4/308)",
         "Liao et al. (2025), Catalysts 15(4), 308, Tables 5–6 (https://www.mdpi.com/2073-4344/15/4/308)",
         "PMC4812488 (2016), Sec. 4 Conclusions (Conventional Fixed-Bed Benchmark) (https://pmc.ncbi.nlm.nih.gov/articles/PMC4812488/)",
         "Sheel & Crowe (1969), Can. J. Chem. Eng. 47, 183; Elnashaie et al. (1993), Chem. Eng. Sci. 48, 3077 (https://doi.org/10.1016/0009-2509(93)80172-M)"
@@ -1956,6 +3440,34 @@
             "key": "styrene_yield_pct",
             "label": "스티렌 (C₈H₈) 질량 수율",
             "value": 16.99658341438852,
+            "unit": "wt%",
+            "basis": "유입 에틸벤젠 질량 기준"
+          }
+        },
+        {
+          "id": "sm_liao2025_36mo_cycle_avg_plant",
+          "record_id": "measured_e1d7ac22eb28faebc7921e65d23f0b6a058e595cde44f0828f8ba9cfa67c260c",
+          "label": "Liao et al. (2025) 350 kt/y Plant 36-Month Cycle Average (S/O 1.20)",
+          "group_id": "liao2025_lyondellbasell_350kty",
+          "catalyst": "MacroCat-201S (K-Fe2O3, 2-stage adiabatic industrial train, 36-month cycle)",
+          "citation": "Liao et al. (2025), Catalysts 15(4), 308, Table 4 & Sec. 3.3",
+          "doi_or_url": "https://www.mdpi.com/2073-4344/15/4/308",
+          "observed_value": 60.46,
+          "physics_baseline_value": 35.822,
+          "residual_obs_minus_physics": 24.638,
+          "abs_error": 24.638,
+          "normalized_parameters": {
+            "temperature_c": 622.5,
+            "pressure_bar": 0.465,
+            "steam_to_eb_molar_ratio": 7.07,
+            "whsv_per_h": 0.21,
+            "feed_rate_kg_h": 1000.0
+          },
+          "normalized_composition": {},
+          "primary_metric": {
+            "key": "styrene_yield_pct",
+            "label": "스티렌 (C₈H₈) 질량 수율",
+            "value": 35.821749614539094,
             "unit": "wt%",
             "basis": "유입 에틸벤젠 질량 기준"
           }
