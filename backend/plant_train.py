@@ -134,8 +134,7 @@ def simulate_plant_train(
         key = _solve_key(selected_model_id, unit_params, composition)
         if key not in solve_cache:
             res = model.predict(unit_params, composition, product_id=spec.id)
-            if selected_model_id != "naphtha_steam_cracking_pfr":
-                res["learned_estimate"] = apply_continual_calibration(library, res)
+            res["learned_estimate"] = apply_continual_calibration(library, res)
             solve_cache[key] = res
             unique_solves += 1
         return solve_cache[key]

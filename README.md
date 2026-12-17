@@ -17,7 +17,7 @@
 | **모노에틸렌 글리콜 (MEG)** | **PFR** | PFR · CSTR · BR | EO 액상 열수화(EO→MEG→DEG 연속 반응) 고선택도 관형(PFR), 교반(CSTR), 회분식(BR) |
 
 > - 모든 반응기 모델은 실제 지배 방정식(PFR: `dF_i/dW = r_i'`, CSTR: `F_{i,0} - F_i + W·r_i'(F_out) = 0`, BR: `dN_i/dt = W·r_i'(N)`, 열역학 평형: `ΔG = 0`)을 SciPy BDF/Hybr 및 Cantera 3.2로 직접 풉니다.
-> - 모든 예측은 **질량 및 원소(C, H, O, N, Ar) 수지 오차 `< 10⁻⁴%`** 검증을 통과해야 반환·저장되며, 10개 제품군 **17건의 공개 피어리뷰·산업 문헌 벤치마크**(`data/public_benchmarks/chemical_benchmarks.json`)와 운전 환경 일치도(%)·문헌 범위를 자동 대조합니다.
+> - 모든 예측은 **질량 및 원소(C, H, O, N, Ar) 수지 오차 `< 10⁻⁴%`** 검증을 통과해야 반환·저장되며, 10개 제품군 **21건의 공개 피어리뷰·산업 문헌 벤치마크**(`data/public_benchmarks/chemical_benchmarks.json`)와 운전 환경 일치도(%)·문헌 범위를 자동 대조합니다.
 
 ## 설치와 실행
 
@@ -55,7 +55,7 @@ python scripts/browser_smoke.py
 | --- | --- |
 | `GET /api/platform/products` | 지원 화학 물질 10종, 지원 반응기(PFR/CSTR/BR) 및 추천 모델 목록 |
 | `GET /api/platform/products/{product_id}/environments` | 2단계: 제품별 생산 환경(PFR/CSTR/BR/평형) 추천 순위, 지배식, 트레이드오프, 공개 문헌 벤치마크 |
-| `GET /api/platform/benchmarks` | 17건의 공개 문헌 벤치마크 조회 (`product_id`, `reactor_type`, `model_id` 필터) |
+| `GET /api/platform/benchmarks` | 21건의 공개 문헌 벤치마크 조회 (`product_id`, `reactor_type`, `model_id` 필터) |
 | `POST /api/platform/recommend` | 자연어·화학식·반응기 유형(`reactor_type`) 기반 최적 모델 점수화·추천 |
 | `GET /api/platform/models/{model_id}/schema` | 선택 모델의 반응기 유형·입력 변수·범위·기본값·반응식 조회 |
 | `POST /api/platform/predict` | 선택(또는 자동 추천) 모델 실행, 공개 문헌 대조, 지속 학습 보정 추정(`learned_estimate`) 및 라이브러리 저장 |
@@ -159,16 +159,18 @@ python scripts/browser_smoke.py
 
 ## 검증된 공개 학술논문 실측 데이터 & 지속 학습 정확도 테스트
 
-기본 상태의 24개 공정 모델은 1차 원리 반응속도·열역학 모델이며, 별도의 머신러닝 가중치가 사전 적용되지 않습니다(`measured = 0`). 추가로 CC-BY 4.0 오픈액세스 학술논문(MDPI *Catalysts*/*Processes*, PMC *Ind. Eng. Chem. Res.*/*J. CO2 Util.*/*ACS Omega*/*Topics in Catalysis*) 및 산업 플랜트 공개 실측 데이터 **50건(20편 문헌 출처)**을 [`data/public_benchmarks/literature_experimental_dataset.json`](data/public_benchmarks/literature_experimental_dataset.json)에 정리하고, **실제 예측과 동일한 학습 도메인 제한(범위 외 시 원본 물리 모델 유지)을 적용한** 독립 논문·캠페인 교차검증(**Domain-guarded Leave-One-Group-Out CV**)으로 정확도를 검증했습니다(`.venv/bin/python scripts/evaluate_literature_learning.py`).
+기본 상태의 24개 공정 모델은 1차 원리 반응속도·열역학 모델이며, 별도의 머신러닝 가중치가 사전 적용되지 않습니다(`measured = 0`). 추가로 CC-BY 4.0 오픈액세스 학술논문(MDPI *Catalysts*/*Molecules*/*ChemEngineering*/*Processes*, PMC *Nat. Commun.*/*Ind. Eng. Chem. Res.*/*J. CO2 Util.*/*ACS Omega*/*Topics in Catalysis*) 및 산업 플랜트 공개 실측 데이터 **89건(26편 문헌 출처, 8개 물질·모델 쌍)**을 [`data/public_benchmarks/literature_experimental_dataset.json`](data/public_benchmarks/literature_experimental_dataset.json)에 정리하고(진단 벤치마크 21건 별도), **유량·장입량 스케일 불변 도메인 가드 + 원료 조성(나프텐·방향족·C7+) 기술자 + 캠페인 균형 중첩-CV** 기반의 독립 논문·캠페인 교차검증(**Domain-guarded Leave-One-Group-Out CV**)으로 정확도를 검증했습니다(`.venv/bin/python scripts/evaluate_literature_learning.py`).
 
 | 물질 · 모델 | 조건 / 독립 논문군 | 도메인 내 검증 | 원본 물리 MAE | 보정 후 LOGO-CV MAE | 개선율 | 검증 게이트 판정 |
 |---|---:|---:|---:|---:|---:|---|
-| 에틸렌 (나프타 스팀 크래킹 PFR) | 9건 / 4군 | **8/9건 (3/4군)** | 6.29 wt% | **3.77 wt%** | **+40.1%** | 승인 (`PROMOTE`) |
-| 프로필렌 (나프타 스팀 크래킹 PFR) | 9건 / 4군 | **8/9건 (3/4군)** | 4.59 wt% | **2.27 wt%** | **+50.7%** | 승인 (`PROMOTE`) |
-| 프로필렌 (프로판 탈수소화 PDH PFR) | 7건 / 5군 | 1/7건 (1/5군) | 5.43 wt% | 4.79 wt% | +11.7% | 물리기준 유지 (도메인 내 검증 표본 부족) |
-| 스티렌 (에틸벤젠 탈수소화 PFR) | 6건 / 3군 | 0/6건 (0/3군) | 19.64 wt% | 19.64 wt% | 0.0% | 물리기준 유지 (검증 6건 모두 도메인 외) |
-| 메탄올 (메탄올 합성 촉매 PFR) | 10건 / 5군 | 1/10건 (1/5군) | **1.60 wt%** | 1.50 wt% | +6.2% | 물리기준 유지 (도메인 내 검증 표본 부족) |
-| 수소 · 합성가스 (SMR PFR) | 9건 / 4군 | 2/9건 (2/4군) | **4.66 wt%** | 4.84 wt% | -3.9% | 물리기준 유지 (촉매 편차 보호) |
+| 1,3-부타디엔 (나프타 스팀 크래킹 PFR) | 12건 / 5군 | **11/12건 (4/5군)** | 2.29 wt% | **0.81 wt%** | **+64.8%** | 승인 (`PROMOTE`) |
+| BTX 방향족·벤젠 (나프타 스팀 크래킹 PFR) | 10건 / 4군 | **9/10건 (3/4군)** | 3.78 wt% | **1.72 wt%** | **+54.4%** | 승인 (`PROMOTE`) |
+| 프로필렌 (나프타 스팀 크래킹 PFR) | 12건 / 5군 | **11/12건 (4/5군)** | 3.96 wt% | **1.90 wt%** | **+52.0%** | 승인 (`PROMOTE`) |
+| 에틸렌 (나프타 스팀 크래킹 PFR) | 12건 / 5군 | **11/12건 (4/5군)** | 6.31 wt% | **3.21 wt%** | **+49.2%** | 승인 (`PROMOTE`) |
+| 프로필렌 (프로판 탈수소화 PDH PFR) | 8건 / 6군 | **2/8건 (2/6군)** | 5.38 wt% | **4.41 wt%** | **+18.0%** | 승인 (`PROMOTE`) |
+| 수소 · 합성가스 (SMR PFR) | 10건 / 5군 | 3/10건 (3/5군) | **4.24 wt%** | 4.12 wt% | +2.7% | 물리기준 유지 (보수적 게이트 <5%) |
+| 메탄올 (메탄올 합성 촉매 PFR) | 18건 / 9군 | 8/18건 (4/9군) | **2.32 wt%** | 2.51 wt% | -8.2% | 물리기준 유지 (촉매 이질성 보호) |
+| 스티렌 (에틸벤젠 탈수소화 PFR) | 7건 / 3군 | 0/7건 (0/3군) | 20.35 wt% | 20.35 wt% | 0.0% | 물리기준 유지 (검증 7건 모두 도메인 외) |
 
 공개 논문 데이터는 기본 라이브러리에 자동 적재되지 않으며, 원할 때 Web UI의 **「검증된 공개 논문 데이터 불러와 지속 학습」** 버튼, 자연어 프롬프트(`"공개 논문 데이터 불러와서 학습해줘"`), API(`POST /api/platform/learning/import-literature`), 또는 CLI(`--import-literature`)로 선택 적용할 수 있습니다.
 

@@ -168,12 +168,21 @@ def evaluate_literature_dataset(*, save_report: bool = True) -> dict[str, Any]:
 
                 # Derive product-specific primary metric cleanly even when reusing a shared multi-product solve
                 if model_id == "naphtha_steam_cracking_pfr":
-                    primary_key = f"{product_id}_yield_pct"
+                    naphtha_pm_map = {
+                        "ethylene": ("ethylene_yield_pct", "에틸렌 (C₂H₄) 수율"),
+                        "propylene": ("propylene_yield_pct", "프로필렌 (C₃H₆) 수율"),
+                        "butadiene": ("butadiene_yield_pct", "1,3-부타디엔 (C₄H₆) 수율"),
+                        "btx": ("benzene_yield_pct", "벤젠 (C₆H₆) 수율"),
+                    }
+                    primary_key, pm_label = naphtha_pm_map.get(
+                        product_id,
+                        (f"{product_id}_yield_pct", f"{product_name_ko} 수율"),
+                    )
                     unit = "wt%"
                     physics_val = float(cached_pred["metrics"][primary_key])
                     pm = {
                         "key": primary_key,
-                        "label": "에틸렌 (C₂H₄) 수율" if product_id == "ethylene" else "프로필렌 (C₃H₆) 수율",
+                        "label": pm_label,
                         "value": physics_val,
                         "unit": "wt%",
                         "basis": "건조 원료 질량 기준",

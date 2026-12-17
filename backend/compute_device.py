@@ -359,12 +359,22 @@ def solve_ridge_accelerated(
     y_residual: np.ndarray,
     alpha: float = 1.0,
     library=None,
+    sample_weights: np.ndarray | None = None,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, str]:
     """Fit standardized Ridge regression on GPU (PyTorch CUDA/MPS or CuPy) if enabled & ready, else NumPy CPU.
 
+    Supports optional non-negative `sample_weights` (normalized internally to mean 1.0) for
+    campaign-balanced estimation across multi-paper datasets.
     Always preserves float64 scientific precision and falls back cleanly to CPU on any device error.
     Returns (mean, scale, coeffs, backend_used).
     """
+    n_samples = int(X.shape[0])
+    w_np: np.ndarray | None = None
+    if sample_weights is not None:
+        w_raw = np.asarray(sample_weights, dtype=float).reshape(-1)
+        if len(w_raw) == n_samples and float(np.sum(w_raw)) > 0.0 and np.all(w_raw >= 0.0):
+            w_np = w_raw * (n_samples / float(np.sum(w_raw)))
+
     use_gpu = False
     target_device = "cpu"
     backend_pref = "cpu_numpy"
@@ -382,15 +392,30 @@ def solve_ridge_accelerated(
             dev = torch.device(target_device)
             Xt = torch.as_tensor(X, dtype=dtype, device=dev)
             yt = torch.as_tensor(y_residual, dtype=dtype, device=dev)
-            mean_t = Xt.mean(dim=0)
-            scale_t = Xt.std(dim=0, unbiased=False)
+            if w_np is not None:
+                wt = torch.as_tensor(w_np, dtype=dtype, device=dev)
+                w_norm = wt / torch.sum(wt)
+                mean_t = torch.sum(w_norm[:, None] * Xt, dim=0)
+                var_t = torch.sum(w_norm[:, None] * (Xt - mean_t) ** 2, dim=0)
+                scale_t = torch.sqrt(torch.clamp(var_t, min=0.0))
+            else:
+                wt = None
+                mean_t = Xt.mean(dim=0)
+                scale_t = Xt.std(dim=0, unbiased=False)
             scale_t = torch.where(scale_t < 1e-9, torch.ones_like(scale_t), scale_t)
             Zt = (Xt - mean_t) / scale_t
             ones = torch.ones((Zt.shape[0], 1), dtype=dtype, device=dev)
             design = torch.cat([ones, Zt], dim=1)
+            if wt is not None:
+                sw = torch.sqrt(wt)[:, None]
+                design_w = design * sw
+                yt_w = yt * sw.squeeze(1)
+            else:
+                design_w = design
+                yt_w = yt
             penalty = torch.eye(design.shape[1], dtype=dtype, device=dev) * alpha
             penalty[0, 0] = 0.0
-            coeffs_t = torch.linalg.solve(design.T @ design + penalty, design.T @ yt)
+            coeffs_t = torch.linalg.solve(design_w.T @ design_w + penalty, design_w.T @ yt_w)
             return (
                 mean_t.detach().cpu().numpy().astype(float),
                 scale_t.detach().cpu().numpy().astype(float),
@@ -406,14 +431,28 @@ def solve_ridge_accelerated(
 
             Xg = cp.asarray(X, dtype=cp.float64)
             yg = cp.asarray(y_residual, dtype=cp.float64)
-            mean_g = cp.mean(Xg, axis=0)
-            scale_g = cp.std(Xg, axis=0)
+            if w_np is not None:
+                wg = cp.asarray(w_np, dtype=cp.float64)
+                w_norm = wg / cp.sum(wg)
+                mean_g = cp.sum(w_norm[:, None] * Xg, axis=0)
+                scale_g = cp.sqrt(cp.maximum(0.0, cp.sum(w_norm[:, None] * (Xg - mean_g) ** 2, axis=0)))
+            else:
+                wg = None
+                mean_g = cp.mean(Xg, axis=0)
+                scale_g = cp.std(Xg, axis=0)
             scale_g = cp.where(scale_g < 1e-9, 1.0, scale_g)
             Zg = (Xg - mean_g) / scale_g
             design = cp.column_stack([cp.ones(len(Zg), dtype=cp.float64), Zg])
+            if wg is not None:
+                sw = cp.sqrt(wg)[:, None]
+                design_w = design * sw
+                yg_w = yg * sw[:, 0]
+            else:
+                design_w = design
+                yg_w = yg
             penalty = cp.eye(design.shape[1], dtype=cp.float64) * alpha
             penalty[0, 0] = 0.0
-            coeffs_g = cp.linalg.solve(design.T @ design + penalty, design.T @ yg)
+            coeffs_g = cp.linalg.solve(design_w.T @ design_w + penalty, design_w.T @ yg_w)
             return (
                 cp.asnumpy(mean_g).astype(float),
                 cp.asnumpy(scale_g).astype(float),
@@ -424,14 +463,26 @@ def solve_ridge_accelerated(
             pass
 
     # Exact float64 CPU NumPy path
-    mean = np.mean(X, axis=0)
-    scale = np.std(X, axis=0)
+    if w_np is not None:
+        w_norm = w_np / float(np.sum(w_np))
+        mean = np.sum(w_norm[:, None] * X, axis=0)
+        scale = np.sqrt(np.maximum(0.0, np.sum(w_norm[:, None] * (X - mean) ** 2, axis=0)))
+    else:
+        mean = np.mean(X, axis=0)
+        scale = np.std(X, axis=0)
     scale = np.where(scale < 1e-9, 1.0, scale)
     Z = (X - mean) / scale
     design = np.column_stack([np.ones(len(Z)), Z])
+    if w_np is not None:
+        sw = np.sqrt(w_np)[:, None]
+        design_w = design * sw
+        y_w = y_residual * sw[:, 0]
+    else:
+        design_w = design
+        y_w = y_residual
     penalty = np.eye(design.shape[1]) * alpha
     penalty[0, 0] = 0.0
-    coeffs = np.linalg.solve(design.T @ design + penalty, design.T @ y_residual)
+    coeffs = np.linalg.solve(design_w.T @ design_w + penalty, design_w.T @ y_w)
     return mean, scale, coeffs, "cpu (numpy)"
 
 

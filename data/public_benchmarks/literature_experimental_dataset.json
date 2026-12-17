@@ -2020,6 +2020,1706 @@
       "rights_confirmed": true,
       "use_for_training": true,
       "notes": "Conventional fixed-bed benchmark reported in membrane-reactor comparison study."
+    },
+    {
+      "id": "pdh_lee2021_620_ptsn_theta_al2o3",
+      "product_id": "propylene",
+      "model_id": "propane_dehydrogenation_pfr",
+      "reactor_type": "PFR",
+      "group_id": "lee2021_catalysts_25",
+      "label": "Lee et al. (2021) Pt-Sn/θ-Al2O3 PDH 620°C (WHSV 6.0 h⁻¹)",
+      "parameters": {
+        "temperature_c": 620.0,
+        "pressure_bar": 0.921,
+        "h2_to_propane_ratio": 0.0,
+        "whsv_per_h": 6.0,
+        "feed_rate_kg_h": 1000.0
+      },
+      "composition": {},
+      "observed_yields": {
+        "propylene_yield_pct": 41.12
+      },
+      "raw_reported": {
+        "propane_conversion_pct": 60.1,
+        "propylene_selectivity_pct": 71.7,
+        "total_pressure_bar": 1.01325,
+        "feed": "C3H8:N2 = 10:1 molar (0.5 g catalyst, WHSV 6.0 h^-1)"
+      },
+      "conversion_formula": "P_eff = (10/11)*1.01325 = 0.921 bar; wt% = (60.1 * 71.7 / 100) * (42.081 / 44.097) = 41.12 wt%",
+      "catalyst": "Pt-Sn/θ-Al2O3 (1 wt% Pt, Sn/Pt)",
+      "citation": "Lee et al. (2021), Catalysts 11(1), 25, Sec. 2.2 & Sec. 3.3",
+      "doi_or_url": "https://www.mdpi.com/2073-4344/11/1/25",
+      "doi": "10.3390/catal11010025",
+      "license": "CC-BY 4.0",
+      "observed_date": "2020-12-29",
+      "source": "peer_reviewed_open_access_catalysts_2021_lee",
+      "yield_basis": "feed_wt_pct",
+      "rights_confirmed": true,
+      "use_for_training": true,
+      "notes": "Fixed-bed quartz PFR, 620°C, 1 atm (10:1 C3H8:N2), WHSV 6.0 h^-1, initial fresh catalyst activity."
+    },
+    {
+      "id": "meoh_shi2025_czahc2_250c_30bar",
+      "product_id": "methanol",
+      "model_id": "methanol_synthesis_pfr",
+      "reactor_type": "PFR",
+      "group_id": "shi2025_molecules_1350",
+      "label": "Shi et al. (2025) CZA-H-C2 Cu/ZnO/Al2O3 250°C 30bar",
+      "parameters": {
+        "temperature_c": 250.0,
+        "pressure_bar": 30.0,
+        "h2_mole_pct": 72.0,
+        "co_mole_pct": 0.0,
+        "co2_mole_pct": 24.0,
+        "whsv_per_h": 21.86,
+        "feed_rate_kg_h": 1000.0
+      },
+      "composition": {},
+      "observed_yields": {
+        "methanol_yield_pct": 6.63
+      },
+      "raw_reported": {
+        "co2_conversion_pct": 18.9,
+        "meoh_selectivity_pct": 62.1,
+        "feed": "72% H2 / 24% CO2 / 4% Ar, 30 mL/min over 50 mg catalyst (36000 mL/g/h)"
+      },
+      "conversion_formula": "MW_feed(4% Ar)=13.612 g/mol; whsv=(36.0/22.414)*13.612=21.86 h^-1; wt%=100*(0.24*0.189*0.621*32.042)/13.612=6.63 wt%",
+      "catalyst": "CZA-H-C2 (Cu/ZnO/Al2O3)",
+      "citation": "Shi et al. (2025), Molecules 30(6), 1350, Table 3 & Sec. 3.4",
+      "doi_or_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC11946585/",
+      "doi": "10.3390/molecules30061350",
+      "license": "CC-BY 4.0",
+      "observed_date": "2025-03-17",
+      "source": "peer_reviewed_open_access_molecules_2025_shi",
+      "yield_basis": "feed_wt_pct",
+      "rights_confirmed": true,
+      "use_for_training": true,
+      "notes": "Fixed-bed PFR, 250°C, 30 bar, 72% H2 / 24% CO2 / 4% Ar, high space velocity (WHSV 21.86 h^-1)."
+    },
+    {
+      "id": "meoh_wang2019_3dom_czz16_220c_30bar",
+      "product_id": "methanol",
+      "model_id": "methanol_synthesis_pfr",
+      "reactor_type": "PFR",
+      "group_id": "wang2019_natcommun_pmc6411953",
+      "label": "Wang et al. (2019) 3DOM M-CZZ(16) Cu-ZnO-ZrO2 220°C 30bar",
+      "parameters": {
+        "temperature_c": 219.85,
+        "pressure_bar": 30.0,
+        "h2_mole_pct": 75.6,
+        "co_mole_pct": 0.0,
+        "co2_mole_pct": 24.4,
+        "whsv_per_h": 3.0,
+        "feed_rate_kg_h": 1000.0
+      },
+      "composition": {},
+      "observed_yields": {
+        "methanol_yield_pct": 9.3
+      },
+      "raw_reported": {
+        "co2_conversion_pct": 18.2,
+        "meoh_selectivity_pct": 80.2,
+        "meoh_sty_g_kgcat_h": 297.0,
+        "temperature_k": 493.0,
+        "pressure_mpa": 3.0,
+        "whsv_per_h": 3.0,
+        "feed": "75.6% H2 / 24.4% CO2 (1.0 g catalyst)"
+      },
+      "conversion_formula": "MW_feed=0.756*2.016+0.244*44.01=12.2625 g/mol; wt%=100*(0.244*0.182*0.802*32.042)/12.2625=9.30 wt%",
+      "catalyst": "3DOM M-CZZ(16) (Cu/ZnO/ZrO2, ZnO 15.8 nm)",
+      "citation": "Wang et al. (2019), Nat. Commun. 10, 1166, Fig. 2a & Methods (Activity test)",
+      "doi_or_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC6411953/",
+      "doi": "10.1038/s41467-019-09072-6",
+      "license": "CC-BY 4.0",
+      "observed_date": "2019-03-11",
+      "source": "peer_reviewed_open_access_natcommun_2019_wang",
+      "yield_basis": "feed_wt_pct",
+      "rights_confirmed": true,
+      "use_for_training": true,
+      "notes": "High-pressure stainless-steel fixed-bed PFR, 493 K (219.85°C), 3.0 MPa (30 bar), WHSV 3.0 h^-1."
+    },
+    {
+      "id": "meoh_xie2023_ccza_240c_h2co2_4",
+      "product_id": "methanol",
+      "model_id": "methanol_synthesis_pfr",
+      "reactor_type": "PFR",
+      "group_id": "xie2023_catalysts_800",
+      "label": "Xie et al. (2023) CCZA-3.5-de 240°C 30bar (H2/CO2=4:1)",
+      "parameters": {
+        "temperature_c": 240.0,
+        "pressure_bar": 30.0,
+        "h2_mole_pct": 80.0,
+        "co_mole_pct": 0.0,
+        "co2_mole_pct": 20.0,
+        "whsv_per_h": 1.301,
+        "feed_rate_kg_h": 1000.0
+      },
+      "composition": {},
+      "observed_yields": {
+        "methanol_yield_pct": 4.02
+      },
+      "raw_reported": {
+        "co2_conversion_pct": 9.56,
+        "meoh_selectivity_pct": 68.29,
+        "ghsv_ml_g_h": 2800.0,
+        "h2_to_co2_ratio": 4.0
+      },
+      "conversion_formula": "MW_feed=10.415 g/mol; whsv=(2.800/22.414)*10.415=1.301 h^-1; wt%=100*(0.20*0.0956*0.6829*32.042)/10.415=4.02 wt%",
+      "catalyst": "CCZA-3.5-de (Cu/ZnO/Al2O3 on activated carbon)",
+      "citation": "Xie et al. (2023), Catalysts 13(5), 800, Sec. 2.3 & Sec. 3.3",
+      "doi_or_url": "https://www.mdpi.com/2073-4344/13/5/800",
+      "doi": "10.3390/catal13050800",
+      "license": "CC-BY 4.0",
+      "observed_date": "2023-04-25",
+      "source": "peer_reviewed_open_access_catalysts_2023_xie",
+      "yield_basis": "feed_wt_pct",
+      "rights_confirmed": true,
+      "use_for_training": true,
+      "notes": "Fixed-bed PFR, 240°C, 30 bar, H2:CO2=4:1, GHSV 2800 mL/(g·h)."
+    },
+    {
+      "id": "meoh_xie2023_ccza_240c_h2co2_3",
+      "product_id": "methanol",
+      "model_id": "methanol_synthesis_pfr",
+      "reactor_type": "PFR",
+      "group_id": "xie2023_catalysts_800",
+      "label": "Xie et al. (2023) CCZA-3.5-de 240°C 30bar (H2/CO2=3:1)",
+      "parameters": {
+        "temperature_c": 240.0,
+        "pressure_bar": 30.0,
+        "h2_mole_pct": 75.0,
+        "co_mole_pct": 0.0,
+        "co2_mole_pct": 25.0,
+        "whsv_per_h": 1.228,
+        "feed_rate_kg_h": 1000.0
+      },
+      "composition": {},
+      "observed_yields": {
+        "methanol_yield_pct": 3.75
+      },
+      "raw_reported": {
+        "co2_conversion_pct": 7.5,
+        "meoh_selectivity_pct": 78.0,
+        "ghsv_ml_g_h": 2200.0,
+        "h2_to_co2_ratio": 3.0,
+        "tos_window_h": "23–31 h steady state"
+      },
+      "conversion_formula": "MW_feed=12.514 g/mol; whsv=(2.200/22.414)*12.514=1.228 h^-1; wt%=100*(0.25*0.075*0.78*32.042)/12.514=3.75 wt%",
+      "catalyst": "CCZA-3.5-de (Cu/ZnO/Al2O3 on activated carbon)",
+      "citation": "Xie et al. (2023), Catalysts 13(5), 800, Sec. 2.3 & Sec. 3.3",
+      "doi_or_url": "https://www.mdpi.com/2073-4344/13/5/800",
+      "doi": "10.3390/catal13050800",
+      "license": "CC-BY 4.0",
+      "observed_date": "2023-04-25",
+      "source": "peer_reviewed_open_access_catalysts_2023_xie",
+      "yield_basis": "feed_wt_pct",
+      "rights_confirmed": true,
+      "use_for_training": true,
+      "notes": "Fixed-bed PFR, 240°C, 30 bar, H2:CO2=3:1, GHSV 2200 mL/(g·h), 23-31 h steady state."
+    },
+    {
+      "id": "meoh_xie2023_ccza_240c_h2co2_3p5",
+      "product_id": "methanol",
+      "model_id": "methanol_synthesis_pfr",
+      "reactor_type": "PFR",
+      "group_id": "xie2023_catalysts_800",
+      "label": "Xie et al. (2023) CCZA-3.5-de 240°C 30bar (H2/CO2=3.5:1, GHSV 5000)",
+      "parameters": {
+        "temperature_c": 240.0,
+        "pressure_bar": 30.0,
+        "h2_mole_pct": 77.78,
+        "co_mole_pct": 0.0,
+        "co2_mole_pct": 22.22,
+        "whsv_per_h": 2.531,
+        "feed_rate_kg_h": 1000.0
+      },
+      "composition": {},
+      "observed_yields": {
+        "methanol_yield_pct": 2.8
+      },
+      "raw_reported": {
+        "co2_conversion_pct": 6.0,
+        "meoh_selectivity_pct": 74.41,
+        "ghsv_ml_g_h": 5000.0,
+        "h2_to_co2_ratio": 3.5
+      },
+      "conversion_formula": "MW_feed=11.347 g/mol; whsv=(5.000/22.414)*11.347=2.531 h^-1; wt%=100*(0.2222*0.060*0.7441*32.042)/11.347=2.80 wt%",
+      "catalyst": "CCZA-3.5-de (Cu/ZnO/Al2O3 on activated carbon)",
+      "citation": "Xie et al. (2023), Catalysts 13(5), 800, Sec. 2.3 & Sec. 3.3",
+      "doi_or_url": "https://www.mdpi.com/2073-4344/13/5/800",
+      "doi": "10.3390/catal13050800",
+      "license": "CC-BY 4.0",
+      "observed_date": "2023-04-25",
+      "source": "peer_reviewed_open_access_catalysts_2023_xie",
+      "yield_basis": "feed_wt_pct",
+      "rights_confirmed": true,
+      "use_for_training": true,
+      "notes": "Fixed-bed PFR, 240°C, 30 bar, H2:CO2=3.5:1, GHSV 5000 mL/(g·h)."
+    },
+    {
+      "id": "meoh_musavuli2023_cza_240c_30bar_lowflow",
+      "product_id": "methanol",
+      "model_id": "methanol_synthesis_pfr",
+      "reactor_type": "PFR",
+      "group_id": "musavuli2023_chemeng_16",
+      "label": "Musavuli et al. (2023) Commercial Cu/ZnO/Al2O3 240°C 30bar",
+      "parameters": {
+        "temperature_c": 240.0,
+        "pressure_bar": 30.0,
+        "h2_mole_pct": 75.0,
+        "co_mole_pct": 0.0,
+        "co2_mole_pct": 25.0,
+        "whsv_per_h": 0.6281,
+        "feed_rate_kg_h": 1000.0
+      },
+      "composition": {},
+      "observed_yields": {
+        "methanol_yield_pct": 7.74
+      },
+      "raw_reported": {
+        "co2_conversion_pct": 20.65,
+        "meoh_selectivity_pct": 58.56,
+        "gas_space_velocity_nl_gcat_h": 1.125,
+        "catalyst_mass_g": 160.0
+      },
+      "conversion_formula": "MW_feed=12.514 g/mol; whsv=(1.125/22.414)*12.514=0.6281 h^-1; wt%=100*(0.25*0.2065*0.5856*32.042)/12.514=7.74 wt%",
+      "catalyst": "Commercial Cu/ZnO/Al2O3 pellets (160 g bench reactor)",
+      "citation": "Musavuli et al. (2023), ChemEngineering 7(2), 16, Sec. 3.2.3",
+      "doi_or_url": "https://www.mdpi.com/2305-7084/7/2/16",
+      "doi": "10.3390/chemengineering7020016",
+      "license": "CC-BY 4.0",
+      "observed_date": "2023-02-23",
+      "source": "peer_reviewed_open_access_chemeng_2023_musavuli",
+      "yield_basis": "feed_wt_pct",
+      "rights_confirmed": true,
+      "use_for_training": true,
+      "notes": "Bench-scale fixed-bed PFR (160 g commercial Cu/ZnO/Al2O3), H2:CO2=3:1, 240°C, 30 bar."
+    },
+    {
+      "id": "meoh_musavuli2023_cza_240c_50bar_lowflow",
+      "product_id": "methanol",
+      "model_id": "methanol_synthesis_pfr",
+      "reactor_type": "PFR",
+      "group_id": "musavuli2023_chemeng_16",
+      "label": "Musavuli et al. (2023) Commercial Cu/ZnO/Al2O3 240°C 50bar (WHSV 0.63)",
+      "parameters": {
+        "temperature_c": 240.0,
+        "pressure_bar": 50.0,
+        "h2_mole_pct": 75.0,
+        "co_mole_pct": 0.0,
+        "co2_mole_pct": 25.0,
+        "whsv_per_h": 0.6281,
+        "feed_rate_kg_h": 1000.0
+      },
+      "composition": {},
+      "observed_yields": {
+        "methanol_yield_pct": 14.58
+      },
+      "raw_reported": {
+        "co2_conversion_pct": 27.46,
+        "meoh_selectivity_pct": 82.97,
+        "gas_space_velocity_nl_gcat_h": 1.125,
+        "catalyst_mass_g": 160.0
+      },
+      "conversion_formula": "MW_feed=12.514 g/mol; whsv=(1.125/22.414)*12.514=0.6281 h^-1; wt%=100*(0.25*0.2746*0.8297*32.042)/12.514=14.58 wt%",
+      "catalyst": "Commercial Cu/ZnO/Al2O3 pellets (160 g bench reactor)",
+      "citation": "Musavuli et al. (2023), ChemEngineering 7(2), 16, Abstract & Sec. 3.2.3",
+      "doi_or_url": "https://www.mdpi.com/2305-7084/7/2/16",
+      "doi": "10.3390/chemengineering7020016",
+      "license": "CC-BY 4.0",
+      "observed_date": "2023-02-23",
+      "source": "peer_reviewed_open_access_chemeng_2023_musavuli",
+      "yield_basis": "feed_wt_pct",
+      "rights_confirmed": true,
+      "use_for_training": true,
+      "notes": "Bench-scale fixed-bed PFR (160 g commercial Cu/ZnO/Al2O3), H2:CO2=3:1, 240°C, 50 bar."
+    },
+    {
+      "id": "meoh_musavuli2023_cza_240c_50bar_highflow",
+      "product_id": "methanol",
+      "model_id": "methanol_synthesis_pfr",
+      "reactor_type": "PFR",
+      "group_id": "musavuli2023_chemeng_16",
+      "label": "Musavuli et al. (2023) Commercial Cu/ZnO/Al2O3 240°C 50bar (WHSV 1.63)",
+      "parameters": {
+        "temperature_c": 240.0,
+        "pressure_bar": 50.0,
+        "h2_mole_pct": 75.0,
+        "co_mole_pct": 0.0,
+        "co2_mole_pct": 25.0,
+        "whsv_per_h": 1.6331,
+        "feed_rate_kg_h": 1000.0
+      },
+      "composition": {},
+      "observed_yields": {
+        "methanol_yield_pct": 11.02
+      },
+      "raw_reported": {
+        "meoh_wty_g_gcat_h": 0.18,
+        "meoh_selectivity_pct": 70.55,
+        "gas_space_velocity_nl_gcat_h": 2.925,
+        "catalyst_mass_g": 160.0
+      },
+      "conversion_formula": "MW_feed=12.514 g/mol; whsv=(2.925/22.414)*12.514=1.6331 h^-1; wt%=100*(0.18 / 1.6331)=11.02 wt%",
+      "catalyst": "Commercial Cu/ZnO/Al2O3 pellets (160 g bench reactor)",
+      "citation": "Musavuli et al. (2023), ChemEngineering 7(2), 16, Abstract & Sec. 3.2.3",
+      "doi_or_url": "https://www.mdpi.com/2305-7084/7/2/16",
+      "doi": "10.3390/chemengineering7020016",
+      "license": "CC-BY 4.0",
+      "observed_date": "2023-02-23",
+      "source": "peer_reviewed_open_access_chemeng_2023_musavuli",
+      "yield_basis": "feed_wt_pct",
+      "rights_confirmed": true,
+      "use_for_training": true,
+      "notes": "Bench-scale fixed-bed PFR (160 g commercial Cu/ZnO/Al2O3), H2:CO2=3:1, 240°C, 50 bar, higher space velocity."
+    },
+    {
+      "id": "smr_kim2023_10ni_al2o3_700c_sc3",
+      "product_id": "hydrogen",
+      "model_id": "smr_kinetics_pfr",
+      "reactor_type": "PFR",
+      "group_id": "kim2023_catalysts_949",
+      "label": "Kim et al. (2023) 10 wt% Ni/Al2O3 Pellet SMR 700°C S/C=3",
+      "parameters": {
+        "inlet_temperature_c": 650.0,
+        "outlet_temperature_c": 700.0,
+        "pressure_bar": 1.013,
+        "steam_to_carbon_ratio": 3.0,
+        "whsv_per_h": 0.859,
+        "feed_rate_kg_h": 1000.0
+      },
+      "composition": {},
+      "observed_yields": {
+        "hydrogen_yield_pct": 42.41
+      },
+      "raw_reported": {
+        "ch4_conversion_pct": 99.0,
+        "co_dry_product_selectivity_pct": 13.0,
+        "co2_dry_product_selectivity_pct": 9.0,
+        "h2_dry_product_selectivity_pct": 77.0,
+        "feed": "CH4/H2O/N2 = 10/30/60 mL/min over 0.5 g 10 wt% Ni/Al2O3 pellets (1200 mL CH4 g^-1 h^-1)"
+      },
+      "conversion_formula": "whsv=(1.200/22.414)*16.043=0.859 h^-1; n_H2/n_CH4_in = 0.990*(3*13+4*9)/(13+9)=3.375 mol/mol; Y_H2=3.375*12.5662=42.41 wt%",
+      "catalyst": "10 wt% Ni/Al2O3 pellet catalyst",
+      "citation": "Kim et al. (2023), Catalysts 13(6), 949, Sec. 2.2 & Sec. 3.4",
+      "doi_or_url": "https://www.mdpi.com/2073-4344/13/6/949",
+      "doi": "10.3390/catal13060949",
+      "license": "CC-BY 4.0",
+      "observed_date": "2023-05-30",
+      "source": "peer_reviewed_open_access_catalysts_2023_kim",
+      "yield_basis": "feed_wt_pct",
+      "rights_confirmed": true,
+      "use_for_training": true,
+      "notes": "Atmospheric fixed-bed SMR over 10 wt% Ni/Al2O3 pellets at 700°C, S/C=3.0."
+    },
+    {
+      "id": "sm_liao2025_36mo_cycle_avg_plant",
+      "product_id": "styrene",
+      "model_id": "ethylbenzene_dehydrogenation_pfr",
+      "reactor_type": "PFR",
+      "group_id": "liao2025_lyondellbasell_350kty",
+      "label": "Liao et al. (2025) 350 kt/y Plant 36-Month Cycle Average (S/O 1.20)",
+      "parameters": {
+        "temperature_c": 622.5,
+        "pressure_bar": 0.465,
+        "steam_to_eb_molar_ratio": 7.07,
+        "whsv_per_h": 0.21,
+        "feed_rate_kg_h": 1000.0
+      },
+      "composition": {},
+      "observed_yields": {
+        "styrene_yield_pct": 60.46
+      },
+      "raw_reported": {
+        "eb_conversion_pct": 64.0,
+        "styrene_selectivity_pct": 96.3,
+        "steam_to_oil_wt_ratio": 1.2,
+        "inlet_temperature_range_c": "620–625°C",
+        "sor_pressure_stage1_stage2_bar": "0.52 / 0.41 bar"
+      },
+      "conversion_formula": "S/EB molar = 1.20*(106.167/18.015)=7.07; wt% = 64.0*0.963*(104.151/106.167) = 60.46 wt%",
+      "catalyst": "MacroCat-201S (K-Fe2O3, 2-stage adiabatic industrial train, 36-month cycle)",
+      "citation": "Liao et al. (2025), Catalysts 15(4), 308, Table 4 & Sec. 3.3",
+      "doi_or_url": "https://www.mdpi.com/2073-4344/15/4/308",
+      "doi": "10.3390/catal15040308",
+      "license": "CC-BY 4.0",
+      "observed_date": "2025-03-24",
+      "source": "peer_reviewed_open_access_catalysts_2025_liao",
+      "yield_basis": "feed_wt_pct",
+      "rights_confirmed": true,
+      "use_for_training": true,
+      "notes": "36-month commercial operating cycle steady average at S/O=1.20 wt/wt (620-625°C inlet)."
+    },
+    {
+      "id": "naphtha_eth_ghent2026_hdtftoil_820c",
+      "product_id": "ethylene",
+      "model_id": "naphtha_steam_cracking_pfr",
+      "reactor_type": "PFR",
+      "group_id": "ghent_2026_hdt_ft_oil",
+      "label": "Abdulrahman/Van Geem (2026) HDT FT Oil BSSC 820°C — Ethylene",
+      "parameters": {
+        "inlet_temperature_c": 650.0,
+        "cot_c": 820.0,
+        "pressure_bar": 1.7,
+        "pressure_drop_bar": 0.0,
+        "steam_ratio": 0.5,
+        "residence_time_s": 0.25,
+        "feed_rate_kg_h": 1000.0,
+        "tube_diameter_m": 0.08,
+        "coil_length_m": 65.2441,
+        "reactor_basis": "residence_time"
+      },
+      "composition": {
+        "NC6H14": 19.7,
+        "NC7H16": 40.0,
+        "NC8H18": 40.0,
+        "cC6H12": 0.3
+      },
+      "observed_yields": {
+        "ethylene_yield_pct": 34.97
+      },
+      "raw_reported": {
+        "ethylene_wt_pct": 34.97,
+        "propylene_wt_pct": 17.34,
+        "butadiene_wt_pct": 5.56,
+        "benzene_wt_pct": 2.32,
+        "btx_wt_pct": 3.09,
+        "piona_wt_pct": "98.0 n-P, 1.7 i-P, 0.3 N (Table 1 HDT FT oil)"
+      },
+      "conversion_formula": "Direct dry-feed wt% from Table 2; C6-C8 JetSurF surrogate matches exact Table 1 P/N/A mass split (99.7% P, 0.3% N).",
+      "catalyst": "Non-catalytic thermal steam cracking coil (Ghent LCT BSSC)",
+      "citation": "Abdulrahman et al. / Van Geem (2026), J. CO2 Util. 111, 103555, Tables 1–2",
+      "doi_or_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/",
+      "doi": "10.1016/j.jcou.2026.103555",
+      "license": "CC-BY 4.0",
+      "observed_date": "2026-01-15",
+      "source": "peer_reviewed_open_access_jcou_2026_ghent_ft_oil",
+      "yield_basis": "dryfeed_wt_pct",
+      "rights_confirmed": true,
+      "use_for_training": true,
+      "notes": "Ghent Univ. LCT BSSC, hydrotreated Fischer-Tropsch oil fraction at COT 820°C, 1.7 bar, S/HC 0.5."
+    },
+    {
+      "id": "naphtha_prop_ghent2026_hdtftoil_820c",
+      "product_id": "propylene",
+      "model_id": "naphtha_steam_cracking_pfr",
+      "reactor_type": "PFR",
+      "group_id": "ghent_2026_hdt_ft_oil",
+      "label": "Abdulrahman/Van Geem (2026) HDT FT Oil BSSC 820°C — Propylene",
+      "parameters": {
+        "inlet_temperature_c": 650.0,
+        "cot_c": 820.0,
+        "pressure_bar": 1.7,
+        "pressure_drop_bar": 0.0,
+        "steam_ratio": 0.5,
+        "residence_time_s": 0.25,
+        "feed_rate_kg_h": 1000.0,
+        "tube_diameter_m": 0.08,
+        "coil_length_m": 65.2441,
+        "reactor_basis": "residence_time"
+      },
+      "composition": {
+        "NC6H14": 19.7,
+        "NC7H16": 40.0,
+        "NC8H18": 40.0,
+        "cC6H12": 0.3
+      },
+      "observed_yields": {
+        "propylene_yield_pct": 17.34
+      },
+      "raw_reported": {
+        "propylene_wt_pct": 17.34,
+        "ethylene_wt_pct": 34.97,
+        "butadiene_wt_pct": 5.56,
+        "benzene_wt_pct": 2.32
+      },
+      "conversion_formula": "Direct dry-feed wt% from Table 2",
+      "catalyst": "Non-catalytic thermal steam cracking coil (Ghent LCT BSSC)",
+      "citation": "Abdulrahman et al. / Van Geem (2026), J. CO2 Util. 111, 103555, Tables 1–2",
+      "doi_or_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/",
+      "doi": "10.1016/j.jcou.2026.103555",
+      "license": "CC-BY 4.0",
+      "observed_date": "2026-01-15",
+      "source": "peer_reviewed_open_access_jcou_2026_ghent_ft_oil",
+      "yield_basis": "dryfeed_wt_pct",
+      "rights_confirmed": true,
+      "use_for_training": true,
+      "notes": "Ghent Univ. LCT BSSC, HDT FT oil propylene yield at COT 820°C."
+    },
+    {
+      "id": "naphtha_eth_ghent2026_hdtftoil_850c",
+      "product_id": "ethylene",
+      "model_id": "naphtha_steam_cracking_pfr",
+      "reactor_type": "PFR",
+      "group_id": "ghent_2026_hdt_ft_oil",
+      "label": "Abdulrahman/Van Geem (2026) HDT FT Oil BSSC 850°C — Ethylene",
+      "parameters": {
+        "inlet_temperature_c": 650.0,
+        "cot_c": 850.0,
+        "pressure_bar": 1.7,
+        "pressure_drop_bar": 0.0,
+        "steam_ratio": 0.5,
+        "residence_time_s": 0.25,
+        "feed_rate_kg_h": 1000.0,
+        "tube_diameter_m": 0.08,
+        "coil_length_m": 65.2441,
+        "reactor_basis": "residence_time"
+      },
+      "composition": {
+        "NC6H14": 19.7,
+        "NC7H16": 40.0,
+        "NC8H18": 40.0,
+        "cC6H12": 0.3
+      },
+      "observed_yields": {
+        "ethylene_yield_pct": 40.29
+      },
+      "raw_reported": {
+        "ethylene_wt_pct": 40.29,
+        "propylene_wt_pct": 17.0,
+        "butadiene_wt_pct": 6.07,
+        "benzene_wt_pct": 5.2,
+        "btx_wt_pct": 6.72,
+        "piona_wt_pct": "98.0 n-P, 1.7 i-P, 0.3 N (Table 1 HDT FT oil)"
+      },
+      "conversion_formula": "Direct dry-feed wt% from Table 2; C6-C8 JetSurF surrogate matches exact Table 1 P/N/A mass split (99.7% P, 0.3% N).",
+      "catalyst": "Non-catalytic thermal steam cracking coil (Ghent LCT BSSC)",
+      "citation": "Abdulrahman et al. / Van Geem (2026), J. CO2 Util. 111, 103555, Tables 1–2",
+      "doi_or_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/",
+      "doi": "10.1016/j.jcou.2026.103555",
+      "license": "CC-BY 4.0",
+      "observed_date": "2026-01-15",
+      "source": "peer_reviewed_open_access_jcou_2026_ghent_ft_oil",
+      "yield_basis": "dryfeed_wt_pct",
+      "rights_confirmed": true,
+      "use_for_training": true,
+      "notes": "Ghent Univ. LCT BSSC, hydrotreated Fischer-Tropsch oil fraction at COT 850°C, 1.7 bar, S/HC 0.5."
+    },
+    {
+      "id": "naphtha_prop_ghent2026_hdtftoil_850c",
+      "product_id": "propylene",
+      "model_id": "naphtha_steam_cracking_pfr",
+      "reactor_type": "PFR",
+      "group_id": "ghent_2026_hdt_ft_oil",
+      "label": "Abdulrahman/Van Geem (2026) HDT FT Oil BSSC 850°C — Propylene",
+      "parameters": {
+        "inlet_temperature_c": 650.0,
+        "cot_c": 850.0,
+        "pressure_bar": 1.7,
+        "pressure_drop_bar": 0.0,
+        "steam_ratio": 0.5,
+        "residence_time_s": 0.25,
+        "feed_rate_kg_h": 1000.0,
+        "tube_diameter_m": 0.08,
+        "coil_length_m": 65.2441,
+        "reactor_basis": "residence_time"
+      },
+      "composition": {
+        "NC6H14": 19.7,
+        "NC7H16": 40.0,
+        "NC8H18": 40.0,
+        "cC6H12": 0.3
+      },
+      "observed_yields": {
+        "propylene_yield_pct": 17.0
+      },
+      "raw_reported": {
+        "propylene_wt_pct": 17.0,
+        "ethylene_wt_pct": 40.29,
+        "butadiene_wt_pct": 6.07,
+        "benzene_wt_pct": 5.2
+      },
+      "conversion_formula": "Direct dry-feed wt% from Table 2",
+      "catalyst": "Non-catalytic thermal steam cracking coil (Ghent LCT BSSC)",
+      "citation": "Abdulrahman et al. / Van Geem (2026), J. CO2 Util. 111, 103555, Tables 1–2",
+      "doi_or_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/",
+      "doi": "10.1016/j.jcou.2026.103555",
+      "license": "CC-BY 4.0",
+      "observed_date": "2026-01-15",
+      "source": "peer_reviewed_open_access_jcou_2026_ghent_ft_oil",
+      "yield_basis": "dryfeed_wt_pct",
+      "rights_confirmed": true,
+      "use_for_training": true,
+      "notes": "Ghent Univ. LCT BSSC, HDT FT oil propylene yield at COT 850°C."
+    },
+    {
+      "id": "naphtha_eth_ghent2026_hdtftoil_880c",
+      "product_id": "ethylene",
+      "model_id": "naphtha_steam_cracking_pfr",
+      "reactor_type": "PFR",
+      "group_id": "ghent_2026_hdt_ft_oil",
+      "label": "Abdulrahman/Van Geem (2026) HDT FT Oil BSSC 880°C — Ethylene",
+      "parameters": {
+        "inlet_temperature_c": 650.0,
+        "cot_c": 880.0,
+        "pressure_bar": 1.7,
+        "pressure_drop_bar": 0.0,
+        "steam_ratio": 0.5,
+        "residence_time_s": 0.25,
+        "feed_rate_kg_h": 1000.0,
+        "tube_diameter_m": 0.08,
+        "coil_length_m": 65.2441,
+        "reactor_basis": "residence_time"
+      },
+      "composition": {
+        "NC6H14": 19.7,
+        "NC7H16": 40.0,
+        "NC8H18": 40.0,
+        "cC6H12": 0.3
+      },
+      "observed_yields": {
+        "ethylene_yield_pct": 41.69
+      },
+      "raw_reported": {
+        "ethylene_wt_pct": 41.69,
+        "propylene_wt_pct": 14.09,
+        "butadiene_wt_pct": 5.84,
+        "benzene_wt_pct": 6.68,
+        "btx_wt_pct": 8.33,
+        "piona_wt_pct": "98.0 n-P, 1.7 i-P, 0.3 N (Table 1 HDT FT oil)"
+      },
+      "conversion_formula": "Direct dry-feed wt% from Table 2; C6-C8 JetSurF surrogate matches exact Table 1 P/N/A mass split (99.7% P, 0.3% N).",
+      "catalyst": "Non-catalytic thermal steam cracking coil (Ghent LCT BSSC)",
+      "citation": "Abdulrahman et al. / Van Geem (2026), J. CO2 Util. 111, 103555, Tables 1–2",
+      "doi_or_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/",
+      "doi": "10.1016/j.jcou.2026.103555",
+      "license": "CC-BY 4.0",
+      "observed_date": "2026-01-15",
+      "source": "peer_reviewed_open_access_jcou_2026_ghent_ft_oil",
+      "yield_basis": "dryfeed_wt_pct",
+      "rights_confirmed": true,
+      "use_for_training": true,
+      "notes": "Ghent Univ. LCT BSSC, hydrotreated Fischer-Tropsch oil fraction at COT 880°C, 1.7 bar, S/HC 0.5."
+    },
+    {
+      "id": "naphtha_prop_ghent2026_hdtftoil_880c",
+      "product_id": "propylene",
+      "model_id": "naphtha_steam_cracking_pfr",
+      "reactor_type": "PFR",
+      "group_id": "ghent_2026_hdt_ft_oil",
+      "label": "Abdulrahman/Van Geem (2026) HDT FT Oil BSSC 880°C — Propylene",
+      "parameters": {
+        "inlet_temperature_c": 650.0,
+        "cot_c": 880.0,
+        "pressure_bar": 1.7,
+        "pressure_drop_bar": 0.0,
+        "steam_ratio": 0.5,
+        "residence_time_s": 0.25,
+        "feed_rate_kg_h": 1000.0,
+        "tube_diameter_m": 0.08,
+        "coil_length_m": 65.2441,
+        "reactor_basis": "residence_time"
+      },
+      "composition": {
+        "NC6H14": 19.7,
+        "NC7H16": 40.0,
+        "NC8H18": 40.0,
+        "cC6H12": 0.3
+      },
+      "observed_yields": {
+        "propylene_yield_pct": 14.09
+      },
+      "raw_reported": {
+        "propylene_wt_pct": 14.09,
+        "ethylene_wt_pct": 41.69,
+        "butadiene_wt_pct": 5.84,
+        "benzene_wt_pct": 6.68
+      },
+      "conversion_formula": "Direct dry-feed wt% from Table 2",
+      "catalyst": "Non-catalytic thermal steam cracking coil (Ghent LCT BSSC)",
+      "citation": "Abdulrahman et al. / Van Geem (2026), J. CO2 Util. 111, 103555, Tables 1–2",
+      "doi_or_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/",
+      "doi": "10.1016/j.jcou.2026.103555",
+      "license": "CC-BY 4.0",
+      "observed_date": "2026-01-15",
+      "source": "peer_reviewed_open_access_jcou_2026_ghent_ft_oil",
+      "yield_basis": "dryfeed_wt_pct",
+      "rights_confirmed": true,
+      "use_for_training": true,
+      "notes": "Ghent Univ. LCT BSSC, HDT FT oil propylene yield at COT 880°C."
+    },
+    {
+      "id": "naphtha_bd_ghent2026_fossilnaphtha_820c",
+      "product_id": "butadiene",
+      "model_id": "naphtha_steam_cracking_pfr",
+      "reactor_type": "PFR",
+      "group_id": "ghent_2026_fossil_naphtha",
+      "label": "Abdulrahman/Van Geem (2026) Fossil Naphtha BSSC 820°C — 1,3-Butadiene",
+      "parameters": {
+        "inlet_temperature_c": 650.0,
+        "cot_c": 820.0,
+        "pressure_bar": 1.7,
+        "pressure_drop_bar": 0.0,
+        "steam_ratio": 0.5,
+        "residence_time_s": 0.25,
+        "feed_rate_kg_h": 1000.0,
+        "tube_diameter_m": 0.08,
+        "coil_length_m": 65.2441,
+        "reactor_basis": "residence_time"
+      },
+      "composition": {
+        "NC5H12": 10.9,
+        "NC6H14": 30.0,
+        "NC7H16": 30.0,
+        "cC6H12": 20.9,
+        "C6H5CH3": 8.2
+      },
+      "observed_yields": {
+        "butadiene_yield_pct": 4.71
+      },
+      "raw_reported": {
+        "butadiene_wt_pct": 4.71
+      },
+      "conversion_formula": "Direct dry-feed 1,3-butadiene wt% from Table 2",
+      "catalyst": "Non-catalytic thermal steam cracking coil (Ghent LCT BSSC)",
+      "citation": "Abdulrahman et al. / Van Geem (2026), J. CO2 Util. 111, 103555, Table 2",
+      "doi_or_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/",
+      "doi": "10.1016/j.jcou.2026.103555",
+      "license": "CC-BY 4.0",
+      "observed_date": "2026-01-15",
+      "source": "peer_reviewed_open_access_jcou_2026_ghent",
+      "yield_basis": "dryfeed_wt_pct",
+      "rights_confirmed": true,
+      "use_for_training": true,
+      "notes": "Ghent Univ. LCT BSSC, Fossil Naphtha 1,3-butadiene yield at COT 820°C."
+    },
+    {
+      "id": "naphtha_bd_ghent2026_fossilnaphtha_850c",
+      "product_id": "butadiene",
+      "model_id": "naphtha_steam_cracking_pfr",
+      "reactor_type": "PFR",
+      "group_id": "ghent_2026_fossil_naphtha",
+      "label": "Abdulrahman/Van Geem (2026) Fossil Naphtha BSSC 850°C — 1,3-Butadiene",
+      "parameters": {
+        "inlet_temperature_c": 650.0,
+        "cot_c": 850.0,
+        "pressure_bar": 1.7,
+        "pressure_drop_bar": 0.0,
+        "steam_ratio": 0.5,
+        "residence_time_s": 0.25,
+        "feed_rate_kg_h": 1000.0,
+        "tube_diameter_m": 0.08,
+        "coil_length_m": 65.2441,
+        "reactor_basis": "residence_time"
+      },
+      "composition": {
+        "NC5H12": 10.9,
+        "NC6H14": 30.0,
+        "NC7H16": 30.0,
+        "cC6H12": 20.9,
+        "C6H5CH3": 8.2
+      },
+      "observed_yields": {
+        "butadiene_yield_pct": 5.12
+      },
+      "raw_reported": {
+        "butadiene_wt_pct": 5.12
+      },
+      "conversion_formula": "Direct dry-feed 1,3-butadiene wt% from Table 2",
+      "catalyst": "Non-catalytic thermal steam cracking coil (Ghent LCT BSSC)",
+      "citation": "Abdulrahman et al. / Van Geem (2026), J. CO2 Util. 111, 103555, Table 2",
+      "doi_or_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/",
+      "doi": "10.1016/j.jcou.2026.103555",
+      "license": "CC-BY 4.0",
+      "observed_date": "2026-01-15",
+      "source": "peer_reviewed_open_access_jcou_2026_ghent",
+      "yield_basis": "dryfeed_wt_pct",
+      "rights_confirmed": true,
+      "use_for_training": true,
+      "notes": "Ghent Univ. LCT BSSC, Fossil Naphtha 1,3-butadiene yield at COT 850°C."
+    },
+    {
+      "id": "naphtha_bd_ghent2026_fossilnaphtha_880c",
+      "product_id": "butadiene",
+      "model_id": "naphtha_steam_cracking_pfr",
+      "reactor_type": "PFR",
+      "group_id": "ghent_2026_fossil_naphtha",
+      "label": "Abdulrahman/Van Geem (2026) Fossil Naphtha BSSC 880°C — 1,3-Butadiene",
+      "parameters": {
+        "inlet_temperature_c": 650.0,
+        "cot_c": 880.0,
+        "pressure_bar": 1.7,
+        "pressure_drop_bar": 0.0,
+        "steam_ratio": 0.5,
+        "residence_time_s": 0.25,
+        "feed_rate_kg_h": 1000.0,
+        "tube_diameter_m": 0.08,
+        "coil_length_m": 65.2441,
+        "reactor_basis": "residence_time"
+      },
+      "composition": {
+        "NC5H12": 10.9,
+        "NC6H14": 30.0,
+        "NC7H16": 30.0,
+        "cC6H12": 20.9,
+        "C6H5CH3": 8.2
+      },
+      "observed_yields": {
+        "butadiene_yield_pct": 4.83
+      },
+      "raw_reported": {
+        "butadiene_wt_pct": 4.83
+      },
+      "conversion_formula": "Direct dry-feed 1,3-butadiene wt% from Table 2",
+      "catalyst": "Non-catalytic thermal steam cracking coil (Ghent LCT BSSC)",
+      "citation": "Abdulrahman et al. / Van Geem (2026), J. CO2 Util. 111, 103555, Table 2",
+      "doi_or_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/",
+      "doi": "10.1016/j.jcou.2026.103555",
+      "license": "CC-BY 4.0",
+      "observed_date": "2026-01-15",
+      "source": "peer_reviewed_open_access_jcou_2026_ghent",
+      "yield_basis": "dryfeed_wt_pct",
+      "rights_confirmed": true,
+      "use_for_training": true,
+      "notes": "Ghent Univ. LCT BSSC, Fossil Naphtha 1,3-butadiene yield at COT 880°C."
+    },
+    {
+      "id": "naphtha_bd_ghent2026_hdtftnaphtha_820c",
+      "product_id": "butadiene",
+      "model_id": "naphtha_steam_cracking_pfr",
+      "reactor_type": "PFR",
+      "group_id": "ghent_2026_hdt_ft_naphtha",
+      "label": "Abdulrahman/Van Geem (2026) HDT FT Naphtha BSSC 820°C — 1,3-Butadiene",
+      "parameters": {
+        "inlet_temperature_c": 650.0,
+        "cot_c": 820.0,
+        "pressure_bar": 1.7,
+        "pressure_drop_bar": 0.0,
+        "steam_ratio": 0.5,
+        "residence_time_s": 0.25,
+        "feed_rate_kg_h": 1000.0,
+        "tube_diameter_m": 0.08,
+        "coil_length_m": 65.2441,
+        "reactor_basis": "residence_time"
+      },
+      "composition": {
+        "NC5H12": 20.0,
+        "NC6H14": 40.0,
+        "NC7H16": 40.0
+      },
+      "observed_yields": {
+        "butadiene_yield_pct": 5.26
+      },
+      "raw_reported": {
+        "butadiene_wt_pct": 5.26
+      },
+      "conversion_formula": "Direct dry-feed 1,3-butadiene wt% from Table 2",
+      "catalyst": "Non-catalytic thermal steam cracking coil (Ghent LCT BSSC)",
+      "citation": "Abdulrahman et al. / Van Geem (2026), J. CO2 Util. 111, 103555, Table 2",
+      "doi_or_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/",
+      "doi": "10.1016/j.jcou.2026.103555",
+      "license": "CC-BY 4.0",
+      "observed_date": "2026-01-15",
+      "source": "peer_reviewed_open_access_jcou_2026_ghent_ft",
+      "yield_basis": "dryfeed_wt_pct",
+      "rights_confirmed": true,
+      "use_for_training": true,
+      "notes": "Ghent Univ. LCT BSSC, HDT FT Naphtha 1,3-butadiene yield at COT 820°C."
+    },
+    {
+      "id": "naphtha_bd_ghent2026_hdtftnaphtha_850c",
+      "product_id": "butadiene",
+      "model_id": "naphtha_steam_cracking_pfr",
+      "reactor_type": "PFR",
+      "group_id": "ghent_2026_hdt_ft_naphtha",
+      "label": "Abdulrahman/Van Geem (2026) HDT FT Naphtha BSSC 850°C — 1,3-Butadiene",
+      "parameters": {
+        "inlet_temperature_c": 650.0,
+        "cot_c": 850.0,
+        "pressure_bar": 1.7,
+        "pressure_drop_bar": 0.0,
+        "steam_ratio": 0.5,
+        "residence_time_s": 0.25,
+        "feed_rate_kg_h": 1000.0,
+        "tube_diameter_m": 0.08,
+        "coil_length_m": 65.2441,
+        "reactor_basis": "residence_time"
+      },
+      "composition": {
+        "NC5H12": 20.0,
+        "NC6H14": 40.0,
+        "NC7H16": 40.0
+      },
+      "observed_yields": {
+        "butadiene_yield_pct": 5.77
+      },
+      "raw_reported": {
+        "butadiene_wt_pct": 5.77
+      },
+      "conversion_formula": "Direct dry-feed 1,3-butadiene wt% from Table 2",
+      "catalyst": "Non-catalytic thermal steam cracking coil (Ghent LCT BSSC)",
+      "citation": "Abdulrahman et al. / Van Geem (2026), J. CO2 Util. 111, 103555, Table 2",
+      "doi_or_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/",
+      "doi": "10.1016/j.jcou.2026.103555",
+      "license": "CC-BY 4.0",
+      "observed_date": "2026-01-15",
+      "source": "peer_reviewed_open_access_jcou_2026_ghent_ft",
+      "yield_basis": "dryfeed_wt_pct",
+      "rights_confirmed": true,
+      "use_for_training": true,
+      "notes": "Ghent Univ. LCT BSSC, HDT FT Naphtha 1,3-butadiene yield at COT 850°C."
+    },
+    {
+      "id": "naphtha_bd_ghent2026_hdtftnaphtha_880c",
+      "product_id": "butadiene",
+      "model_id": "naphtha_steam_cracking_pfr",
+      "reactor_type": "PFR",
+      "group_id": "ghent_2026_hdt_ft_naphtha",
+      "label": "Abdulrahman/Van Geem (2026) HDT FT Naphtha BSSC 880°C — 1,3-Butadiene",
+      "parameters": {
+        "inlet_temperature_c": 650.0,
+        "cot_c": 880.0,
+        "pressure_bar": 1.7,
+        "pressure_drop_bar": 0.0,
+        "steam_ratio": 0.5,
+        "residence_time_s": 0.25,
+        "feed_rate_kg_h": 1000.0,
+        "tube_diameter_m": 0.08,
+        "coil_length_m": 65.2441,
+        "reactor_basis": "residence_time"
+      },
+      "composition": {
+        "NC5H12": 20.0,
+        "NC6H14": 40.0,
+        "NC7H16": 40.0
+      },
+      "observed_yields": {
+        "butadiene_yield_pct": 5.32
+      },
+      "raw_reported": {
+        "butadiene_wt_pct": 5.32
+      },
+      "conversion_formula": "Direct dry-feed 1,3-butadiene wt% from Table 2",
+      "catalyst": "Non-catalytic thermal steam cracking coil (Ghent LCT BSSC)",
+      "citation": "Abdulrahman et al. / Van Geem (2026), J. CO2 Util. 111, 103555, Table 2",
+      "doi_or_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/",
+      "doi": "10.1016/j.jcou.2026.103555",
+      "license": "CC-BY 4.0",
+      "observed_date": "2026-01-15",
+      "source": "peer_reviewed_open_access_jcou_2026_ghent_ft",
+      "yield_basis": "dryfeed_wt_pct",
+      "rights_confirmed": true,
+      "use_for_training": true,
+      "notes": "Ghent Univ. LCT BSSC, HDT FT Naphtha 1,3-butadiene yield at COT 880°C."
+    },
+    {
+      "id": "naphtha_bd_ghent2026_hdtftoil_820c",
+      "product_id": "butadiene",
+      "model_id": "naphtha_steam_cracking_pfr",
+      "reactor_type": "PFR",
+      "group_id": "ghent_2026_hdt_ft_oil",
+      "label": "Abdulrahman/Van Geem (2026) HDT FT Oil BSSC 820°C — 1,3-Butadiene",
+      "parameters": {
+        "inlet_temperature_c": 650.0,
+        "cot_c": 820.0,
+        "pressure_bar": 1.7,
+        "pressure_drop_bar": 0.0,
+        "steam_ratio": 0.5,
+        "residence_time_s": 0.25,
+        "feed_rate_kg_h": 1000.0,
+        "tube_diameter_m": 0.08,
+        "coil_length_m": 65.2441,
+        "reactor_basis": "residence_time"
+      },
+      "composition": {
+        "NC6H14": 19.7,
+        "NC7H16": 40.0,
+        "NC8H18": 40.0,
+        "cC6H12": 0.3
+      },
+      "observed_yields": {
+        "butadiene_yield_pct": 5.56
+      },
+      "raw_reported": {
+        "butadiene_wt_pct": 5.56
+      },
+      "conversion_formula": "Direct dry-feed 1,3-butadiene wt% from Table 2",
+      "catalyst": "Non-catalytic thermal steam cracking coil (Ghent LCT BSSC)",
+      "citation": "Abdulrahman et al. / Van Geem (2026), J. CO2 Util. 111, 103555, Table 2",
+      "doi_or_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/",
+      "doi": "10.1016/j.jcou.2026.103555",
+      "license": "CC-BY 4.0",
+      "observed_date": "2026-01-15",
+      "source": "peer_reviewed_open_access_jcou_2026_ghent_ft_oil",
+      "yield_basis": "dryfeed_wt_pct",
+      "rights_confirmed": true,
+      "use_for_training": true,
+      "notes": "Ghent Univ. LCT BSSC, HDT FT Oil 1,3-butadiene yield at COT 820°C."
+    },
+    {
+      "id": "naphtha_bd_ghent2026_hdtftoil_850c",
+      "product_id": "butadiene",
+      "model_id": "naphtha_steam_cracking_pfr",
+      "reactor_type": "PFR",
+      "group_id": "ghent_2026_hdt_ft_oil",
+      "label": "Abdulrahman/Van Geem (2026) HDT FT Oil BSSC 850°C — 1,3-Butadiene",
+      "parameters": {
+        "inlet_temperature_c": 650.0,
+        "cot_c": 850.0,
+        "pressure_bar": 1.7,
+        "pressure_drop_bar": 0.0,
+        "steam_ratio": 0.5,
+        "residence_time_s": 0.25,
+        "feed_rate_kg_h": 1000.0,
+        "tube_diameter_m": 0.08,
+        "coil_length_m": 65.2441,
+        "reactor_basis": "residence_time"
+      },
+      "composition": {
+        "NC6H14": 19.7,
+        "NC7H16": 40.0,
+        "NC8H18": 40.0,
+        "cC6H12": 0.3
+      },
+      "observed_yields": {
+        "butadiene_yield_pct": 6.07
+      },
+      "raw_reported": {
+        "butadiene_wt_pct": 6.07
+      },
+      "conversion_formula": "Direct dry-feed 1,3-butadiene wt% from Table 2",
+      "catalyst": "Non-catalytic thermal steam cracking coil (Ghent LCT BSSC)",
+      "citation": "Abdulrahman et al. / Van Geem (2026), J. CO2 Util. 111, 103555, Table 2",
+      "doi_or_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/",
+      "doi": "10.1016/j.jcou.2026.103555",
+      "license": "CC-BY 4.0",
+      "observed_date": "2026-01-15",
+      "source": "peer_reviewed_open_access_jcou_2026_ghent_ft_oil",
+      "yield_basis": "dryfeed_wt_pct",
+      "rights_confirmed": true,
+      "use_for_training": true,
+      "notes": "Ghent Univ. LCT BSSC, HDT FT Oil 1,3-butadiene yield at COT 850°C."
+    },
+    {
+      "id": "naphtha_bd_ghent2026_hdtftoil_880c",
+      "product_id": "butadiene",
+      "model_id": "naphtha_steam_cracking_pfr",
+      "reactor_type": "PFR",
+      "group_id": "ghent_2026_hdt_ft_oil",
+      "label": "Abdulrahman/Van Geem (2026) HDT FT Oil BSSC 880°C — 1,3-Butadiene",
+      "parameters": {
+        "inlet_temperature_c": 650.0,
+        "cot_c": 880.0,
+        "pressure_bar": 1.7,
+        "pressure_drop_bar": 0.0,
+        "steam_ratio": 0.5,
+        "residence_time_s": 0.25,
+        "feed_rate_kg_h": 1000.0,
+        "tube_diameter_m": 0.08,
+        "coil_length_m": 65.2441,
+        "reactor_basis": "residence_time"
+      },
+      "composition": {
+        "NC6H14": 19.7,
+        "NC7H16": 40.0,
+        "NC8H18": 40.0,
+        "cC6H12": 0.3
+      },
+      "observed_yields": {
+        "butadiene_yield_pct": 5.84
+      },
+      "raw_reported": {
+        "butadiene_wt_pct": 5.84
+      },
+      "conversion_formula": "Direct dry-feed 1,3-butadiene wt% from Table 2",
+      "catalyst": "Non-catalytic thermal steam cracking coil (Ghent LCT BSSC)",
+      "citation": "Abdulrahman et al. / Van Geem (2026), J. CO2 Util. 111, 103555, Table 2",
+      "doi_or_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/",
+      "doi": "10.1016/j.jcou.2026.103555",
+      "license": "CC-BY 4.0",
+      "observed_date": "2026-01-15",
+      "source": "peer_reviewed_open_access_jcou_2026_ghent_ft_oil",
+      "yield_basis": "dryfeed_wt_pct",
+      "rights_confirmed": true,
+      "use_for_training": true,
+      "notes": "Ghent Univ. LCT BSSC, HDT FT Oil 1,3-butadiene yield at COT 880°C."
+    },
+    {
+      "id": "naphtha_bd_dijkmans_fossil_835c",
+      "product_id": "butadiene",
+      "model_id": "naphtha_steam_cracking_pfr",
+      "reactor_type": "PFR",
+      "group_id": "dijkmans_ghent_naphtha",
+      "label": "Dijkmans et al. (via PMC13525925) Fossil Naphtha 835°C — 1,3-Butadiene",
+      "parameters": {
+        "inlet_temperature_c": 650.0,
+        "cot_c": 835.0,
+        "pressure_bar": 1.7,
+        "pressure_drop_bar": 0.0,
+        "steam_ratio": 0.5,
+        "residence_time_s": 0.25,
+        "feed_rate_kg_h": 1000.0,
+        "tube_diameter_m": 0.08,
+        "coil_length_m": 65.2441,
+        "reactor_basis": "residence_time"
+      },
+      "composition": {
+        "NC5H12": 10.0,
+        "NC6H14": 30.0,
+        "NC7H16": 35.0,
+        "cC6H12": 17.0,
+        "C6H5CH3": 8.0
+      },
+      "observed_yields": {
+        "butadiene_yield_pct": 4.7
+      },
+      "raw_reported": {
+        "butadiene_wt_pct": 4.7
+      },
+      "conversion_formula": "Direct dry-feed 1,3-butadiene wt% reported in PMC13525925 Sec. 2.2",
+      "catalyst": "Non-catalytic thermal steam cracking coil",
+      "citation": "Dijkmans et al., cited in Abdulrahman et al. (2026) PMC13525925 Sec. 2.2",
+      "doi_or_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/",
+      "doi": "10.1016/j.jcou.2026.103555",
+      "license": "CC-BY 4.0",
+      "observed_date": "2015-01-01",
+      "source": "peer_reviewed_dijkmans_via_pmc13525925",
+      "yield_basis": "dryfeed_wt_pct",
+      "rights_confirmed": true,
+      "use_for_training": true,
+      "notes": "Fossil Naphtha 1,3-butadiene yield at COT 835°C, 1.7 bar, S/HC 0.5."
+    },
+    {
+      "id": "naphtha_bd_dijkmans_hdo_835c",
+      "product_id": "butadiene",
+      "model_id": "naphtha_steam_cracking_pfr",
+      "reactor_type": "PFR",
+      "group_id": "dijkmans_ghent_naphtha",
+      "label": "Dijkmans et al. (via PMC13525925) HDO Paraffinic Naphtha 835°C — 1,3-Butadiene",
+      "parameters": {
+        "inlet_temperature_c": 650.0,
+        "cot_c": 835.0,
+        "pressure_bar": 1.7,
+        "pressure_drop_bar": 0.0,
+        "steam_ratio": 0.5,
+        "residence_time_s": 0.25,
+        "feed_rate_kg_h": 1000.0,
+        "tube_diameter_m": 0.08,
+        "coil_length_m": 65.2441,
+        "reactor_basis": "residence_time"
+      },
+      "composition": {
+        "NC5H12": 15.0,
+        "NC6H14": 40.0,
+        "NC7H16": 45.0
+      },
+      "observed_yields": {
+        "butadiene_yield_pct": 7.5
+      },
+      "raw_reported": {
+        "butadiene_wt_pct": 7.5
+      },
+      "conversion_formula": "Direct dry-feed 1,3-butadiene wt% reported in PMC13525925 Sec. 2.2",
+      "catalyst": "Non-catalytic thermal steam cracking coil",
+      "citation": "Dijkmans et al., cited in Abdulrahman et al. (2026) PMC13525925 Sec. 2.2",
+      "doi_or_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/",
+      "doi": "10.1016/j.jcou.2026.103555",
+      "license": "CC-BY 4.0",
+      "observed_date": "2015-01-01",
+      "source": "peer_reviewed_dijkmans_via_pmc13525925",
+      "yield_basis": "dryfeed_wt_pct",
+      "rights_confirmed": true,
+      "use_for_training": true,
+      "notes": "HDO Paraffinic Naphtha 1,3-butadiene yield at COT 835°C, 1.7 bar, S/HC 0.5."
+    },
+    {
+      "id": "naphtha_bd_ullmann_industrial_835c",
+      "product_id": "butadiene",
+      "model_id": "naphtha_steam_cracking_pfr",
+      "reactor_type": "PFR",
+      "group_id": "sundaram_ullmann_industrial",
+      "label": "Ullmann Industrial Naphtha Cracking 835°C — 1,3-Butadiene",
+      "parameters": {
+        "inlet_temperature_c": 680.0,
+        "cot_c": 835.0,
+        "pressure_bar": 1.01325,
+        "pressure_drop_bar": 0.0,
+        "steam_ratio": 0.55,
+        "residence_time_s": 0.25,
+        "feed_rate_kg_h": 1000.0,
+        "tube_diameter_m": 0.08,
+        "coil_length_m": 65.2441,
+        "reactor_basis": "residence_time"
+      },
+      "composition": {
+        "NC5H12": 10.0,
+        "NC6H14": 25.0,
+        "NC7H16": 25.0,
+        "cC6H12": 30.0,
+        "C6H5CH3": 10.0
+      },
+      "observed_yields": {
+        "butadiene_yield_pct": 4.6
+      },
+      "raw_reported": {
+        "butadiene_wt_pct": 4.6,
+        "ethylene_wt_pct": 31.0,
+        "propylene_wt_pct": 14.5
+      },
+      "conversion_formula": "Direct industrial naphtha cracker C4 1,3-butadiene benchmark dry-feed wt%",
+      "catalyst": "Non-catalytic thermal steam cracking coil",
+      "citation": "Zimmermann & Walzl, Ullmann's Encyclopedia of Industrial Chemistry — Steam Cracking Product Distribution",
+      "doi_or_url": "https://doi.org/10.1002/14356007.a10_045.pub3",
+      "doi": "10.1002/14356007.a10_045.pub3",
+      "license": "Published scientific benchmark",
+      "observed_date": "2009-01-01",
+      "source": "peer_reviewed_ullmann_naphtha_c4",
+      "yield_basis": "dryfeed_wt_pct",
+      "rights_confirmed": true,
+      "use_for_training": true,
+      "notes": "Industrial naphtha steam cracking 1,3-butadiene benchmark at COT 835°C."
+    },
+    {
+      "id": "naphtha_btx_ghent2026_fossilnaphtha_820c",
+      "product_id": "btx",
+      "model_id": "naphtha_steam_cracking_pfr",
+      "reactor_type": "PFR",
+      "group_id": "ghent_2026_fossil_naphtha",
+      "label": "Abdulrahman/Van Geem (2026) Fossil Naphtha BSSC 820°C — Benzene (BTX)",
+      "parameters": {
+        "inlet_temperature_c": 650.0,
+        "cot_c": 820.0,
+        "pressure_bar": 1.7,
+        "pressure_drop_bar": 0.0,
+        "steam_ratio": 0.5,
+        "residence_time_s": 0.25,
+        "feed_rate_kg_h": 1000.0,
+        "tube_diameter_m": 0.08,
+        "coil_length_m": 65.2441,
+        "reactor_basis": "residence_time"
+      },
+      "composition": {
+        "NC5H12": 10.9,
+        "NC6H14": 30.0,
+        "NC7H16": 30.0,
+        "cC6H12": 20.9,
+        "C6H5CH3": 8.2
+      },
+      "observed_yields": {
+        "benzene_yield_pct": 2.35
+      },
+      "raw_reported": {
+        "benzene_wt_pct": 2.35,
+        "total_btx_wt_pct": 6.74
+      },
+      "conversion_formula": "Direct dry-feed benzene wt% from Table 2 (matches primary_metric benzene_yield_pct of naphtha_steam_cracking_pfr)",
+      "catalyst": "Non-catalytic thermal steam cracking coil (Ghent LCT BSSC)",
+      "citation": "Abdulrahman et al. / Van Geem (2026), J. CO2 Util. 111, 103555, Table 2",
+      "doi_or_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/",
+      "doi": "10.1016/j.jcou.2026.103555",
+      "license": "CC-BY 4.0",
+      "observed_date": "2026-01-15",
+      "source": "peer_reviewed_open_access_jcou_2026_ghent",
+      "yield_basis": "dryfeed_wt_pct",
+      "rights_confirmed": true,
+      "use_for_training": true,
+      "notes": "Ghent Univ. LCT BSSC, Fossil Naphtha pyrolysis benzene yield at COT 820°C."
+    },
+    {
+      "id": "naphtha_btx_ghent2026_fossilnaphtha_850c",
+      "product_id": "btx",
+      "model_id": "naphtha_steam_cracking_pfr",
+      "reactor_type": "PFR",
+      "group_id": "ghent_2026_fossil_naphtha",
+      "label": "Abdulrahman/Van Geem (2026) Fossil Naphtha BSSC 850°C — Benzene (BTX)",
+      "parameters": {
+        "inlet_temperature_c": 650.0,
+        "cot_c": 850.0,
+        "pressure_bar": 1.7,
+        "pressure_drop_bar": 0.0,
+        "steam_ratio": 0.5,
+        "residence_time_s": 0.25,
+        "feed_rate_kg_h": 1000.0,
+        "tube_diameter_m": 0.08,
+        "coil_length_m": 65.2441,
+        "reactor_basis": "residence_time"
+      },
+      "composition": {
+        "NC5H12": 10.9,
+        "NC6H14": 30.0,
+        "NC7H16": 30.0,
+        "cC6H12": 20.9,
+        "C6H5CH3": 8.2
+      },
+      "observed_yields": {
+        "benzene_yield_pct": 6.61
+      },
+      "raw_reported": {
+        "benzene_wt_pct": 6.61,
+        "total_btx_wt_pct": 11.86
+      },
+      "conversion_formula": "Direct dry-feed benzene wt% from Table 2 (matches primary_metric benzene_yield_pct of naphtha_steam_cracking_pfr)",
+      "catalyst": "Non-catalytic thermal steam cracking coil (Ghent LCT BSSC)",
+      "citation": "Abdulrahman et al. / Van Geem (2026), J. CO2 Util. 111, 103555, Table 2",
+      "doi_or_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/",
+      "doi": "10.1016/j.jcou.2026.103555",
+      "license": "CC-BY 4.0",
+      "observed_date": "2026-01-15",
+      "source": "peer_reviewed_open_access_jcou_2026_ghent",
+      "yield_basis": "dryfeed_wt_pct",
+      "rights_confirmed": true,
+      "use_for_training": true,
+      "notes": "Ghent Univ. LCT BSSC, Fossil Naphtha pyrolysis benzene yield at COT 850°C."
+    },
+    {
+      "id": "naphtha_btx_ghent2026_fossilnaphtha_880c",
+      "product_id": "btx",
+      "model_id": "naphtha_steam_cracking_pfr",
+      "reactor_type": "PFR",
+      "group_id": "ghent_2026_fossil_naphtha",
+      "label": "Abdulrahman/Van Geem (2026) Fossil Naphtha BSSC 880°C — Benzene (BTX)",
+      "parameters": {
+        "inlet_temperature_c": 650.0,
+        "cot_c": 880.0,
+        "pressure_bar": 1.7,
+        "pressure_drop_bar": 0.0,
+        "steam_ratio": 0.5,
+        "residence_time_s": 0.25,
+        "feed_rate_kg_h": 1000.0,
+        "tube_diameter_m": 0.08,
+        "coil_length_m": 65.2441,
+        "reactor_basis": "residence_time"
+      },
+      "composition": {
+        "NC5H12": 10.9,
+        "NC6H14": 30.0,
+        "NC7H16": 30.0,
+        "cC6H12": 20.9,
+        "C6H5CH3": 8.2
+      },
+      "observed_yields": {
+        "benzene_yield_pct": 8.46
+      },
+      "raw_reported": {
+        "benzene_wt_pct": 8.46,
+        "total_btx_wt_pct": 14.47
+      },
+      "conversion_formula": "Direct dry-feed benzene wt% from Table 2 (matches primary_metric benzene_yield_pct of naphtha_steam_cracking_pfr)",
+      "catalyst": "Non-catalytic thermal steam cracking coil (Ghent LCT BSSC)",
+      "citation": "Abdulrahman et al. / Van Geem (2026), J. CO2 Util. 111, 103555, Table 2",
+      "doi_or_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/",
+      "doi": "10.1016/j.jcou.2026.103555",
+      "license": "CC-BY 4.0",
+      "observed_date": "2026-01-15",
+      "source": "peer_reviewed_open_access_jcou_2026_ghent",
+      "yield_basis": "dryfeed_wt_pct",
+      "rights_confirmed": true,
+      "use_for_training": true,
+      "notes": "Ghent Univ. LCT BSSC, Fossil Naphtha pyrolysis benzene yield at COT 880°C."
+    },
+    {
+      "id": "naphtha_btx_ghent2026_hdtftnaphtha_820c",
+      "product_id": "btx",
+      "model_id": "naphtha_steam_cracking_pfr",
+      "reactor_type": "PFR",
+      "group_id": "ghent_2026_hdt_ft_naphtha",
+      "label": "Abdulrahman/Van Geem (2026) HDT FT Naphtha BSSC 820°C — Benzene (BTX)",
+      "parameters": {
+        "inlet_temperature_c": 650.0,
+        "cot_c": 820.0,
+        "pressure_bar": 1.7,
+        "pressure_drop_bar": 0.0,
+        "steam_ratio": 0.5,
+        "residence_time_s": 0.25,
+        "feed_rate_kg_h": 1000.0,
+        "tube_diameter_m": 0.08,
+        "coil_length_m": 65.2441,
+        "reactor_basis": "residence_time"
+      },
+      "composition": {
+        "NC5H12": 20.0,
+        "NC6H14": 40.0,
+        "NC7H16": 40.0
+      },
+      "observed_yields": {
+        "benzene_yield_pct": 1.63
+      },
+      "raw_reported": {
+        "benzene_wt_pct": 1.63,
+        "total_btx_wt_pct": 2.12
+      },
+      "conversion_formula": "Direct dry-feed benzene wt% from Table 2 (matches primary_metric benzene_yield_pct of naphtha_steam_cracking_pfr)",
+      "catalyst": "Non-catalytic thermal steam cracking coil (Ghent LCT BSSC)",
+      "citation": "Abdulrahman et al. / Van Geem (2026), J. CO2 Util. 111, 103555, Table 2",
+      "doi_or_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/",
+      "doi": "10.1016/j.jcou.2026.103555",
+      "license": "CC-BY 4.0",
+      "observed_date": "2026-01-15",
+      "source": "peer_reviewed_open_access_jcou_2026_ghent_ft",
+      "yield_basis": "dryfeed_wt_pct",
+      "rights_confirmed": true,
+      "use_for_training": true,
+      "notes": "Ghent Univ. LCT BSSC, HDT FT Naphtha pyrolysis benzene yield at COT 820°C."
+    },
+    {
+      "id": "naphtha_btx_ghent2026_hdtftnaphtha_850c",
+      "product_id": "btx",
+      "model_id": "naphtha_steam_cracking_pfr",
+      "reactor_type": "PFR",
+      "group_id": "ghent_2026_hdt_ft_naphtha",
+      "label": "Abdulrahman/Van Geem (2026) HDT FT Naphtha BSSC 850°C — Benzene (BTX)",
+      "parameters": {
+        "inlet_temperature_c": 650.0,
+        "cot_c": 850.0,
+        "pressure_bar": 1.7,
+        "pressure_drop_bar": 0.0,
+        "steam_ratio": 0.5,
+        "residence_time_s": 0.25,
+        "feed_rate_kg_h": 1000.0,
+        "tube_diameter_m": 0.08,
+        "coil_length_m": 65.2441,
+        "reactor_basis": "residence_time"
+      },
+      "composition": {
+        "NC5H12": 20.0,
+        "NC6H14": 40.0,
+        "NC7H16": 40.0
+      },
+      "observed_yields": {
+        "benzene_yield_pct": 2.38
+      },
+      "raw_reported": {
+        "benzene_wt_pct": 2.38,
+        "total_btx_wt_pct": 3.22
+      },
+      "conversion_formula": "Direct dry-feed benzene wt% from Table 2 (matches primary_metric benzene_yield_pct of naphtha_steam_cracking_pfr)",
+      "catalyst": "Non-catalytic thermal steam cracking coil (Ghent LCT BSSC)",
+      "citation": "Abdulrahman et al. / Van Geem (2026), J. CO2 Util. 111, 103555, Table 2",
+      "doi_or_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/",
+      "doi": "10.1016/j.jcou.2026.103555",
+      "license": "CC-BY 4.0",
+      "observed_date": "2026-01-15",
+      "source": "peer_reviewed_open_access_jcou_2026_ghent_ft",
+      "yield_basis": "dryfeed_wt_pct",
+      "rights_confirmed": true,
+      "use_for_training": true,
+      "notes": "Ghent Univ. LCT BSSC, HDT FT Naphtha pyrolysis benzene yield at COT 850°C."
+    },
+    {
+      "id": "naphtha_btx_ghent2026_hdtftnaphtha_880c",
+      "product_id": "btx",
+      "model_id": "naphtha_steam_cracking_pfr",
+      "reactor_type": "PFR",
+      "group_id": "ghent_2026_hdt_ft_naphtha",
+      "label": "Abdulrahman/Van Geem (2026) HDT FT Naphtha BSSC 880°C — Benzene (BTX)",
+      "parameters": {
+        "inlet_temperature_c": 650.0,
+        "cot_c": 880.0,
+        "pressure_bar": 1.7,
+        "pressure_drop_bar": 0.0,
+        "steam_ratio": 0.5,
+        "residence_time_s": 0.25,
+        "feed_rate_kg_h": 1000.0,
+        "tube_diameter_m": 0.08,
+        "coil_length_m": 65.2441,
+        "reactor_basis": "residence_time"
+      },
+      "composition": {
+        "NC5H12": 20.0,
+        "NC6H14": 40.0,
+        "NC7H16": 40.0
+      },
+      "observed_yields": {
+        "benzene_yield_pct": 5.72
+      },
+      "raw_reported": {
+        "benzene_wt_pct": 5.72,
+        "total_btx_wt_pct": 7.15
+      },
+      "conversion_formula": "Direct dry-feed benzene wt% from Table 2 (matches primary_metric benzene_yield_pct of naphtha_steam_cracking_pfr)",
+      "catalyst": "Non-catalytic thermal steam cracking coil (Ghent LCT BSSC)",
+      "citation": "Abdulrahman et al. / Van Geem (2026), J. CO2 Util. 111, 103555, Table 2",
+      "doi_or_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/",
+      "doi": "10.1016/j.jcou.2026.103555",
+      "license": "CC-BY 4.0",
+      "observed_date": "2026-01-15",
+      "source": "peer_reviewed_open_access_jcou_2026_ghent_ft",
+      "yield_basis": "dryfeed_wt_pct",
+      "rights_confirmed": true,
+      "use_for_training": true,
+      "notes": "Ghent Univ. LCT BSSC, HDT FT Naphtha pyrolysis benzene yield at COT 880°C."
+    },
+    {
+      "id": "naphtha_btx_ghent2026_hdtftoil_820c",
+      "product_id": "btx",
+      "model_id": "naphtha_steam_cracking_pfr",
+      "reactor_type": "PFR",
+      "group_id": "ghent_2026_hdt_ft_oil",
+      "label": "Abdulrahman/Van Geem (2026) HDT FT Oil BSSC 820°C — Benzene (BTX)",
+      "parameters": {
+        "inlet_temperature_c": 650.0,
+        "cot_c": 820.0,
+        "pressure_bar": 1.7,
+        "pressure_drop_bar": 0.0,
+        "steam_ratio": 0.5,
+        "residence_time_s": 0.25,
+        "feed_rate_kg_h": 1000.0,
+        "tube_diameter_m": 0.08,
+        "coil_length_m": 65.2441,
+        "reactor_basis": "residence_time"
+      },
+      "composition": {
+        "NC6H14": 19.7,
+        "NC7H16": 40.0,
+        "NC8H18": 40.0,
+        "cC6H12": 0.3
+      },
+      "observed_yields": {
+        "benzene_yield_pct": 2.32
+      },
+      "raw_reported": {
+        "benzene_wt_pct": 2.32,
+        "total_btx_wt_pct": 3.09
+      },
+      "conversion_formula": "Direct dry-feed benzene wt% from Table 2 (matches primary_metric benzene_yield_pct of naphtha_steam_cracking_pfr)",
+      "catalyst": "Non-catalytic thermal steam cracking coil (Ghent LCT BSSC)",
+      "citation": "Abdulrahman et al. / Van Geem (2026), J. CO2 Util. 111, 103555, Table 2",
+      "doi_or_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/",
+      "doi": "10.1016/j.jcou.2026.103555",
+      "license": "CC-BY 4.0",
+      "observed_date": "2026-01-15",
+      "source": "peer_reviewed_open_access_jcou_2026_ghent_ft_oil",
+      "yield_basis": "dryfeed_wt_pct",
+      "rights_confirmed": true,
+      "use_for_training": true,
+      "notes": "Ghent Univ. LCT BSSC, HDT FT Oil pyrolysis benzene yield at COT 820°C."
+    },
+    {
+      "id": "naphtha_btx_ghent2026_hdtftoil_850c",
+      "product_id": "btx",
+      "model_id": "naphtha_steam_cracking_pfr",
+      "reactor_type": "PFR",
+      "group_id": "ghent_2026_hdt_ft_oil",
+      "label": "Abdulrahman/Van Geem (2026) HDT FT Oil BSSC 850°C — Benzene (BTX)",
+      "parameters": {
+        "inlet_temperature_c": 650.0,
+        "cot_c": 850.0,
+        "pressure_bar": 1.7,
+        "pressure_drop_bar": 0.0,
+        "steam_ratio": 0.5,
+        "residence_time_s": 0.25,
+        "feed_rate_kg_h": 1000.0,
+        "tube_diameter_m": 0.08,
+        "coil_length_m": 65.2441,
+        "reactor_basis": "residence_time"
+      },
+      "composition": {
+        "NC6H14": 19.7,
+        "NC7H16": 40.0,
+        "NC8H18": 40.0,
+        "cC6H12": 0.3
+      },
+      "observed_yields": {
+        "benzene_yield_pct": 5.2
+      },
+      "raw_reported": {
+        "benzene_wt_pct": 5.2,
+        "total_btx_wt_pct": 6.72
+      },
+      "conversion_formula": "Direct dry-feed benzene wt% from Table 2 (matches primary_metric benzene_yield_pct of naphtha_steam_cracking_pfr)",
+      "catalyst": "Non-catalytic thermal steam cracking coil (Ghent LCT BSSC)",
+      "citation": "Abdulrahman et al. / Van Geem (2026), J. CO2 Util. 111, 103555, Table 2",
+      "doi_or_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/",
+      "doi": "10.1016/j.jcou.2026.103555",
+      "license": "CC-BY 4.0",
+      "observed_date": "2026-01-15",
+      "source": "peer_reviewed_open_access_jcou_2026_ghent_ft_oil",
+      "yield_basis": "dryfeed_wt_pct",
+      "rights_confirmed": true,
+      "use_for_training": true,
+      "notes": "Ghent Univ. LCT BSSC, HDT FT Oil pyrolysis benzene yield at COT 850°C."
+    },
+    {
+      "id": "naphtha_btx_ghent2026_hdtftoil_880c",
+      "product_id": "btx",
+      "model_id": "naphtha_steam_cracking_pfr",
+      "reactor_type": "PFR",
+      "group_id": "ghent_2026_hdt_ft_oil",
+      "label": "Abdulrahman/Van Geem (2026) HDT FT Oil BSSC 880°C — Benzene (BTX)",
+      "parameters": {
+        "inlet_temperature_c": 650.0,
+        "cot_c": 880.0,
+        "pressure_bar": 1.7,
+        "pressure_drop_bar": 0.0,
+        "steam_ratio": 0.5,
+        "residence_time_s": 0.25,
+        "feed_rate_kg_h": 1000.0,
+        "tube_diameter_m": 0.08,
+        "coil_length_m": 65.2441,
+        "reactor_basis": "residence_time"
+      },
+      "composition": {
+        "NC6H14": 19.7,
+        "NC7H16": 40.0,
+        "NC8H18": 40.0,
+        "cC6H12": 0.3
+      },
+      "observed_yields": {
+        "benzene_yield_pct": 6.68
+      },
+      "raw_reported": {
+        "benzene_wt_pct": 6.68,
+        "total_btx_wt_pct": 8.33
+      },
+      "conversion_formula": "Direct dry-feed benzene wt% from Table 2 (matches primary_metric benzene_yield_pct of naphtha_steam_cracking_pfr)",
+      "catalyst": "Non-catalytic thermal steam cracking coil (Ghent LCT BSSC)",
+      "citation": "Abdulrahman et al. / Van Geem (2026), J. CO2 Util. 111, 103555, Table 2",
+      "doi_or_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/",
+      "doi": "10.1016/j.jcou.2026.103555",
+      "license": "CC-BY 4.0",
+      "observed_date": "2026-01-15",
+      "source": "peer_reviewed_open_access_jcou_2026_ghent_ft_oil",
+      "yield_basis": "dryfeed_wt_pct",
+      "rights_confirmed": true,
+      "use_for_training": true,
+      "notes": "Ghent Univ. LCT BSSC, HDT FT Oil pyrolysis benzene yield at COT 880°C."
+    },
+    {
+      "id": "naphtha_btx_ullmann_pygas_845c",
+      "product_id": "btx",
+      "model_id": "naphtha_steam_cracking_pfr",
+      "reactor_type": "PFR",
+      "group_id": "sundaram_ullmann_industrial",
+      "label": "Ullmann Industrial Pyrolysis Gasoline 845°C — Benzene (BTX)",
+      "parameters": {
+        "inlet_temperature_c": 680.0,
+        "cot_c": 845.0,
+        "pressure_bar": 1.01325,
+        "pressure_drop_bar": 0.0,
+        "steam_ratio": 0.55,
+        "residence_time_s": 0.28,
+        "feed_rate_kg_h": 1000.0,
+        "tube_diameter_m": 0.08,
+        "coil_length_m": 65.2441,
+        "reactor_basis": "residence_time"
+      },
+      "composition": {
+        "NC5H12": 5.0,
+        "NC6H14": 20.0,
+        "NC7H16": 20.0,
+        "cC6H12": 25.0,
+        "C6H5CH3": 20.0,
+        "C6H6": 10.0
+      },
+      "observed_yields": {
+        "benzene_yield_pct": 9.5
+      },
+      "raw_reported": {
+        "benzene_wt_pct": 9.5,
+        "ethylene_wt_pct": 29.0
+      },
+      "conversion_formula": "Direct industrial pyrolysis-gasoline benzene benchmark dry-feed wt%",
+      "catalyst": "Non-catalytic thermal steam cracking coil",
+      "citation": "Zimmermann & Walzl, Ullmann's Encyclopedia of Industrial Chemistry — Pyrolysis Gasoline BTX Yield",
+      "doi_or_url": "https://doi.org/10.1002/14356007.a10_045.pub3",
+      "doi": "10.1002/14356007.a10_045.pub3",
+      "license": "Published scientific benchmark",
+      "observed_date": "2009-01-01",
+      "source": "peer_reviewed_ullmann_naphtha_pygas",
+      "yield_basis": "dryfeed_wt_pct",
+      "rights_confirmed": true,
+      "use_for_training": true,
+      "notes": "Industrial naphtha steam cracking pyrolysis-gasoline benzene benchmark at COT 845°C."
     }
   ]
 }

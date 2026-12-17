@@ -24,9 +24,15 @@
         "primary_key": "ethylene_yield_pct",
         "primary_label": "에틸렌 수율",
         "primary_value": 32.5,
-        "primary_range": [30.0, 35.0],
+        "primary_range": [
+          30.0,
+          35.0
+        ],
         "unit": "wt%",
-        "secondary": {"propylene_yield_pct": 14.5, "conversion_pct": 85.0}
+        "secondary": {
+          "propylene_yield_pct": 14.5,
+          "conversion_pct": 85.0
+        }
       },
       "notes": "상용 풀레인지 나프타(C5–C10 PIONA) 코일 기준이며, 8성분 대리조성 JetSurF 2.0 예측과 원료 차이를 감안해 해석해야 합니다."
     },
@@ -51,9 +57,15 @@
         "primary_key": "ethylene_yield_pct",
         "primary_label": "에틸렌 단일통과 수율",
         "primary_value": 47.5,
-        "primary_range": [43.0, 52.0],
+        "primary_range": [
+          43.0,
+          52.0
+        ],
         "unit": "wt%",
-        "secondary": {"ethane_conversion_pct": 60.0, "ethylene_molar_selectivity_pct": 82.0}
+        "secondary": {
+          "ethane_conversion_pct": 60.0,
+          "ethylene_molar_selectivity_pct": 82.0
+        }
       },
       "notes": "단일 통과 에탄 전환율 약 60%, 에틸렌 선택도 ~80–84% 수준. GRI-Mech 3.0 상세 메커니즘과 비교 시 코일 온도 프로파일 형태 차이를 고려합니다."
     },
@@ -77,9 +89,15 @@
         "primary_key": "propylene_yield_pct",
         "primary_label": "프로필렌 질량 수율",
         "primary_value": 31.0,
-        "primary_range": [28.0, 36.0],
+        "primary_range": [
+          28.0,
+          36.0
+        ],
         "unit": "wt%",
-        "secondary": {"propane_conversion_pct": 35.0, "propylene_selectivity_pct": 92.0}
+        "secondary": {
+          "propane_conversion_pct": 35.0,
+          "propylene_selectivity_pct": 92.0
+        }
       },
       "notes": "Pt-Sn/Al₂O₃ 신선 촉매(코킹 초기) 기준 90–95% 높은 프로필렌 선택도를 보입니다."
     },
@@ -103,9 +121,15 @@
         "primary_key": "propylene_yield_pct",
         "primary_label": "프로필렌 질량 수율",
         "primary_value": 27.5,
-        "primary_range": [24.0, 31.0],
+        "primary_range": [
+          24.0,
+          31.0
+        ],
         "unit": "wt%",
-        "secondary": {"propane_conversion_pct": 30.0, "propylene_selectivity_pct": 91.0}
+        "secondary": {
+          "propane_conversion_pct": 30.0,
+          "propylene_selectivity_pct": 91.0
+        }
       },
       "notes": "역혼합(backmixing)으로 동일 공간속도에서 PFR보다 단일통과 전환율이 소폭 낮으나 연속 재생·등온 제어가 유리합니다."
     },
@@ -130,9 +154,15 @@
         "primary_key": "propylene_yield_pct",
         "primary_label": "프로필렌 병산 수율",
         "primary_value": 15.8,
-        "primary_range": [14.0, 17.5],
+        "primary_range": [
+          14.0,
+          17.5
+        ],
         "unit": "wt%",
-        "secondary": {"ethylene_yield_pct": 28.5, "pe_ratio": 0.55}
+        "secondary": {
+          "ethylene_yield_pct": 28.5,
+          "pe_ratio": 0.55
+        }
       },
       "notes": "에틸렌과 프로필렌을 동시에 생산할 때 COT를 낮춰 P/E 비를 높이는 운전 영역입니다."
     },
@@ -158,9 +188,15 @@
         "primary_key": "ammonia_yield_pct",
         "primary_label": "암모니아 단일통과 수율",
         "primary_value": 23.0,
-        "primary_range": [20.0, 26.0],
+        "primary_range": [
+          20.0,
+          26.0
+        ],
         "unit": "wt%",
-        "secondary": {"ammonia_mole_pct": 14.2, "n2_conversion_pct": 25.0}
+        "secondary": {
+          "ammonia_mole_pct": 14.2,
+          "n2_conversion_pct": 25.0
+        }
       },
       "notes": "상용 하버-보슈 합성 루프 단일 통과 기준(출구 NH₃ 13–16 mol%). 실제 플랜트는 미반응 가스 재순환으로 총괄 전환율 >97%를 달성합니다."
     },
@@ -186,9 +222,15 @@
         "primary_key": "ammonia_yield_pct",
         "primary_label": "암모니아 단일통과 수율",
         "primary_value": 28.0,
-        "primary_range": [25.0, 31.0],
+        "primary_range": [
+          25.0,
+          31.0
+        ],
         "unit": "wt%",
-        "secondary": {"ammonia_mole_pct": 17.5, "n2_conversion_pct": 30.5}
+        "secondary": {
+          "ammonia_mole_pct": 17.5,
+          "n2_conversion_pct": 30.5
+        }
       },
       "notes": "고압(200 bar) 조건에서 평형 상한이 높아져 단일 통과 수율이 상승합니다."
     },
@@ -214,9 +256,15 @@
         "primary_key": "methanol_yield_pct",
         "primary_label": "메탄올 단일통과 수율",
         "primary_value": 25.0,
-        "primary_range": [22.0, 28.5],
+        "primary_range": [
+          22.0,
+          28.5
+        ],
         "unit": "wt%",
-        "secondary": {"cox_conversion_pct": 39.5, "methanol_mole_pct": 8.3}
+        "secondary": {
+          "cox_conversion_pct": 39.5,
+          "methanol_mole_pct": 8.3
+        }
       },
       "notes": "Vanden Bussche & Froment (1996) 실험 및 Lurgi 상용 합성기 검증 조건(250°C, 50 bar)에 직접 대응합니다."
     },
@@ -242,9 +290,15 @@
         "primary_key": "methanol_yield_pct",
         "primary_label": "슬러리 CSTR 메탄올 수율",
         "primary_value": 21.5,
-        "primary_range": [18.0, 25.0],
+        "primary_range": [
+          18.0,
+          25.0
+        ],
         "unit": "wt%",
-        "secondary": {"cox_conversion_pct": 33.5, "methanol_mole_pct": 7.0}
+        "secondary": {
+          "cox_conversion_pct": 33.5,
+          "methanol_mole_pct": 7.0
+        }
       },
       "notes": "발열 반응열을 슬러리 오일이 즉시 흡수해 등온 운전이 가능하며, 역혼합으로 인해 동일 촉매량 기준 PFR보다 단일 통과 수율이 소폭 낮습니다."
     },
@@ -269,9 +323,15 @@
         "primary_key": "hydrogen_yield_pct",
         "primary_label": "수소 질량 수율 (CH₄ 기준)",
         "primary_value": 34.5,
-        "primary_range": [32.0, 36.5],
+        "primary_range": [
+          32.0,
+          36.5
+        ],
         "unit": "wt%",
-        "secondary": {"methane_conversion_pct": 81.5, "h2_dry_mole_pct": 73.5}
+        "secondary": {
+          "methane_conversion_pct": 81.5,
+          "h2_dry_mole_pct": 73.5
+        }
       },
       "notes": "상용 수소 개질기 출구(850°C, 20 bar, S/C 3)에서 메탄 전환율 ~80–84%, 건조 가스 수소 농도 ~73–75 mol%에 부합합니다."
     },
@@ -295,9 +355,15 @@
         "primary_key": "styrene_yield_pct",
         "primary_label": "스티렌 질량 수율",
         "primary_value": 42.0,
-        "primary_range": [35.0, 58.0],
+        "primary_range": [
+          35.0,
+          58.0
+        ],
         "unit": "wt%",
-        "secondary": {"eb_conversion_pct": 46.0, "styrene_selectivity_pct": 92.0}
+        "secondary": {
+          "eb_conversion_pct": 46.0,
+          "styrene_selectivity_pct": 92.0
+        }
       },
       "notes": "상용 다단 스티렌 반응기(중간 재가열 포함)는 총괄 EB 전환율 55–65%, 스티렌 선택도 90–96%를 보이며 단일 단은 약 35–48% 전환율을 나타냅니다."
     },
@@ -322,9 +388,15 @@
         "primary_key": "butadiene_yield_pct",
         "primary_label": "1,3-부타디엔 수율",
         "primary_value": 4.6,
-        "primary_range": [3.8, 5.8],
+        "primary_range": [
+          3.8,
+          5.8
+        ],
         "unit": "wt%",
-        "secondary": {"ethylene_yield_pct": 31.0, "propylene_yield_pct": 14.5}
+        "secondary": {
+          "ethylene_yield_pct": 31.0,
+          "propylene_yield_pct": 14.5
+        }
       },
       "notes": "중질·사이클로알칸 함량이 높은 나프타 원료일수록 1,3-부타디엔 수율이 높으며, 에탄 가스 크래킹에서는 거의 생성되지 않습니다."
     },
@@ -349,9 +421,14 @@
         "primary_key": "benzene_yield_pct",
         "primary_label": "벤젠 수율",
         "primary_value": 9.5,
-        "primary_range": [6.5, 13.5],
+        "primary_range": [
+          6.5,
+          13.5
+        ],
         "unit": "wt%",
-        "secondary": {"ethylene_yield_pct": 29.0}
+        "secondary": {
+          "ethylene_yield_pct": 29.0
+        }
       },
       "notes": "원료 내 사이클로헥산·방향족(톨루엔·벤젠) 함량에 따라 열분해 벤젠 수율이 크게 달라집니다."
     },
@@ -375,9 +452,15 @@
         "primary_key": "ethyl_acetate_yield_pct",
         "primary_label": "초산에틸 질량 수율",
         "primary_value": 51.0,
-        "primary_range": [47.0, 55.0],
+        "primary_range": [
+          47.0,
+          55.0
+        ],
         "unit": "wt%",
-        "secondary": {"acid_conversion_pct": 61.5, "equilibrium_conversion_pct": 66.1}
+        "secondary": {
+          "acid_conversion_pct": 61.5,
+          "equilibrium_conversion_pct": 66.1
+        }
       },
       "notes": "등몰(1:1) 조건에서 열역학 평형 전환율은 약 66%(K_eq ≈ 3.8)이며, 60분 회분 반응 시 평형의 90% 이상 도달합니다."
     },
@@ -401,9 +484,14 @@
         "primary_key": "ethyl_acetate_yield_pct",
         "primary_label": "초산에틸 질량 수율",
         "primary_value": 42.5,
-        "primary_range": [38.0, 47.0],
+        "primary_range": [
+          38.0,
+          47.0
+        ],
         "unit": "wt%",
-        "secondary": {"acid_conversion_pct": 62.0}
+        "secondary": {
+          "acid_conversion_pct": 62.0
+        }
       },
       "notes": "동일 체류시간(60분)에서 CSTR은 출구 낮은 반응물 농도로 운전되므로 BR/PFR보다 전환율이 낮게 나타납니다."
     },
@@ -426,9 +514,15 @@
         "primary_key": "meg_selectivity_pct",
         "primary_label": "MEG 몰 선택도",
         "primary_value": 89.5,
-        "primary_range": [87.0, 92.0],
+        "primary_range": [
+          87.0,
+          92.0
+        ],
         "unit": "%",
-        "secondary": {"eo_conversion_pct": 96.5, "meg_yield_on_eo_pct": 122.0}
+        "secondary": {
+          "eo_conversion_pct": 96.5,
+          "meg_yield_on_eo_pct": 122.0
+        }
       },
       "notes": "축차 부반응(EO+MEG→DEG)을 억제하기 위해 과잉 물(12–20:1)과 역혼합이 없는 관형 PFR을 사용하는 것이 상용 표준입니다."
     },
@@ -451,11 +545,147 @@
         "primary_key": "meg_selectivity_pct",
         "primary_label": "MEG 몰 선택도",
         "primary_value": 82.0,
-        "primary_range": [78.0, 86.0],
+        "primary_range": [
+          78.0,
+          86.0
+        ],
         "unit": "%",
-        "secondary": {"eo_conversion_pct": 80.0}
+        "secondary": {
+          "eo_conversion_pct": 80.0
+        }
       },
       "notes": "CSTR은 내부 MEG 농도가 출구 수준으로 높아 축차 반응(DEG 부생)이 촉진되므로 PFR/BR 대비 MEG 선택도가 낮아집니다."
+    },
+    {
+      "id": "eth_pfr_ghent_ft_naphtha",
+      "product_id": "ethylene",
+      "model_id": "naphtha_steam_cracking_pfr",
+      "reactor_type": "PFR",
+      "data_type": "peer_reviewed_experimental",
+      "title": "겐트대 LCT 파라핀계 FT 나프타 스팀 크래킹 실험 기준 (COT 850°C)",
+      "citation": "Abdulrahman et al. / Van Geem (2026), J. CO2 Util. 111, 103555, Table 2 (CC-BY 4.0)",
+      "doi_or_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/",
+      "environment_summary": "벤치스케일 관형 열분해로(PFR), 수소화처리 FT 파라핀 나프타, COT 850°C, 1.7 bar, S/HC 0.5, τ 0.25 s",
+      "parameters": {
+        "inlet_temperature_c": 650.0,
+        "cot_c": 850.0,
+        "pressure_bar": 1.7,
+        "steam_ratio": 0.5,
+        "residence_time_s": 0.25
+      },
+      "observed": {
+        "primary_key": "ethylene_yield_pct",
+        "primary_label": "에틸렌 수율",
+        "primary_value": 40.76,
+        "primary_range": [
+          35.7,
+          43.2
+        ],
+        "unit": "wt%",
+        "secondary": {
+          "propylene_yield_pct": 16.47,
+          "butadiene_yield_pct": 5.77
+        }
+      },
+      "notes": "n-파라핀 함량(>98%)이 높은 FT 나프타는 화석 나프타(26.2 wt%) 대비 높은 에틸렌 수율(40.8 wt%)과 낮은 BTX 부생을 보입니다."
+    },
+    {
+      "id": "prop_pfr_lee_ptsn_620c",
+      "product_id": "propylene",
+      "model_id": "propane_dehydrogenation_pfr",
+      "reactor_type": "PFR",
+      "data_type": "peer_reviewed_experimental",
+      "title": "Pt-Sn/θ-Al₂O₃ 고정층 고온 PDH 실험 기준 (620°C, WHSV 6 h⁻¹)",
+      "citation": "Lee et al. (2021), Catalysts 11(1), 25, Sec. 2.2 & 3.3 (CC-BY 4.0)",
+      "doi_or_url": "https://www.mdpi.com/2073-4344/11/1/25",
+      "environment_summary": "석영 고정층 촉매 PFR, Pt-Sn/θ-Al₂O₃, 620°C, 유효압력 0.921 bar(C₃H₈:N₂=10:1), WHSV 6.0 h⁻¹",
+      "parameters": {
+        "temperature_c": 620.0,
+        "pressure_bar": 0.921,
+        "h2_to_propane_ratio": 0.0,
+        "whsv_per_h": 6.0
+      },
+      "observed": {
+        "primary_key": "propylene_yield_pct",
+        "primary_label": "프로필렌 질량 수율",
+        "primary_value": 41.12,
+        "primary_range": [
+          36.0,
+          45.0
+        ],
+        "unit": "wt%",
+        "secondary": {
+          "propane_conversion_pct": 60.1,
+          "propylene_selectivity_pct": 71.7
+        }
+      },
+      "notes": "무수소 고온(620°C) 영역에서는 프로판 전환율(60.1%)이 높으나 열분해 부반응으로 선택도가 71.7% 수준으로 낮아집니다."
+    },
+    {
+      "id": "meoh_pfr_musavuli_co2_50bar",
+      "product_id": "methanol",
+      "model_id": "methanol_synthesis_pfr",
+      "reactor_type": "PFR",
+      "data_type": "peer_reviewed_experimental",
+      "title": "상용 Cu/ZnO/Al₂O₃ 직접 CO₂ 수소화 고정층 실험 기준 (240°C, 50 bar)",
+      "citation": "Musavuli et al. (2023), ChemEngineering 7(2), 16, Sec. 3.2.3 (CC-BY 4.0)",
+      "doi_or_url": "https://www.mdpi.com/2305-7084/7/2/16",
+      "environment_summary": "벤치스케일 고정층 PFR(촉매 160 g), H₂:CO₂ = 3:1(CO 무첨가), 240°C, 50 bar, WHSV 0.63 h⁻¹",
+      "parameters": {
+        "temperature_c": 240.0,
+        "pressure_bar": 50.0,
+        "h2_mole_pct": 75.0,
+        "co_mole_pct": 0.0,
+        "co2_mole_pct": 25.0,
+        "whsv_per_h": 0.6281
+      },
+      "observed": {
+        "primary_key": "methanol_yield_pct",
+        "primary_label": "메탄올 단일통과 수율",
+        "primary_value": 14.58,
+        "primary_range": [
+          11.0,
+          16.0
+        ],
+        "unit": "wt%",
+        "secondary": {
+          "co2_conversion_pct": 27.46,
+          "methanol_selectivity_pct": 82.97
+        }
+      },
+      "notes": "순수 CO₂ 수소화(H₂:CO₂=3:1) 조건에서 압력을 30→50 bar로 높이면 메탄올 선택도가 58.6%→83.0%로 크게 향상됩니다."
+    },
+    {
+      "id": "sm_pfr_liao_stage1_620c",
+      "product_id": "styrene",
+      "model_id": "ethylbenzene_dehydrogenation_pfr",
+      "reactor_type": "PFR",
+      "data_type": "peer_reviewed_experimental",
+      "title": "상용 35만톤/년 스티렌 공정 1단 단열 고정층 출구 실측 기준 (620°C, 0.5 bar)",
+      "citation": "Liao et al. (2025), Catalysts 15(4), 308, Sec. 2.1 & Table 5 (CC-BY 4.0)",
+      "doi_or_url": "https://www.mdpi.com/2073-4344/15/4/308",
+      "environment_summary": "상용 진공 고정층 PFR(1단 반응기 단독), MacroCat-201S(K-Fe₂O₃), 620°C, 0.50 bar, S/EB 6.78, WHSV 0.42 h⁻¹",
+      "parameters": {
+        "temperature_c": 620.0,
+        "pressure_bar": 0.5,
+        "steam_to_eb_molar_ratio": 6.78,
+        "whsv_per_h": 0.42
+      },
+      "observed": {
+        "primary_key": "styrene_yield_pct",
+        "primary_label": "스티렌 1단 출구 질량 수율",
+        "primary_value": 38.18,
+        "primary_range": [
+          35.0,
+          42.0
+        ],
+        "unit": "wt%",
+        "secondary": {
+          "eb_conversion_pct": 40.0,
+          "styrene_selectivity_pct": 97.3
+        }
+      },
+      "notes": "중간 재가열 전 1단 반응기 단독 출구 실측치(전환율 ~40%)이며, 2단 직렬 재가열 후 총괄 수율은 ~60.5 wt%에 도달합니다."
     }
   ]
 }
