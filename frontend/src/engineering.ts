@@ -83,6 +83,10 @@ export async function copyToClipboard(text: string): Promise<boolean> {
   }
 }
 
+function _apiBaseUrl(): string {
+  return typeof window !== 'undefined' && window.location?.origin ? window.location.origin : 'http://127.0.0.1:8000';
+}
+
 export function buildPythonSnippet(payload: Json): string {
   const body = JSON.stringify(payload, null, 4)
     .replace(/\btrue\b/g, 'True')
@@ -91,7 +95,7 @@ export function buildPythonSnippet(payload: Json): string {
   return [
     'import requests',
     '',
-    'url = "http://127.0.0.1:8000/api/platform/predict"',
+    `url = "${_apiBaseUrl()}/api/platform/predict"`,
     `payload = ${body}`,
     '',
     'res = requests.post(url, json=payload, timeout=60)',
@@ -104,7 +108,7 @@ export function buildPythonSnippet(payload: Json): string {
 }
 
 export function buildCurlSnippet(payload: Json): string {
-  return `curl -sS -X POST http://127.0.0.1:8000/api/platform/predict \\\n  -H "Content-Type: application/json" \\\n  -d '${JSON.stringify(payload)}' | jq '.primary_metric, .hmb_analysis.heat_duty_mw'`;
+  return `curl -sS -X POST ${_apiBaseUrl()}/api/platform/predict \\\n  -H "Content-Type: application/json" \\\n  -d '${JSON.stringify(payload)}' | jq '.primary_metric, .hmb_analysis.heat_duty_mw'`;
 }
 
 // ---------------------------------------------------------------------------
@@ -508,7 +512,13 @@ function renderPurgeTradeoffSvg(curve: Json[], currentPurge: number): string {
 
   return `
     <div class="eng-spark-box">
-      <div class="eng-spark-title">퍼지율(%) vs 총괄 전환율(%) · 재순환비(R/F) 트레이드오프</div>
+      <div class="eng-spark-title" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+        <span>퍼지율(%) vs 총괄 전환율(%) · 재순환비(R/F) 트레이드오프</span>
+        <span style="display:inline-flex;gap:10px;font-size:10px;font-weight:600">
+          <span style="color:#15803d">━ 총괄 전환율 (%)</span>
+          <span style="color:#b45309">┄ 재순환비 (R/F)</span>
+        </span>
+      </div>
       <svg viewBox="0 0 ${w} ${h}" class="eng-purge-svg" aria-label="퍼지율 트레이드오프 곡선">
         <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${h - padB}" stroke="#cbd5e1"/>
         <line x1="${padL}" y1="${h - padB}" x2="${w - padR}" y2="${h - padB}" stroke="#cbd5e1"/>
@@ -527,8 +537,6 @@ function renderPurgeTradeoffSvg(curve: Json[], currentPurge: number): string {
             <circle cx="${x.toFixed(1)}" cy="${yConv(c.overall_conversion_pct).toFixed(1)}" r="${isCur ? 4.5 : 2.8}" fill="#15803d"><title>퍼지 ${c.purge_fraction_pct}%: 총괄전환율 ${fmt(c.overall_conversion_pct, 1)}%, R/F=${fmt(c.recycle_to_fresh_ratio, 2)}</title></circle>
             <circle cx="${x.toFixed(1)}" cy="${yRf(c.recycle_to_fresh_ratio).toFixed(1)}" r="${isCur ? 4.5 : 2.6}" fill="#d97706"><title>퍼지 ${c.purge_fraction_pct}%: R/F=${fmt(c.recycle_to_fresh_ratio, 2)}</title></circle>`;
         }).join('')}
-        <text x="${padL + 6}" y="${padT + 10}" font-size="8.5" fill="#15803d">━ 총괄 전환율 (%)</text>
-        <text x="${padL + 105}" y="${padT + 10}" font-size="8.5" fill="#b45309">┄ 재순환비 (R/F)</text>
       </svg>
     </div>`;
 }
@@ -570,11 +578,11 @@ export function renderRecycleLoopPanel(opts: {
         <form id="recycle-loop-form" class="eng-form-grid compact">
           <div class="field">
             <label class="field-label" for="rc-sep-eff">목적 생성물 분리 효율 (%)</label>
-            <input id="rc-sep-eff" type="number" step="0.5" min="50" max="99.9" value="${esc(opts.sepEff)}" ${disabled ? 'disabled' : ''} required />
+            <input id="rc-sep-eff" type="number" step="0.1" min="50" max="99.9" value="${esc(opts.sepEff)}" ${disabled ? 'disabled' : ''} required />
           </div>
           <div class="field">
             <label class="field-label" for="rc-purge-frac">퍼지율 / Purge Fraction (%)</label>
-            <input id="rc-purge-frac" type="number" step="0.5" min="0.1" max="100" value="${esc(opts.purgeFrac)}" ${disabled ? 'disabled' : ''} required />
+            <input id="rc-purge-frac" type="number" step="0.1" min="0.1" max="100" value="${esc(opts.purgeFrac)}" ${disabled ? 'disabled' : ''} required />
           </div>
           <div class="eng-form-action">
             <button type="submit" class="button primary" ${disabled ? 'disabled' : ''}>${busy ? '<span class="spin"></span>수렴 계산 중…' : '재순환 루프 계산'}</button>
