@@ -36,6 +36,12 @@ import {
   type PaletteItem,
   type PinnedScenario,
 } from './engineering';
+import {
+  renderReactorGuideModal,
+  renderReactorGuideSection,
+  renderReactorQuickTip,
+  type GuideFocusCode,
+} from './reactor_guide';
 
 type Json = Record<string, any>;
 type ProductSummary = {
@@ -219,6 +225,8 @@ const state = {
   paletteOpen: false,
   paletteQuery: '',
   settingsOpen: false,
+  guideOpen: false,
+  guideFocus: 'ALL' as GuideFocusCode,
   prefs: { ...DEFAULT_PREFS } as UserPrefs,
 
   // Naphtha-specific verification & experimental diagnostic
@@ -523,6 +531,7 @@ function renderLauncher() {
       <span>${tr('<strong>터미널 대화형 CLI 실행기</strong>로도 1단계 물질 선택 → 2단계 생산 환경(PFR/CSTR/BR) 추천 선택 → 3단계 계산·문헌 대조·저장을 바로 실행할 수 있습니다.', 'Run the same 3-step workflow and natural-language commands from the <strong>interactive CLI</strong>.')}</span>
       <code>bash scripts/cli.sh</code>
     </div>
+    ${renderReactorGuideSection()}
     ${renderComputeSection()}
     ${renderLibrarySection()}
   `;
@@ -577,6 +586,7 @@ function renderEnvironmentStep() {
             <h3>${escape(state.prefs.lang === 'en' ? item.name_en : item.name_ko)}${state.prefs.lang === 'en' ? '' : `<small>${escape(item.name_en)}</small>`}</h3>
           </div>
           <div class="env-equation">${escape(tx(item.equation_form))}</div>
+          ${renderReactorQuickTip(item.reactor_type, prod.id)}
           <p class="env-rationale"><strong>${tr('선정 근거 · 적용 공정:', 'Selection rationale:')}</strong> ${escape(envRationale(item.reactor_type, item.why_choose))}</p>
           ${item.tradeoffs ? `<div class="env-tradeoff"><strong>${tr('공정 트레이드오프:', 'Trade-offs:')}</strong> ${escape(envTradeoff(item.reactor_type, item.tradeoffs))}</div>` : ''}
           <div class="env-rationale" style="font-size:11px;color:var(--muted)"><strong>${tr('대표 공정:', 'Typical processes:')}</strong> ${escape(tx(item.typical_processes))}</div>
@@ -938,7 +948,10 @@ function renderProcessFlowsheet() {
           <h2>${tr('실제 공정 플랜트 P&amp;ID · 다중 리액터 트레인 (Process Flowsheet)', 'Plant P&amp;ID · Multi-Reactor Train (Process Flowsheet)')}</h2>
           <small>INDUSTRIAL PLANT MIMIC · ${escape(rt)} EQUIPMENT · MULTI-REACTOR PARALLEL / SERIES TRAIN (1–12 UNITS)</small>
         </div>
-        <span class="panel-tag" style="color:${ledColor};border-color:${ledColor}44;background:${ledColor}12">● ${ledLabel}</span>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <button type="button" class="button sm rg-pfd-btn" data-open-guide="${escape(rt)}" title="${tr('현재 반응기 및 앞뒤 설비 설명 보기', 'Explain active reactor and PFD skids')}">${icon('info')}${tr('반응기 · 설비 설명', 'Equipment Guide')}</button>
+          <span class="panel-tag" style="color:${ledColor};border-color:${ledColor}44;background:${ledColor}12">● ${ledLabel}</span>
+        </div>
       </div>
 
       <div class="pfd-toolbar">
@@ -975,9 +988,9 @@ function renderProcessFlowsheet() {
         <div class="pfd-mimic-stage">
           <!-- Zone 1: Feed Charging & Preheater Skid -->
           <div class="pfd-skid-card feed-skid" data-scroll-target="#conditions" title="${tr('클릭 시 운전 조건 스펙으로 이동', 'Click to jump to operating specs')}">
-            <div class="pfd-skid-head">
-              <span class="pfd-skid-tag">${snap.isBatch ? 'V-101 · FEED' : 'E-101 · FEED'}</span>
-              <span class="pfd-skid-sub">${snap.isBatch ? tr('원료 투입 펌프', 'Feed Charge Pump') : tr('원료 예열·공급', 'Preheater & Feed')}</span>
+            <div class="pfd-skid-head" style="gap:4px;white-space:nowrap">
+              <span class="pfd-skid-tag" style="white-space:nowrap">${snap.isBatch ? 'V-101 · FEED' : 'E-101 · FEED'}</span>
+              <span class="pfd-skid-sub" style="display:inline-flex;align-items:center;gap:4px;white-space:nowrap">${snap.isBatch ? tr('원료 투입', 'Feed Pump') : tr('예열·공급', 'Preheater')}<button type="button" class="rg-info-dot" data-open-guide="FEED" aria-label="${tr('원료 예열 설비 설명', 'About feed preheater skid')}">?</button></span>
             </div>
             <div class="pfd-equip-img-wrap">
               <img class="pfd-equip-img" src="/assets/equipment/feed_preheater.jpg" alt="${tr('원료 공급 펌프 및 예열 열교환기 스키드', 'Feed pump and preheater heat exchanger skid')}" />
@@ -1000,7 +1013,7 @@ function renderProcessFlowsheet() {
           <!-- Zone 2: Multi-Reactor Array -->
           <div class="pfd-reactor-bay">
             <div class="pfd-bay-head">
-              <span><strong>${escape(tx(schema.short_name))}</strong> · ${state.trainTopology === 'parallel' ? tr(`병렬 헤더 분배 (${state.trainUnits.length}기 구성)`, `Parallel Header (${state.trainUnits.length} unit${state.trainUnits.length > 1 ? 's' : ''})`) : tr(`직렬 다단 캐스케이드 (${state.trainUnits.length}단)`, `Series Cascade (${state.trainUnits.length} stage${state.trainUnits.length > 1 ? 's' : ''})`)}</span>
+              <span><strong>${escape(tx(schema.short_name))}</strong> · ${state.trainTopology === 'parallel' ? tr(`병렬 헤더 분배 (${state.trainUnits.length}기 구성)`, `Parallel Header (${state.trainUnits.length} unit${state.trainUnits.length > 1 ? 's' : ''})`) : tr(`직렬 다단 캐스케이드 (${state.trainUnits.length}단)`, `Series Cascade (${state.trainUnits.length} stage${state.trainUnits.length > 1 ? 's' : ''})`)} <button type="button" class="rg-info-dot" data-open-guide="${escape(rt)}" title="${tr('이 반응기가 왜 쓰이는지 보기', 'Why this reactor is used')}" aria-label="${tr('반응기 설명 보기', 'About this reactor')}">?</button></span>
               <span>${state.trainUnits.length > 1 ? tr('각 리액터를 클릭해 개별 ΔT·부하·대기(디코킹) 설정', 'Click any unit to edit ΔT, load, or standby/decoking') : tr('상단 + 버튼으로 실제 공장처럼 5~12기까지 리액터 증설 가능', 'Use + above to scale up to 12 commercial reactors')}</span>
             </div>
             ${reactorBayBody}
@@ -1015,9 +1028,9 @@ function renderProcessFlowsheet() {
 
           <!-- Zone 3: Quench, Separator & Mass Balance Analyzer Skid -->
           <div class="pfd-skid-card product-skid" data-scroll-target="#stream-results" title="${tr('클릭 시 스트림 결과표로 이동', 'Click to jump to stream results')}">
-            <div class="pfd-skid-head">
-              <span class="pfd-skid-tag">Q-101 · S-102</span>
-              <span class="pfd-skid-sub">${tr('급냉·분리·질량수지', 'Quench · Sep · Balance')}</span>
+            <div class="pfd-skid-head" style="gap:4px;white-space:nowrap">
+              <span class="pfd-skid-tag" style="white-space:nowrap">Q-101 · S-102</span>
+              <span class="pfd-skid-sub" style="display:inline-flex;align-items:center;gap:4px;white-space:nowrap">${tr('급냉·분리', 'Quench·Sep')}<button type="button" class="rg-info-dot" data-open-guide="QUENCH" aria-label="${tr('급냉 분리 설비 설명', 'About quench separator skid')}">?</button></span>
             </div>
             <div class="pfd-equip-img-wrap">
               <img class="pfd-equip-img" src="/assets/equipment/quench_analyzer.jpg" alt="${tr('출구 급냉 분리 드럼 및 온라인 분석 스키드', 'Quench separator drum and online analyzer skid')}" />
@@ -1577,6 +1590,7 @@ function _buildPaletteItems(): PaletteItem[] {
   const items: PaletteItem[] = [
     { id: 'action:settings', group: tr('설정', 'Prefs'), label: tr('언어 · 테마 · 화면 밀도 설정 열기', 'Open Preferences (Language / Theme)'), hint: '⚙', keywords: 'settings prefs language english korean dark theme 설정 언어 영어 다크' },
     { id: 'action:lang_toggle', group: tr('설정', 'Prefs'), label: state.prefs.lang === 'en' ? 'Switch Language to 한국어' : 'Switch Language to English', hint: state.prefs.lang === 'en' ? 'KO' : 'EN', keywords: 'language english korean 한글 영어' },
+    { id: 'action:guide', group: tr('도움말', 'Guide'), label: tr('반응기 · 설비 도감 열기 (PFR/CSTR/BR 설명)', 'Open Reactor & Equipment Guide'), hint: '?', keywords: 'reactor guide help pfr cstr br equilibrium 반응기 설비 설명 도감 가이드' },
     { id: 'action:run', group: tr('빠른 실행', 'Run'), label: tr('현재 조건 시뮬레이션 실행 (Run)', 'Run Current Simulation'), hint: 'R-101', keywords: 'run 실행 계산 solve' },
     { id: 'action:pin', group: tr('빠른 실행', 'Run'), label: tr('현재 결과 시나리오 고정 (📌)', 'Pin Current Scenario (📌)'), hint: 'A/B Diff', keywords: 'pin snapshot scenario 비교 고정' },
     { id: 'action:hmb_csv', group: tr('내보내기', 'Export'), label: tr('HMB 전체 성분표 Excel CSV 다운로드', 'Download HMB Stream Table CSV'), hint: 'UTF-8 BOM', keywords: 'csv excel hmb export 다운로드' },
@@ -1716,6 +1730,7 @@ function render() {
             <a class="nav-link" href="#continual-learning"><span class="nav-dot"></span>${tr('지속 학습 · LOGO-CV', 'Continual Learning')}</a>
           ` : ''}
           <a class="nav-link" href="#prompt-console"><span class="nav-dot"></span>${tr('AI 프롬프트 콘솔', 'Prompt Console')}</a>
+          <a class="nav-link" href="#reactor-guide" id="nav-reactor-guide"><span class="nav-dot"></span>${tr('반응기 설비 가이드', 'Reactor Guide')}</a>
           <a class="nav-link" href="#compute-settings"><span class="nav-dot"></span>${tr('연산장치 (GPU/CPU)', 'Compute (GPU/CPU)')}</a>
           <a class="nav-link" href="#data-library"><span class="nav-dot"></span>${tr('데이터 라이브러리', 'Data Library')}</a>
         </nav>
@@ -1774,7 +1789,8 @@ function render() {
       </main>
     </div>
     ${renderCommandPalette(state.paletteOpen, state.paletteQuery, _buildPaletteItems())}
-    ${renderSettingsModal(state.settingsOpen, state.prefs)}`;
+    ${renderSettingsModal(state.settingsOpen, state.prefs)}
+    ${renderReactorGuideModal(state.guideOpen, state.guideFocus, activeProd?.id, productName(activeProd))}`;
   bind();
 }
 
@@ -2526,6 +2542,13 @@ function executePaletteItem(id: string) {
     render();
     return;
   }
+  if (id === 'action:guide') {
+    const rt = (state.result?.reactor_type || state.activeSchema?.reactor_type || 'ALL').toUpperCase();
+    state.guideFocus = (state.view === 'workbench' && ['PFR', 'CSTR', 'BR', 'EQUILIBRIUM'].includes(rt) ? rt : 'ALL') as GuideFocusCode;
+    state.guideOpen = true;
+    render();
+    return;
+  }
   if (id === 'action:lang_toggle') {
     state.prefs = { ...state.prefs, lang: state.prefs.lang === 'en' ? 'ko' : 'en' };
     setPrefs(state.prefs);
@@ -2571,6 +2594,39 @@ function executePaletteItem(id: string) {
 // ---------------------------------------------------------------------------
 
 function bind() {
+  // Reactor & Equipment Field Guide events (available on all steps)
+  document.querySelector('#nav-reactor-guide')?.addEventListener('click', e => {
+    if (state.view !== 'launcher') {
+      e.preventDefault();
+      const rt = (state.result?.reactor_type || state.activeSchema?.reactor_type || 'ALL').toUpperCase();
+      state.guideFocus = (state.view === 'workbench' && ['PFR', 'CSTR', 'BR', 'EQUILIBRIUM'].includes(rt) ? rt : 'ALL') as GuideFocusCode;
+      state.guideOpen = true;
+      render();
+    }
+  });
+  document.querySelectorAll<HTMLElement>('[data-open-guide]').forEach(btn => btn.addEventListener('click', e => {
+    e.stopPropagation();
+    const code = (btn.dataset.openGuide || 'ALL').toUpperCase() as GuideFocusCode;
+    state.guideFocus = code;
+    state.guideOpen = true;
+    render();
+  }));
+  document.querySelectorAll<HTMLElement>('[data-guide-tab]').forEach(btn => btn.addEventListener('click', () => {
+    state.guideFocus = (btn.dataset.guideTab || 'ALL').toUpperCase() as GuideFocusCode;
+    render();
+  }));
+  document.querySelectorAll<HTMLElement>('[data-guide-product]').forEach(btn => btn.addEventListener('click', () => {
+    const pid = btn.dataset.guideProduct;
+    if (!pid || calculationBusy()) return;
+    state.guideOpen = false;
+    void openEnvironmentStep(pid);
+  }));
+  document.querySelector('#guide-close-btn')?.addEventListener('click', () => { state.guideOpen = false; render(); });
+  document.querySelector('#guide-done-btn')?.addEventListener('click', () => { state.guideOpen = false; render(); });
+  document.querySelector('#guide-backdrop')?.addEventListener('click', e => {
+    if (e.target === e.currentTarget) { state.guideOpen = false; render(); }
+  });
+
   // User Preferences / Settings Modal events
   document.querySelector('#open-settings-btn')?.addEventListener('click', () => {
     state.settingsOpen = true;
@@ -3156,6 +3212,9 @@ window.addEventListener('keydown', e => {
     if (state.paletteOpen) {
       window.setTimeout(() => document.querySelector<HTMLInputElement>('#cmd-search-input')?.focus(), 10);
     }
+  } else if (e.key === 'Escape' && state.guideOpen) {
+    state.guideOpen = false;
+    render();
   } else if (e.key === 'Escape' && state.settingsOpen) {
     state.settingsOpen = false;
     render();

@@ -1928,15 +1928,287 @@ html[data-density="compact"] .hmb-kpi { padding: 7px 9px; }
 html[data-density="compact"] .hmb-kpi strong { font-size: 15px; }
 html[data-density="compact"] .hm-cell { padding: 6px 6px; }
 
+/* =========================================================================
+   Beginner Reactor & Equipment Field Guide (Step 1, Step 2, PFD Modal)
+   ========================================================================= */
+
+.rg-quick-table-wrap {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow-x: auto;
+  background: var(--surface-sub);
+  margin-bottom: 14px;
+}
+.rg-quick-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink-secondary);
+  padding: 8px 12px 6px;
+  border-bottom: 1px solid var(--line-soft);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.rg-quick-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.rg-quick-table th, .rg-quick-table td { padding: 8px 12px; text-align: left; border-bottom: 1px solid var(--line-soft); }
+.rg-quick-table tr:last-child td { border-bottom: none; }
+.rg-tag-btn { cursor: pointer; font-family: inherit; }
+
+.rg-card-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.rg-card {
+  display: grid;
+  grid-template-columns: 168px minmax(0, 1fr);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--surface);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.rg-card:hover { border-color: var(--primary-border); box-shadow: 0 4px 14px rgba(15, 76, 129, 0.08); }
+.rg-card-media {
+  position: relative;
+  background: #ffffff;
+  border-right: 1px solid var(--line-soft);
+  padding: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.rg-card-media img {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  max-height: 170px;
+  object-fit: contain;
+  display: block;
+}
+.rg-media-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.18);
+}
+.rg-card-body { padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.rg-card-body h3 { margin: 0; font-size: 13.5px; color: var(--ink); line-height: 1.3; }
+.rg-nickname { font-size: 11.5px; font-weight: 700; color: var(--primary); }
+.rg-summary { margin: 0; font-size: 11.5px; line-height: 1.5; color: var(--ink-secondary); }
+.rg-analogy {
+  font-size: 11px;
+  line-height: 1.45;
+  padding: 5px 8px;
+  border-radius: 4px;
+  background: var(--primary-soft);
+  color: var(--ink);
+}
+.rg-analogy span {
+  display: inline-block;
+  font-weight: 700;
+  color: var(--primary);
+  margin-right: 4px;
+  font-size: 10px;
+}
+.rg-list { margin: 2px 0; padding-left: 16px; font-size: 11px; line-height: 1.48; color: var(--ink-secondary); }
+.rg-list li { margin-bottom: 1px; }
+.rg-procon { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; font-size: 10.5px; line-height: 1.4; }
+.rg-pro, .rg-con { padding: 5px 7px; border-radius: 4px; border: 1px solid var(--line-soft); }
+.rg-pro { background: var(--ok-soft); color: var(--ink); border-color: var(--ok-border); }
+.rg-pro strong { color: var(--ok); margin-right: 3px; }
+.rg-con { background: var(--warn-soft); color: var(--ink); border-color: var(--warn-border); }
+.rg-con strong { color: var(--warn); margin-right: 3px; }
+.rg-process-chips { margin-top: auto; padding-top: 5px; border-top: 1px dashed var(--line-soft); }
+.rg-chips-label { display: block; font-size: 10px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+.rg-chips-row { display: flex; flex-wrap: wrap; gap: 4px; }
+.rg-proc-chip {
+  border: 1px solid var(--line);
+  background: var(--surface-sub);
+  color: var(--ink-secondary);
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.rg-proc-chip:hover { border-color: var(--primary); background: var(--primary-soft); color: var(--primary); }
+
+.rg-aux-strip { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line-soft); }
+.rg-aux-head { font-size: 11px; font-weight: 700; color: var(--ink-secondary); margin-bottom: 8px; }
+.rg-aux-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.rg-aux-card {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface-sub);
+}
+.rg-aux-card img { width: 88px; height: 88px; object-fit: contain; background: #ffffff; border: 1px solid var(--line-soft); padding: 4px; border-radius: 6px; display: block; }
+.rg-aux-tag {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--primary);
+  margin-right: 6px;
+}
+.rg-aux-card strong { font-size: 12px; color: var(--ink); }
+.rg-aux-card p { margin: 3px 0 0; font-size: 11px; line-height: 1.45; color: var(--muted); }
+
+/* Step 2 inline beginner tip */
+.rg-inline-tip {
+  background: var(--primary-soft);
+  border: 1px solid var(--primary-border);
+  border-radius: 6px;
+  padding: 8px 10px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--ink);
+}
+.rg-inline-tip-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 2px; }
+.rg-inline-tip-head strong { font-size: 11px; color: var(--primary); }
+.rg-inline-tip p { margin: 0; font-size: 11px; color: var(--ink-secondary); }
+.rg-mini-link {
+  border: none;
+  background: none;
+  padding: 0;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--primary);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.rg-mini-link:hover { text-decoration: underline; }
+
+/* Step 3 PFD info dots & button */
+.rg-info-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  border: 1px solid var(--primary-border);
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+  padding: 0;
+  cursor: pointer;
+  vertical-align: middle;
+}
+.rg-info-dot:hover { background: var(--primary); color: #fff; }
+.rg-pfd-btn { display: inline-flex; align-items: center; gap: 4px; }
+
+/* Reactor Guide Modal */
+.rg-modal {
+  width: min(860px, calc(100vw - 28px));
+  max-height: calc(100vh - 48px);
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 22px 60px rgba(15, 23, 42, 0.28);
+  overflow: hidden;
+}
+.rg-tabs {
+  display: flex;
+  gap: 6px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line-soft);
+  background: var(--surface-sub);
+  overflow-x: auto;
+}
+.rg-tab-btn {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink-secondary);
+  border-radius: 999px;
+  padding: 4px 11px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.rg-tab-btn.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+.rg-modal-body { padding: 16px; overflow-y: auto; }
+.rg-modal-detail { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 16px; align-items: start; }
+.rg-modal-hero-img { width: 100%; aspect-ratio: 1 / 1; max-height: 240px; object-fit: contain; background: #ffffff; padding: 10px; border-radius: 8px; border: 1px solid var(--line); display: block; }
+.rg-modal-detail h4 { margin: 0 0 8px; font-size: 16px; color: var(--ink); }
+.rg-context-banner {
+  margin-bottom: 8px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border-left: 3px solid var(--primary);
+  background: var(--primary-soft);
+  font-size: 11.5px;
+  line-height: 1.48;
+  color: var(--ink);
+}
+.rg-modal-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.rg-modal-mini {
+  display: grid;
+  grid-template-columns: 78px minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+  text-align: left;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface-sub);
+  cursor: pointer;
+}
+.rg-modal-mini:hover { border-color: var(--primary); background: var(--primary-soft); }
+.rg-modal-mini img { width: 78px; height: 78px; object-fit: contain; background: #ffffff; padding: 4px; border-radius: 5px; border: 1px solid var(--line-soft); display: block; }
+.rg-modal-mini strong { display: block; font-size: 12px; color: var(--ink); margin-top: 3px; }
+.rg-modal-mini small { display: block; font-size: 10.5px; color: var(--muted); margin-top: 2px; line-height: 1.35; }
+
+/* Dark mode overrides for Reactor Guide */
+html[data-theme="dark"] .rg-modal,
+html[data-theme="dark"] .rg-card,
+html[data-theme="dark"] .rg-aux-card,
+html[data-theme="dark"] .rg-quick-table-wrap,
+html[data-theme="dark"] .rg-modal-mini {
+  background: var(--surface-sub);
+  border-color: var(--line);
+  color: var(--ink);
+}
+html[data-theme="dark"] .rg-card-media { background: #f1f5f9; border-right-color: var(--line); }
+html[data-theme="dark"] .rg-aux-card img,
+html[data-theme="dark"] .rg-modal-hero-img,
+html[data-theme="dark"] .rg-modal-mini img { background: #f1f5f9; border-color: var(--line); }
+html[data-theme="dark"] .rg-analogy,
+html[data-theme="dark"] .rg-inline-tip,
+html[data-theme="dark"] .rg-context-banner {
+  background: rgba(59, 130, 246, 0.14);
+  border-color: rgba(96, 165, 250, 0.35);
+}
+html[data-theme="dark"] .rg-analogy span,
+html[data-theme="dark"] .rg-inline-tip-head strong,
+html[data-theme="dark"] .rg-nickname,
+html[data-theme="dark"] .rg-mini-link { color: #93c5fd; }
+html[data-theme="dark"] .rg-proc-chip { background: #0f1927; border-color: var(--line); color: var(--ink-secondary); }
+html[data-theme="dark"] .rg-proc-chip:hover { background: rgba(59, 130, 246, 0.2); border-color: #60a5fa; color: #dbeafe; }
+html[data-theme="dark"] .rg-tab-btn { background: #0f1927; border-color: var(--line); color: var(--ink-secondary); }
+html[data-theme="dark"] .rg-tab-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+
 @media (max-width: 1200px) {
   .product-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .bench-summary-grid, .continual-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .quick-meas-form, .llm-config-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .eng-ds-split, .eng-rc-split { grid-template-columns: 1fr; }
+  .rg-card-grid, .rg-aux-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 720px) {
   .launcher-search-form, .prompt-form, .quick-meas-form, .llm-config-form, .eng-form-grid.compact { grid-template-columns: 1fr; }
   .product-grid, .env-grid, .bench-summary-grid, .continual-grid { grid-template-columns: 1fr; }
+  .rg-card, .rg-modal-detail, .rg-modal-grid, .rg-aux-card { grid-template-columns: 1fr; }
+  .rg-card-media { min-height: 150px; }
   .launcher-hero { padding: 20px 16px; }
   .launcher-hero h1 { font-size: 21px; }
   .cmd-item { grid-template-columns: 1fr; gap: 2px; }
