@@ -1,6 +1,20 @@
 import './styles.css';
 import './platform.css';
 import { renderLibrarySection, bindLibrarySection, refreshLibrary } from './library';
+import {
+  buildCurlSnippet,
+  buildPythonSnippet,
+  copyToClipboard,
+  downloadCsv,
+  renderCaseStudyPanel,
+  renderCommandPalette,
+  renderDesignSpecPanel,
+  renderHmbUtilities,
+  renderRecycleLoopPanel,
+  renderScenarioBoard,
+  type PaletteItem,
+  type PinnedScenario,
+} from './engineering';
 
 type Json = Record<string, any>;
 type ProductSummary = {
@@ -143,6 +157,41 @@ const state = {
   trainBusy: false,
   trainError: '',
 
+  // Modern 21st-century engineering analysis state
+  showAllSpecies: false,
+  designSpecTargetMetric: '',
+  designSpecTargetValue: '',
+  designSpecManipVar: '',
+  designSpecMin: '',
+  designSpecMax: '',
+  designSpecTol: '0.05',
+  designSpecResult: null as Json | null,
+  designSpecBusy: false,
+  designSpecError: '',
+
+  caseStudyVarX: '',
+  caseStudyValuesX: '',
+  caseStudyVarY: '',
+  caseStudyValuesY: '',
+  caseStudyTargetMetric: '',
+  caseStudyObjective: 'maximize' as 'maximize' | 'minimize',
+  caseStudyResult: null as Json | null,
+  caseStudyBusy: false,
+  caseStudyError: '',
+
+  recycleSepEff: '98',
+  recyclePurgeFrac: '5',
+  recycleResult: null as Json | null,
+  recycleBusy: false,
+  recycleError: '',
+
+  scenarios: [] as PinnedScenario[],
+  scenarioNotice: '',
+  snippetMode: 'none' as 'none' | 'python' | 'curl',
+
+  paletteOpen: false,
+  paletteQuery: '',
+
   // Naphtha-specific verification & experimental diagnostic
   firstCatalog: null as Json | null,
   firstResult: null as Json | null,
@@ -206,7 +255,7 @@ async function request(path: string, body?: unknown, method?: 'GET' | 'POST' | '
   } finally { window.clearTimeout(timeout); }
 }
 
-const calculationBusy = () => state.busy || state.firstBusy || state.sweepBusy || state.launcherBusy || state.promptBusy || state.quickMeasBusy || state.computeBusy || state.trainBusy;
+const calculationBusy = () => state.busy || state.firstBusy || state.sweepBusy || state.launcherBusy || state.promptBusy || state.quickMeasBusy || state.computeBusy || state.trainBusy || state.designSpecBusy || state.caseStudyBusy || state.recycleBusy;
 
 function shortSpecies(name: string) {
   return ({
@@ -1069,6 +1118,7 @@ function renderStreamSummaryTable() {
             </tbody>
           </table>
         </div>
+        ${renderHmbUtilities(state.result?.hmb_analysis, state.showAllSpecies)}
       </div>
     </section>`;
 }
@@ -1446,8 +1496,59 @@ function renderComputeSection() {
     </section>`;
 }
 
+function _availableMetrics(): { key: string; label: string; unit: string }[] {
+  const fromHmb = state.result?.hmb_analysis?.available_target_metrics;
+  if (Array.isArray(fromHmb) && fromHmb.length) return fromHmb;
+  const pm = state.result?.primary_metric;
+  if (pm?.key) return [{ key: String(pm.key), label: String(pm.label || pm.key), unit: String(pm.unit || '') }];
+  return [{ key: 'yield_pct', label: '주 생성물 수율', unit: 'wt%' }];
+}
+
+function _currentPredictPayload(): Json | null {
+  if (!state.recommendation || !state.activeSchema) return null;
+  const body: Json = {
+    product_id: state.recommendation.product.id,
+    model_id: state.activeModelId,
+    reactor_type: state.activeSchema.reactor_type || state.selectedReactorType || undefined,
+    parameters: state.params,
+  };
+  if (state.activeSchema.supports_composition) {
+    body.composition = Object.entries(state.composition).map(([species, weight_pct]) => ({ species, weight_pct }));
+  }
+  return body;
+}
+
+function _buildPaletteItems(): PaletteItem[] {
+  const items: PaletteItem[] = [
+    { id: 'action:run', group: '빠른 실행', label: '현재 조건 시뮬레이션 실행 (Run)', hint: 'R-101 재계산', keywords: 'run 실행 계산 solve' },
+    { id: 'action:pin', group: '빠른 실행', label: '현재 결과 시나리오 고정 (📌)', hint: 'A/B 비교 보드 추가', keywords: 'pin snapshot scenario 비교 고정' },
+    { id: 'action:hmb_csv', group: '내보내기', label: 'HMB 전체 성분표 Excel CSV 다운로드', hint: 'UTF-8 BOM 한글 호환', keywords: 'csv excel hmb export 다운로드' },
+    { id: 'action:python', group: '내보내기', label: 'Python API 재현 코드 보기', hint: 'Jupyter 연동', keywords: 'python api code jupyter' },
+    { id: 'nav:#process-flowsheet', group: '이동', label: 'PFD 공정 흐름도 · 멀티 리액터', hint: '#process-flowsheet', keywords: 'pfd 흐름도 반응기' },
+    { id: 'nav:#stream-results', group: '이동', label: 'HMB 스트림 · 에너지 · 탄소 원단위', hint: '#stream-results', keywords: 'stream hmb 열부하 에너지 co2' },
+    { id: 'nav:#scenario-board', group: '이동', label: '시나리오 스냅샷 A/B 비교 보드', hint: '#scenario-board', keywords: 'scenario diff compare 비교' },
+    { id: 'nav:#design-spec', group: '이동', label: '목표 수율 역산기 (Design Spec / ADJUST)', hint: '#design-spec', keywords: 'design spec adjust 역산 목표' },
+    { id: 'nav:#case-study', group: '이동', label: '2D 운전 창 히트맵 (Case Study 2D)', hint: '#case-study', keywords: 'case study 2d heatmap 히트맵 최적' },
+    { id: 'nav:#recycle-loop', group: '이동', label: '재순환 · 퍼지 루프 스튜디오', hint: '#recycle-loop', keywords: 'recycle purge 재순환 퍼지' },
+    { id: 'nav:#prompt-console', group: '이동', label: 'AI 자연어 프롬프트 콘솔', hint: '#prompt-console', keywords: 'ai prompt 자연어' },
+    { id: 'nav:#continual-learning', group: '이동', label: '지속 학습 · LOGO-CV 검증', hint: '#continual-learning', keywords: 'learning cv 학습' },
+    { id: 'nav:#data-library', group: '이동', label: '내부 데이터 라이브러리 (SQLite)', hint: '#data-library', keywords: 'library db 데이터' },
+  ];
+  for (const p of state.products) {
+    items.push({
+      id: `product:${p.id}`,
+      group: '화학 물질 전환',
+      label: `${p.name_ko} (${p.formula})`,
+      hint: `권장: ${p.recommended_reactor}`,
+      keywords: `${p.name_en} ${p.id} ${(p.aliases || []).join(' ')}`,
+    });
+  }
+  return items;
+}
+
 function renderWorkbench() {
   const prod = state.recommendation?.product;
+  const availMetrics = _availableMetrics();
   return `
     ${renderStepBar()}
     <header class="heading">
@@ -1457,6 +1558,7 @@ function renderWorkbench() {
         <p>${escape(prod?.summary || '')}</p>
       </div>
       <div class="heading-actions">
+        <button class="button primary" id="heading-pin-scenario" ${!state.result || calculationBusy() ? 'disabled' : ''}>📌 시나리오 고정</button>
         <button class="button" id="set-baseline" ${!state.result || calculationBusy() ? 'disabled' : ''}>${icon('compare')}${state.baseline ? '기준 결과 다시 저장' : '현재 결과를 기준으로'}</button>
         <button class="button" id="export-result" ${!state.result ? 'disabled' : ''}>${icon('download')}결과 JSON 내보내기</button>
       </div>
@@ -1466,6 +1568,49 @@ function renderWorkbench() {
     ${state.error ? `<div class="error" role="alert">${escape(state.error)}</div>` : ''}
     <div class="workspace">${renderDynamicControls()}${renderResults()}</div>
     ${renderLearnedEstimate()}
+    ${renderScenarioBoard({
+      scenarios: state.scenarios,
+      canPin: Boolean(state.result) && !calculationBusy(),
+      showCode: state.snippetMode,
+      snippetPayload: _currentPredictPayload(),
+      notice: state.scenarioNotice,
+    })}
+    ${renderDesignSpecPanel({
+      schema: state.activeSchema,
+      availableMetrics: availMetrics,
+      targetMetric: state.designSpecTargetMetric || availMetrics[0]?.key || '',
+      targetValue: state.designSpecTargetValue,
+      manipVar: state.designSpecManipVar,
+      minBound: state.designSpecMin,
+      maxBound: state.designSpecMax,
+      tolerance: state.designSpecTol,
+      busy: state.designSpecBusy,
+      error: state.designSpecError,
+      result: state.designSpecResult,
+      disabled: calculationBusy(),
+    })}
+    ${renderCaseStudyPanel({
+      schema: state.activeSchema,
+      availableMetrics: availMetrics,
+      varX: state.caseStudyVarX,
+      valuesX: state.caseStudyValuesX,
+      varY: state.caseStudyVarY,
+      valuesY: state.caseStudyValuesY,
+      targetMetric: state.caseStudyTargetMetric || availMetrics[0]?.key || '',
+      objective: state.caseStudyObjective,
+      busy: state.caseStudyBusy,
+      error: state.caseStudyError,
+      result: state.caseStudyResult,
+      disabled: calculationBusy(),
+    })}
+    ${renderRecycleLoopPanel({
+      sepEff: state.recycleSepEff,
+      purgeFrac: state.recyclePurgeFrac,
+      busy: state.recycleBusy,
+      error: state.recycleError,
+      result: state.recycleResult,
+      disabled: calculationBusy(),
+    })}
     ${renderSweepSection()}
     ${renderPromptConsole()}
     ${renderNaphthaExtraSections()}
@@ -1500,8 +1645,12 @@ function render() {
           ${state.view === 'workbench' ? `
             <a class="nav-link active" href="#process-flowsheet"><span class="nav-dot ${isSolved ? 'is-ok' : ''}"></span>3. PFD 공정 흐름도</a>
             <a class="nav-link" href="#conditions"><span class="nav-dot"></span>R-101 운전 조건 스펙</a>
-            <a class="nav-link" href="#stream-results"><span class="nav-dot ${isSolved ? 'is-ok' : ''}"></span>S-102 스트림 · 결과표</a>
-            <a class="nav-link" href="#sensitivity"><span class="nav-dot"></span>Sensitivity (민감도)</a>
+            <a class="nav-link" href="#stream-results"><span class="nav-dot ${isSolved ? 'is-ok' : ''}"></span>HMB · 열부하 · 원단위</a>
+            <a class="nav-link" href="#scenario-board"><span class="nav-dot ${state.scenarios.length ? 'is-ok' : ''}"></span>시나리오 A/B 비교 (${state.scenarios.length})</a>
+            <a class="nav-link" href="#design-spec"><span class="nav-dot ${state.designSpecResult ? 'is-ok' : ''}"></span>Design Spec (역산)</a>
+            <a class="nav-link" href="#case-study"><span class="nav-dot ${state.caseStudyResult ? 'is-ok' : ''}"></span>Case Study 2D (히트맵)</a>
+            <a class="nav-link" href="#recycle-loop"><span class="nav-dot ${state.recycleResult ? 'is-ok' : ''}"></span>Recycle · Purge 루프</a>
+            <a class="nav-link" href="#sensitivity"><span class="nav-dot"></span>Sensitivity (1D 민감도)</a>
             <a class="nav-link" href="#public-benchmarks"><span class="nav-dot"></span>공개 문헌 벤치마크</a>
             <a class="nav-link" href="#continual-learning"><span class="nav-dot"></span>지속 학습 · LOGO-CV</a>
           ` : ''}
@@ -1534,12 +1683,13 @@ function render() {
                 : '<strong>1단계 · 성분 · 물질 선택</strong>'}
           </div>
           <div class="sim-ribbon-actions">
+            <button type="button" class="cmd-trigger-btn" id="open-palette-btn" title="빠른 명령 팔레트 (Ctrl+K / ⌘K)">${icon('search')}<span>빠른 이동</span><kbd>Ctrl+K</kbd></button>
             ${state.view === 'workbench' ? `
               <span class="sim-led ${ledClass}" id="ribbon-sim-led"><i></i>${ledText}</span>
               <button type="button" class="button primary sim-run-btn" id="ribbon-run-btn" ${calculationBusy() ? 'disabled' : ''}>${state.busy ? '<span class="spin"></span>계산 중' : icon('play') + 'Run'}</button>
             ` : ''}
             ${renderComputePill()}
-            <span class="version">FLOWLAB v2.2</span>
+            <span class="version">FLOWLAB v2.3</span>
           </div>
         </div>
         ${state.view === 'launcher' ? renderLauncher() : state.view === 'environment' ? renderEnvironmentStep() : renderWorkbench()}
@@ -1559,7 +1709,8 @@ function render() {
           <span>내부 데이터 라이브러리(SQLite) 자동 저장 · 백업/복원 지원<br/>터미널 실행기: bash scripts/cli.sh</span>
         </footer>
       </main>
-    </div>`;
+    </div>
+    ${renderCommandPalette(state.paletteOpen, state.paletteQuery, _buildPaletteItems())}`;
   bind();
 }
 
@@ -1656,6 +1807,37 @@ function applyCandidateModel(candidate: CandidateModel, overrideParams?: Record<
   const defSweep = defaultSweepFor(candidate.schema);
   state.sweepVariable = defSweep.variable;
   state.sweepValues = defSweep.values;
+
+  // Reset & initialize modern engineering suite defaults
+  state.showAllSpecies = false;
+  state.designSpecResult = null;
+  state.designSpecError = '';
+  state.caseStudyResult = null;
+  state.caseStudyError = '';
+  state.recycleResult = null;
+  state.recycleError = '';
+
+  const numFields = candidate.schema.parameter_fields.filter(f => f.type === 'number' && candidate.schema.bounds[f.key]);
+  const primaryField = numFields.find(f => ['cot_c', 'temperature_c', 'outlet_temperature_c'].includes(f.key)) || numFields[0];
+  const secondaryField = numFields.find(f => f.key !== primaryField?.key && ['pressure_bar', 'residence_time_min', 'batch_time_min', 'steam_ratio', 'water_to_eo_ratio', 'ethanol_to_acid_ratio', 'whsv_per_h'].includes(f.key)) || numFields[1];
+
+  if (primaryField) {
+    state.designSpecManipVar = primaryField.key;
+    const b = candidate.schema.bounds[primaryField.key];
+    state.designSpecMin = String(b.min);
+    state.designSpecMax = String(b.max);
+    state.caseStudyVarX = primaryField.key;
+    const ptsX = suggestedSweepValues(candidate.schema, primaryField.key).split(',').map(v => v.trim()).filter(Boolean);
+    state.caseStudyValuesX = [ptsX[0], ptsX[Math.floor(ptsX.length / 2)], ptsX[ptsX.length - 1]].filter((v, i, arr) => v && arr.indexOf(v) === i).join(', ');
+  }
+  if (secondaryField) {
+    state.caseStudyVarY = secondaryField.key;
+    const ptsY = suggestedSweepValues(candidate.schema, secondaryField.key).split(',').map(v => v.trim()).filter(Boolean);
+    state.caseStudyValuesY = [ptsY[0], ptsY[Math.floor(ptsY.length / 2)], ptsY[ptsY.length - 1]].filter((v, i, arr) => v && arr.indexOf(v) === i).join(', ');
+  }
+  state.designSpecTargetMetric = '';
+  state.designSpecTargetValue = '';
+  state.caseStudyTargetMetric = '';
 }
 
 async function runPlantTrain() {
@@ -1770,6 +1952,15 @@ async function runPrediction() {
     }
     state.result = await request('/api/platform/predict', body);
     state.lastCalculated = new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+    if (!state.designSpecTargetMetric && state.result?.primary_metric?.key) {
+      state.designSpecTargetMetric = String(state.result.primary_metric.key);
+    }
+    if (!state.designSpecTargetValue && finite(state.result?.primary_metric?.value)) {
+      state.designSpecTargetValue = fixed(state.result.primary_metric.value, 1).replace(/,/g, '');
+    }
+    if (!state.caseStudyTargetMetric && state.result?.primary_metric?.key) {
+      state.caseStudyTargetMetric = String(state.result.primary_metric.key);
+    }
   } catch (err) {
     state.error = err instanceof Error ? err.message : String(err);
   } finally {
@@ -2073,10 +2264,459 @@ async function runComputeBenchmarkNow() {
 }
 
 // ---------------------------------------------------------------------------
+// Modern Engineering Suite Actions
+// ---------------------------------------------------------------------------
+
+const SCENARIO_STORAGE_KEY = 'flowlab_scenarios_v1';
+
+function loadScenariosFromStorage() {
+  try {
+    const raw = window.localStorage.getItem(SCENARIO_STORAGE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) state.scenarios = parsed.slice(0, 4);
+  } catch { /* ignore corrupted storage */ }
+}
+
+function saveScenariosToStorage() {
+  try {
+    window.localStorage.setItem(SCENARIO_STORAGE_KEY, JSON.stringify(state.scenarios.slice(0, 4)));
+  } catch { /* ignore quota issues */ }
+}
+
+function pinCurrentScenario() {
+  if (!state.result || !state.recommendation || !state.activeSchema) return;
+  const prod = state.recommendation.product;
+  const hmb = state.result.hmb_analysis || {};
+  const pm = state.result.primary_metric || {};
+  const est = state.result.learned_estimate;
+  const convKey = Object.keys(state.result.metrics || {}).find(k => k.includes('conversion') && finite(state.result?.metrics[k]));
+  const nextIdx = state.scenarios.length + 1;
+  const keyTemp = state.params.cot_c ?? state.params.outlet_temperature_c ?? state.params.temperature_c;
+  const keyP = state.params.pressure_bar;
+  const autoTag = [
+    `Case ${String.fromCharCode(64 + Math.min(nextIdx, 26))}`,
+    keyTemp !== undefined ? `${keyTemp}°C` : '',
+    keyP !== undefined ? `${keyP}bar` : '',
+  ].filter(Boolean).join(' · ');
+
+  const snap: PinnedScenario = {
+    id: `sc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    label: autoTag,
+    pinned_at: new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }),
+    product_id: prod.id,
+    product_name_ko: prod.name_ko,
+    formula: prod.formula,
+    model_id: state.activeModelId,
+    model_short_name: state.activeSchema.short_name,
+    reactor_type: state.result.reactor_type || state.activeSchema.reactor_type || 'PFR',
+    parameters: { ...state.params },
+    composition: { ...state.composition },
+    primary_key: String(pm.key || ''),
+    primary_label: String(pm.label || ''),
+    primary_value: Number(pm.value || 0),
+    primary_unit: String(pm.unit || 'wt%'),
+    conversion_value: convKey ? Number(state.result.metrics[convKey]) : null,
+    conversion_label: convKey || '',
+    heat_duty_mw: finite(hmb.heat_duty_mw) ? hmb.heat_duty_mw : null,
+    heat_duty_mj_batch: finite(hmb.heat_duty_mj_batch) ? hmb.heat_duty_mj_batch : null,
+    is_batch: Boolean(hmb.is_batch),
+    specific_gj_per_t: finite(hmb.specific_heat_duty_gj_per_t) ? hmb.specific_heat_duty_gj_per_t : null,
+    feed_to_product_t_per_t: finite(hmb.feed_to_product_t_per_t) ? hmb.feed_to_product_t_per_t : null,
+    annual_kt_yr: finite(hmb.product_capacity_kt_yr) ? hmb.product_capacity_kt_yr : null,
+    direct_co2_kg_per_t: finite(hmb.direct_co2_kg_per_t_product) ? hmb.direct_co2_kg_per_t_product : null,
+    heat_duty_method: String(hmb.heat_duty_method || ''),
+    calibrated_value: est?.status === 'applied' && finite(est.calibrated_value) ? est.calibrated_value : null,
+    calibrated_version: est?.status === 'applied' ? Number(est.version || 0) : null,
+  };
+
+  if (state.scenarios.length >= 4) {
+    state.scenarios = [state.scenarios[0], ...state.scenarios.slice(2), snap];
+    state.scenarioNotice = `최대 4개까지 비교하므로 가장 오래된 비교안 대신 「${snap.label}」을 추가했습니다 (기준안은 유지).`;
+  } else {
+    state.scenarios = [...state.scenarios, snap];
+    state.scenarioNotice = `시나리오 「${snap.label}」을 비교 보드에 고정했습니다.`;
+  }
+  saveScenariosToStorage();
+  render();
+  document.querySelector('#scenario-board')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function exportHmbCsv() {
+  const hmb = state.result?.hmb_analysis;
+  if (!hmb?.stream_table?.length) return;
+  const mu = hmb.mass_unit || 'kg/h';
+  const rows = (hmb.stream_table as Json[]).map(r => [
+    r.species, r.label, r.mw_g_mol, r.inlet_kg_h, r.outlet_kg_h, r.delta_kg_h, r.outlet_wt_pct, r.outlet_mol_pct,
+  ]);
+  downloadCsv(
+    `${state.recommendation?.product.id || 'process'}-hmb-stream-table.csv`,
+    ['화학식', '성분명', '분자량(g/mol)', `유입(${mu})`, `출구(${mu})`, `변화량(${mu})`, '출구 wt%', '출구 mol%'],
+    rows,
+  );
+}
+
+async function runDesignSpec() {
+  if (calculationBusy() || !state.recommendation || !state.activeSchema) return;
+  const tv = Number(state.designSpecTargetValue);
+  if (!Number.isFinite(tv)) {
+    state.designSpecError = '목표값은 유효한 숫자여야 합니다.';
+    render();
+    return;
+  }
+  const tol = Number(state.designSpecTol || '0.05');
+  const minB = state.designSpecMin.trim() ? Number(state.designSpecMin) : null;
+  const maxB = state.designSpecMax.trim() ? Number(state.designSpecMax) : null;
+  state.designSpecBusy = true;
+  state.designSpecError = '';
+  render();
+  try {
+    const body: Json = {
+      ...(_currentPredictPayload() || {}),
+      target_metric: state.designSpecTargetMetric || undefined,
+      target_value: tv,
+      manipulated_variable: state.designSpecManipVar,
+      min_bound: minB,
+      max_bound: maxB,
+      tolerance: Number.isFinite(tol) && tol > 0 ? tol : 0.05,
+    };
+    state.designSpecResult = await request('/api/platform/design-spec', body);
+  } catch (err) {
+    state.designSpecError = err instanceof Error ? err.message : String(err);
+  } finally {
+    state.designSpecBusy = false;
+    render();
+  }
+}
+
+async function runCaseStudy2D() {
+  if (calculationBusy() || !state.recommendation || !state.activeSchema) return;
+  const parseVals = (raw: string) => raw.split(',').map(s => s.trim()).filter(Boolean).map(Number);
+  const vx = parseVals(state.caseStudyValuesX);
+  const vy = parseVals(state.caseStudyValuesY);
+  if (vx.length < 2 || vx.length > 5 || vx.some(v => !Number.isFinite(v)) || vy.length < 2 || vy.length > 5 || vy.some(v => !Number.isFinite(v))) {
+    state.caseStudyError = 'X축과 Y축 모두 쉼표로 구분된 유효한 숫자 2~5개를 입력해 주세요.';
+    render();
+    return;
+  }
+  state.caseStudyBusy = true;
+  state.caseStudyError = '';
+  render();
+  try {
+    const body: Json = {
+      ...(_currentPredictPayload() || {}),
+      var_x: state.caseStudyVarX,
+      values_x: vx,
+      var_y: state.caseStudyVarY,
+      values_y: vy,
+      target_metric: state.caseStudyTargetMetric || undefined,
+      objective: state.caseStudyObjective,
+    };
+    state.caseStudyResult = await request('/api/platform/case-study', body);
+  } catch (err) {
+    state.caseStudyError = err instanceof Error ? err.message : String(err);
+  } finally {
+    state.caseStudyBusy = false;
+    render();
+  }
+}
+
+async function runRecycleLoop() {
+  if (calculationBusy() || !state.recommendation || !state.activeSchema) return;
+  const sep = Number(state.recycleSepEff);
+  const purge = Number(state.recyclePurgeFrac);
+  if (!Number.isFinite(sep) || sep < 50 || sep > 99.9) {
+    state.recycleError = '분리 효율은 50~99.9% 범위여야 합니다.';
+    render();
+    return;
+  }
+  if (!Number.isFinite(purge) || purge < 0.1 || purge > 100) {
+    state.recycleError = '퍼지율은 0.1~100% 범위여야 합니다.';
+    render();
+    return;
+  }
+  state.recycleBusy = true;
+  state.recycleError = '';
+  render();
+  try {
+    const body: Json = {
+      ...(_currentPredictPayload() || {}),
+      separation_efficiency_pct: sep,
+      purge_fraction_pct: purge,
+    };
+    state.recycleResult = await request('/api/platform/recycle-loop', body);
+  } catch (err) {
+    state.recycleError = err instanceof Error ? err.message : String(err);
+  } finally {
+    state.recycleBusy = false;
+    render();
+  }
+}
+
+function executePaletteItem(id: string) {
+  state.paletteOpen = false;
+  state.paletteQuery = '';
+  if (id === 'action:run') {
+    if (state.view === 'workbench') void runPrediction();
+    else render();
+    return;
+  }
+  if (id === 'action:pin') {
+    pinCurrentScenario();
+    return;
+  }
+  if (id === 'action:hmb_csv') {
+    exportHmbCsv();
+    render();
+    return;
+  }
+  if (id === 'action:python') {
+    state.snippetMode = 'python';
+    render();
+    document.querySelector('#scenario-board')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    return;
+  }
+  if (id.startsWith('nav:')) {
+    const sel = id.slice(4);
+    render();
+    document.querySelector(sel)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    return;
+  }
+  if (id.startsWith('product:')) {
+    const pid = id.slice(8);
+    void openEnvironmentStep(pid);
+    return;
+  }
+  render();
+}
+
+// ---------------------------------------------------------------------------
 // Bind Events
 // ---------------------------------------------------------------------------
 
 function bind() {
+  // Modern Engineering Suite events
+  document.querySelector('#open-palette-btn')?.addEventListener('click', () => {
+    state.paletteOpen = true;
+    render();
+    window.setTimeout(() => document.querySelector<HTMLInputElement>('#cmd-search-input')?.focus(), 10);
+  });
+  document.querySelector('#cmd-close-btn')?.addEventListener('click', () => {
+    state.paletteOpen = false; state.paletteQuery = ''; render();
+  });
+  document.querySelector('#cmd-backdrop')?.addEventListener('click', e => {
+    if (e.target === e.currentTarget) { state.paletteOpen = false; state.paletteQuery = ''; render(); }
+  });
+  document.querySelector<HTMLInputElement>('#cmd-search-input')?.addEventListener('input', e => {
+    state.paletteQuery = (e.target as HTMLInputElement).value;
+    const listWrap = document.querySelector('.cmd-list');
+    if (listWrap) {
+      const q = state.paletteQuery.trim().toLowerCase();
+      const filtered = q
+        ? _buildPaletteItems().filter(it => `${it.label} ${it.hint} ${it.keywords} ${it.group}`.toLowerCase().includes(q))
+        : _buildPaletteItems();
+      listWrap.innerHTML = filtered.length
+        ? filtered.slice(0, 18).map(it => `<button type="button" class="cmd-item" data-cmd-id="${escape(it.id)}"><span class="cmd-item-group">${escape(it.group)}</span><strong>${escape(it.label)}</strong><small>${escape(it.hint)}</small></button>`).join('')
+        : '<div class="cmd-empty">일치하는 명령이나 물질이 없습니다.</div>';
+      listWrap.querySelectorAll<HTMLButtonElement>('[data-cmd-id]').forEach(btn => btn.addEventListener('click', () => {
+        if (btn.dataset.cmdId) executePaletteItem(btn.dataset.cmdId);
+      }));
+    }
+  });
+  document.querySelectorAll<HTMLButtonElement>('[data-cmd-id]').forEach(btn => btn.addEventListener('click', () => {
+    if (btn.dataset.cmdId) executePaletteItem(btn.dataset.cmdId);
+  }));
+
+  document.querySelector('#toggle-all-species-btn')?.addEventListener('click', () => {
+    state.showAllSpecies = !state.showAllSpecies;
+    render();
+  });
+  document.querySelector('#export-hmb-csv-btn')?.addEventListener('click', () => exportHmbCsv());
+
+  document.querySelector('#heading-pin-scenario')?.addEventListener('click', () => pinCurrentScenario());
+  document.querySelector('#pin-scenario-btn')?.addEventListener('click', () => pinCurrentScenario());
+  document.querySelector('#clear-scenarios-btn')?.addEventListener('click', () => {
+    state.scenarios = [];
+    state.scenarioNotice = '고정된 시나리오 목록을 비웠습니다.';
+    saveScenariosToStorage();
+    render();
+  });
+  document.querySelector('#export-scenarios-json-btn')?.addEventListener('click', () => {
+    if (state.scenarios.length) download(state.scenarios, 'flowlab-scenarios-comparison.json');
+  });
+  document.querySelector('#toggle-python-snippet-btn')?.addEventListener('click', () => {
+    state.snippetMode = state.snippetMode === 'python' ? 'none' : 'python';
+    render();
+  });
+  document.querySelector('#toggle-curl-snippet-btn')?.addEventListener('click', () => {
+    state.snippetMode = state.snippetMode === 'curl' ? 'none' : 'curl';
+    render();
+  });
+  document.querySelector('#copy-snippet-btn')?.addEventListener('click', async () => {
+    const payload = _currentPredictPayload();
+    if (!payload) return;
+    const text = state.snippetMode === 'curl' ? buildCurlSnippet(payload) : buildPythonSnippet(payload);
+    const ok = await copyToClipboard(text);
+    state.scenarioNotice = ok ? '재현 코드를 클립보드에 복사했습니다.' : '복사 권한이 없습니다. 코드 영역을 직접 선택해 복사해 주세요.';
+    render();
+  });
+  document.querySelectorAll<HTMLButtonElement>('[data-sc-del]').forEach(btn => btn.addEventListener('click', () => {
+    const id = btn.dataset.scDel;
+    state.scenarios = state.scenarios.filter(s => s.id !== id);
+    saveScenariosToStorage();
+    render();
+  }));
+  document.querySelectorAll<HTMLButtonElement>('[data-sc-load]').forEach(btn => btn.addEventListener('click', () => {
+    const sc = state.scenarios.find(s => s.id === btn.dataset.scLoad);
+    if (sc && !calculationBusy()) {
+      void selectEnvironmentAndModel(sc.product_id, sc.reactor_type, state.preference, sc.model_id, sc.parameters, sc.composition);
+    }
+  }));
+
+  // Design Spec / ADJUST events
+  document.querySelector<HTMLSelectElement>('#ds-target-metric')?.addEventListener('change', e => {
+    state.designSpecTargetMetric = (e.target as HTMLSelectElement).value;
+  });
+  document.querySelector<HTMLInputElement>('#ds-target-value')?.addEventListener('input', e => {
+    state.designSpecTargetValue = (e.target as HTMLInputElement).value;
+  });
+  document.querySelector<HTMLSelectElement>('#ds-manip-var')?.addEventListener('change', e => {
+    state.designSpecManipVar = (e.target as HTMLSelectElement).value;
+    const b = state.activeSchema?.bounds?.[state.designSpecManipVar];
+    if (b) {
+      state.designSpecMin = String(b.min);
+      state.designSpecMax = String(b.max);
+      const minEl = document.querySelector<HTMLInputElement>('#ds-min-bound');
+      const maxEl = document.querySelector<HTMLInputElement>('#ds-max-bound');
+      if (minEl) minEl.value = state.designSpecMin;
+      if (maxEl) maxEl.value = state.designSpecMax;
+    }
+  });
+  document.querySelector<HTMLInputElement>('#ds-min-bound')?.addEventListener('input', e => {
+    state.designSpecMin = (e.target as HTMLInputElement).value;
+  });
+  document.querySelector<HTMLInputElement>('#ds-max-bound')?.addEventListener('input', e => {
+    state.designSpecMax = (e.target as HTMLInputElement).value;
+  });
+  document.querySelector<HTMLInputElement>('#ds-tolerance')?.addEventListener('input', e => {
+    state.designSpecTol = (e.target as HTMLInputElement).value;
+  });
+  document.querySelector('#design-spec-form')?.addEventListener('submit', e => {
+    e.preventDefault();
+    void runDesignSpec();
+  });
+  document.querySelector('#ds-use-suggested-btn')?.addEventListener('click', () => {
+    if (finite(state.designSpecResult?.suggested_target)) {
+      state.designSpecTargetValue = String(state.designSpecResult.suggested_target);
+      render();
+      void runDesignSpec();
+    }
+  });
+  document.querySelector('#ds-apply-btn')?.addEventListener('click', () => {
+    const solParams = state.designSpecResult?.prediction?.parameters;
+    if (solParams && !calculationBusy()) {
+      state.params = { ...solParams };
+      render();
+      void runPrediction();
+      document.querySelector('#process-flowsheet')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  });
+  document.querySelector('#ds-export-csv-btn')?.addEventListener('click', () => {
+    const ds = state.designSpecResult;
+    if (!ds?.trace?.length) return;
+    downloadCsv(
+      `${ds.product_id}-design-spec-trace.csv`,
+      ['Step', 'Phase', `${ds.manipulated_label} (${ds.manipulated_unit})`, `${ds.target_label} (${ds.target_unit})`, 'Residual'],
+      (ds.trace as Json[]).map(t => [t.step, t.phase, t.x_value, t.y_value, t.residual]),
+    );
+  });
+
+  // Case Study 2D events
+  document.querySelector<HTMLSelectElement>('#cs-var-x')?.addEventListener('change', e => {
+    state.caseStudyVarX = (e.target as HTMLSelectElement).value;
+    if (state.activeSchema) {
+      const pts = suggestedSweepValues(state.activeSchema, state.caseStudyVarX).split(',').map(v => v.trim()).filter(Boolean);
+      state.caseStudyValuesX = [pts[0], pts[Math.floor(pts.length / 2)], pts[pts.length - 1]].filter((v, i, arr) => v && arr.indexOf(v) === i).join(', ');
+      const el = document.querySelector<HTMLInputElement>('#cs-values-x');
+      if (el) el.value = state.caseStudyValuesX;
+    }
+  });
+  document.querySelector<HTMLInputElement>('#cs-values-x')?.addEventListener('input', e => {
+    state.caseStudyValuesX = (e.target as HTMLInputElement).value;
+  });
+  document.querySelector<HTMLSelectElement>('#cs-var-y')?.addEventListener('change', e => {
+    state.caseStudyVarY = (e.target as HTMLSelectElement).value;
+    if (state.activeSchema) {
+      const pts = suggestedSweepValues(state.activeSchema, state.caseStudyVarY).split(',').map(v => v.trim()).filter(Boolean);
+      state.caseStudyValuesY = [pts[0], pts[Math.floor(pts.length / 2)], pts[pts.length - 1]].filter((v, i, arr) => v && arr.indexOf(v) === i).join(', ');
+      const el = document.querySelector<HTMLInputElement>('#cs-values-y');
+      if (el) el.value = state.caseStudyValuesY;
+    }
+  });
+  document.querySelector<HTMLInputElement>('#cs-values-y')?.addEventListener('input', e => {
+    state.caseStudyValuesY = (e.target as HTMLInputElement).value;
+  });
+  document.querySelector<HTMLSelectElement>('#cs-target-metric')?.addEventListener('change', e => {
+    state.caseStudyTargetMetric = (e.target as HTMLSelectElement).value;
+  });
+  document.querySelector<HTMLSelectElement>('#cs-objective')?.addEventListener('change', e => {
+    state.caseStudyObjective = (e.target as HTMLSelectElement).value as 'maximize' | 'minimize';
+  });
+  document.querySelector('#case-study-form')?.addEventListener('submit', e => {
+    e.preventDefault();
+    void runCaseStudy2D();
+  });
+  document.querySelector('#cs-apply-opt-btn')?.addEventListener('click', () => {
+    const optParams = state.caseStudyResult?.optimal_cell?.parameters;
+    if (optParams && !calculationBusy()) {
+      state.params = { ...optParams };
+      render();
+      void runPrediction();
+      document.querySelector('#process-flowsheet')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  });
+  document.querySelectorAll<HTMLElement>('[data-cs-xi]').forEach(td => td.addEventListener('click', () => {
+    const xi = Number(td.dataset.csXi);
+    const yi = Number(td.dataset.csYi);
+    const cell = state.caseStudyResult?.matrix?.[yi]?.[xi];
+    if (cell?.parameters && !calculationBusy()) {
+      state.params = { ...cell.parameters };
+      render();
+      void runPrediction();
+      document.querySelector('#process-flowsheet')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }));
+  document.querySelector('#cs-export-csv-btn')?.addEventListener('click', () => {
+    const cs = state.caseStudyResult;
+    if (!cs?.flat_rows?.length) return;
+    downloadCsv(
+      `${cs.product_id}-case-study-2d.csv`,
+      [`${cs.var_x_label} (${cs.var_x_unit})`, `${cs.var_y_label} (${cs.var_y_unit})`, `${cs.target_label} (${cs.target_unit})`, 'Status'],
+      (cs.flat_rows as Json[]).map(r => [r.x_value, r.y_value, r.value, r.status]),
+    );
+  });
+
+  // Recycle + Purge Loop events
+  document.querySelector<HTMLInputElement>('#rc-sep-eff')?.addEventListener('input', e => {
+    state.recycleSepEff = (e.target as HTMLInputElement).value;
+  });
+  document.querySelector<HTMLInputElement>('#rc-purge-frac')?.addEventListener('input', e => {
+    state.recyclePurgeFrac = (e.target as HTMLInputElement).value;
+  });
+  document.querySelector('#recycle-loop-form')?.addEventListener('submit', e => {
+    e.preventDefault();
+    void runRecycleLoop();
+  });
+  document.querySelector('#rc-export-csv-btn')?.addEventListener('click', () => {
+    const rc = state.recycleResult;
+    if (!rc?.streams?.length) return;
+    downloadCsv(
+      `${rc.product_id}-recycle-loop-streams.csv`,
+      ['스트림ID', '설명', '총질량유량(kg/h)', `${rc.limiting_reactant}(kg/h)`, `${rc.product_species}(kg/h)`],
+      (rc.streams as Json[]).map(s => [s.stream_id, s.name_ko, s.total_mass_kg_h, s.limiting_kg_h, s.product_kg_h]),
+    );
+  });
+
   document.querySelector('#brand-home')?.addEventListener('click', e => {
     e.preventDefault();
     if (!calculationBusy()) { state.view = 'launcher'; render(); }
@@ -2255,7 +2895,11 @@ function bind() {
     if (act.type === 'open_environment' && act.product_id) {
       void openEnvironmentStep(act.product_id);
     } else if (act.type === 'open_workbench' && act.product_id) {
-      void selectEnvironmentAndModel(act.product_id, act.reactor_type, state.preference, act.model_id, act.parameters);
+      void selectEnvironmentAndModel(act.product_id, act.reactor_type, state.preference, act.model_id, act.parameters).then(() => {
+        if (act.scroll_target) {
+          window.setTimeout(() => document.querySelector(act.scroll_target)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150);
+        }
+      });
     }
   }));
 
@@ -2389,7 +3033,24 @@ function bind() {
   });
 }
 
+window.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+    e.preventDefault();
+    state.paletteOpen = !state.paletteOpen;
+    state.paletteQuery = '';
+    render();
+    if (state.paletteOpen) {
+      window.setTimeout(() => document.querySelector<HTMLInputElement>('#cmd-search-input')?.focus(), 10);
+    }
+  } else if (e.key === 'Escape' && state.paletteOpen) {
+    state.paletteOpen = false;
+    state.paletteQuery = '';
+    render();
+  }
+});
+
 async function start() {
+  loadScenariosFromStorage();
   render();
   void refreshLibrary();
   await Promise.all([loadProducts(), loadContinualStatus(), loadComputeStatus(), loadLiteratureReport()]);

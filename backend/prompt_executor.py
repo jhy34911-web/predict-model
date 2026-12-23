@@ -50,6 +50,8 @@ EXAMPLE_PROMPTS: list[dict[str, Any]] = [
         "mutates_library": True,
     },
     {"label": "공개 문헌 대조 조회", "prompt": "메탄올 공개 문헌 데이터 보여줘", "fill_only": False, "mutates_library": False},
+    {"label": "목표 수율 역산 (Design Spec)", "prompt": "초산에틸 BR 수율 50% 만들려면 온도 몇 도여야 해?", "fill_only": False, "mutates_library": False},
+    {"label": "재순환 · 퍼지 루프", "prompt": "암모니아 퍼지 5% 재순환 루프 총괄 전환율 계산해줘", "fill_only": False, "mutates_library": False},
 ]
 
 
@@ -673,6 +675,142 @@ def execute_prompt(
         }
 
     # ------------------------------------------------------------------
+    # Intent 6a: Recycle + Purge Loop Tear-Stream Solver
+    # ------------------------------------------------------------------
+    if re.search(r"재순환|퍼지|리사이클|recycle|purge", lower):
+        from .aspen_tools import solve_recycle_loop
+
+        req_rt = reactors[0] if reactors else (context.get("reactor_type") if context and product_source == "context" else None)
+        pref = "equilibrium" if req_rt == "EQUILIBRIUM" else "auto"
+        rec = recommend_model(spec.id, preference=pref, reactor_type=req_rt, library=library)
+        chosen = rec["recommended"]
+        schema = chosen["schema"]
+        extracted_params = _extract_parameters_for_schema(text, schema)
+        merged_params = {**schema["defaults"], **extracted_params}
+
+        m_purge = re.search(r"(?:퍼지|purge)\s*(?:율|비율)?\s*[:=]?\s*(\d+(?:\.\d+)?)\s*%?", lower)
+        m_sep = re.search(r"(?:분리\s*효율|회수율|sep(?:aration)?)\s*[:=]?\s*(\d+(?:\.\d+)?)\s*%?", lower)
+        purge_pct = float(m_purge.group(1)) if m_purge else 5.0
+        sep_pct = float(m_sep.group(1)) if m_sep else 98.0
+
+        loop_res = solve_recycle_loop(
+            service=service,
+            product_id=spec.id,
+            model_id=chosen["model_id"],
+            parameters=merged_params,
+            separation_efficiency_pct=sep_pct,
+            purge_fraction_pct=purge_pct,
+        )
+        actions.append(f"solve_recycle_loop({chosen['model_id']}, sep={sep_pct}%, purge={purge_pct}%)")
+        inert_line = (
+            f"\n▶ 불활성 누적({loop_res['inert_species']}): 신선 원료 대비 {loop_res['inert_buildup_factor']:.2f}배"
+            if loop_res.get("inert_buildup_factor") is not None else ""
+        )
+        return {
+            "intent": "recycle_loop",
+            "prompt": text,
+            "understood": {
+                "product_id": spec.id,
+                "model_id": chosen["model_id"],
+                "reactor_type": chosen["reactor_type"],
+                "purge_fraction_pct": purge_pct,
+                "separation_efficiency_pct": sep_pct,
+            },
+            "actions_taken": actions,
+            "reply_ko": f"[{spec.name_ko} · {chosen['short_name']}] {loop_res['summary_ko']}{inert_line}",
+            "data": {"recycle_loop": loop_res},
+            "ui_action": {
+                "type": "open_workbench",
+                "product_id": spec.id,
+                "reactor_type": chosen["reactor_type"],
+                "model_id": chosen["model_id"],
+                "parameters": merged_params,
+                "scroll_target": "#recycle-loop",
+            },
+        }
+
+    # ------------------------------------------------------------------
+    # Intent 6b: Design Spec / ADJUST (Goal-Seek Reverse Solver)
+    # ------------------------------------------------------------------
+    if re.search(r"만들려면|달성하|맞추는|역산|몇\s*도여야|압력.*찾|체류시간.*찾|design\s*spec|adjust", lower):
+        from .aspen_tools import solve_design_spec
+
+        m_target = re.search(r"(\d+(?:\.\d+)?)\s*(?:wt%|mol%|%)", lower)
+        if m_target:
+            target_val = float(m_target.group(1))
+            req_rt = reactors[0] if reactors else (context.get("reactor_type") if context and product_source == "context" else None)
+            pref = "equilibrium" if req_rt == "EQUILIBRIUM" else "auto"
+            rec = recommend_model(spec.id, preference=pref, reactor_type=req_rt, library=library)
+            chosen = rec["recommended"]
+            schema = chosen["schema"]
+            bounds = schema.get("bounds") or {}
+            extracted_params = _extract_parameters_for_schema(text, schema)
+            merged_params = {**schema["defaults"], **extracted_params}
+
+            var_candidates = [
+                (r"온도|도여야|cot|temp", ("cot_c", "temperature_c", "outlet_temperature_c", "inlet_temperature_c")),
+                (r"압력|bar|기압|pressure", ("pressure_bar",)),
+                (r"배치\s*시간|체류\s*시간|반응\s*시간|시간|min|초", ("batch_time_min", "residence_time_min", "residence_time_s")),
+                (r"ghsv|공간\s*속도", ("ghsv_per_h",)),
+                (r"whsv", ("whsv_per_h",)),
+                (r"스팀비|steam|s/c", ("steam_ratio", "steam_to_carbon_ratio", "steam_to_eb_molar_ratio")),
+            ]
+            manip_var: str | None = None
+            for pat, keys in var_candidates:
+                if re.search(pat, lower):
+                    for k in keys:
+                        if k in bounds:
+                            manip_var = k
+                            break
+                if manip_var:
+                    break
+            if manip_var is None:
+                for k in ("cot_c", "temperature_c", "outlet_temperature_c", "pressure_bar", "residence_time_min", "batch_time_min"):
+                    if k in bounds:
+                        manip_var = k
+                        break
+            if manip_var is not None:
+                target_metric = None
+                if re.search(r"전환율|conversion", lower):
+                    sample_res = get_model(chosen["model_id"]).predict(merged_params, None, product_id=spec.id)
+                    conv_key = next((k for k in sample_res.get("metrics", {}) if "conversion" in k), None)
+                    target_metric = conv_key
+
+                ds_res = solve_design_spec(
+                    service=service,
+                    product_id=spec.id,
+                    model_id=chosen["model_id"],
+                    parameters=merged_params,
+                    target_metric=target_metric,
+                    target_value=target_val,
+                    manipulated_variable=manip_var,
+                )
+                actions.append(f"solve_design_spec({chosen['model_id']}, {manip_var} -> {target_val:g})")
+                sol_params = ds_res["prediction"]["parameters"] if ds_res.get("prediction") else merged_params
+                return {
+                    "intent": "design_spec",
+                    "prompt": text,
+                    "understood": {
+                        "product_id": spec.id,
+                        "model_id": chosen["model_id"],
+                        "reactor_type": chosen["reactor_type"],
+                        "target_value": target_val,
+                        "manipulated_variable": manip_var,
+                    },
+                    "actions_taken": actions,
+                    "reply_ko": f"[{spec.name_ko} · {chosen['short_name']}] {ds_res['summary_ko']}",
+                    "data": {"design_spec": ds_res},
+                    "ui_action": {
+                        "type": "open_workbench",
+                        "product_id": spec.id,
+                        "reactor_type": chosen["reactor_type"],
+                        "model_id": chosen["model_id"],
+                        "parameters": sol_params,
+                        "scroll_target": "#design-spec",
+                    },
+                }
+
+    # ------------------------------------------------------------------
     # Intent 7: Compare Multiple Reactors (e.g., "MEG PFR이랑 CSTR 비교해줘")
     # ------------------------------------------------------------------
     wants_reactor_compare = (
@@ -815,6 +953,8 @@ def execute_prompt(
             result["learned_estimate"] = cont_est if cont_est.get("status") in ("applied", "out_of_domain") else legacy_est
     else:
         result["learned_estimate"] = apply_continual_calibration(library, result)
+    from .aspen_tools import enrich_hmb_and_utilities
+    result["hmb_analysis"] = enrich_hmb_and_utilities(result)
     saved = library.save_process_simulation(
         result, label=f"{spec.name_ko} · {model.short_name} (프롬프트 실행)", source="prompt_prediction"
     )

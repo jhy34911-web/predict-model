@@ -114,6 +114,30 @@ class PlatformPlantTrainRequest(PlatformPredictRequest):
     units: list[PlantTrainUnit] = Field(min_length=1, max_length=12)
 
 
+class DesignSpecRequest(PlatformPredictRequest):
+    target_metric: str | None = None
+    target_value: Annotated[float, Field(strict=False, allow_inf_nan=False)]
+    manipulated_variable: str
+    min_bound: Annotated[float, Field(strict=False, allow_inf_nan=False)] | None = None
+    max_bound: Annotated[float, Field(strict=False, allow_inf_nan=False)] | None = None
+    tolerance: Annotated[float, Field(strict=False, allow_inf_nan=False)] = 0.05
+    max_iter: Annotated[int, Field(ge=5, le=30)] = 15
+
+
+class CaseStudyRequest(PlatformPredictRequest):
+    var_x: str
+    values_x: list[Annotated[float, Field(strict=False, allow_inf_nan=False)]] = Field(min_length=2, max_length=5)
+    var_y: str
+    values_y: list[Annotated[float, Field(strict=False, allow_inf_nan=False)]] = Field(min_length=2, max_length=5)
+    target_metric: str | None = None
+    objective: str = "maximize"
+
+
+class RecycleLoopRequest(PlatformPredictRequest):
+    separation_efficiency_pct: Annotated[float, Field(strict=False, allow_inf_nan=False)] = 98.0
+    purge_fraction_pct: Annotated[float, Field(strict=False, allow_inf_nan=False)] = 5.0
+
+
 class PromptRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     prompt: str = Field(min_length=1, max_length=2000)
@@ -427,6 +451,7 @@ def platform_model_schema(model_id: str, product_id: str = Query("ethylene")):
 
 @app.post("/api/platform/predict")
 def platform_predict(request: PlatformPredictRequest):
+    from .aspen_tools import enrich_hmb_and_utilities
     from .continual_learning import apply_continual_calibration
     from .model_selector import recommend_model, resolve_product
     from .process_models import get_model
@@ -460,6 +485,7 @@ def platform_predict(request: PlatformPredictRequest):
                 result["learned_estimate"] = cont_est if cont_est.get("status") in ("applied", "out_of_domain") else legacy_est
         else:
             result["learned_estimate"] = apply_continual_calibration(service.library, result)
+        result["hmb_analysis"] = enrich_hmb_and_utilities(result)
         record = service.library.save_process_simulation(
             result,
             label=f"{spec.name_ko} · {model.short_name}",
@@ -561,6 +587,78 @@ def platform_plant_train(request: PlatformPlantTrainRequest):
             topology=request.topology,
             feed_scaling_mode=request.feed_scaling_mode,
             units=[u.model_dump() for u in request.units],
+        )
+
+    return _calculate(run)
+
+
+@app.post("/api/platform/design-spec")
+def platform_design_spec(request: DesignSpecRequest):
+    from .aspen_tools import solve_design_spec
+
+    def run():
+        service = learning_service()
+        return solve_design_spec(
+            service=service,
+            product_id=request.product_id,
+            model_id=request.model_id,
+            preference=request.preference,
+            reactor_type=request.reactor_type,
+            parameters=request.parameters,
+            composition=request.composition,
+            target_metric=request.target_metric,
+            target_value=request.target_value,
+            manipulated_variable=request.manipulated_variable,
+            min_bound=request.min_bound,
+            max_bound=request.max_bound,
+            tolerance=request.tolerance,
+            max_iter=request.max_iter,
+        )
+
+    return _calculate(run)
+
+
+@app.post("/api/platform/case-study")
+def platform_case_study(request: CaseStudyRequest):
+    from .aspen_tools import run_case_study_2d
+
+    def run():
+        service = learning_service()
+        return run_case_study_2d(
+            service=service,
+            product_id=request.product_id,
+            model_id=request.model_id,
+            preference=request.preference,
+            reactor_type=request.reactor_type,
+            parameters=request.parameters,
+            composition=request.composition,
+            var_x=request.var_x,
+            values_x=request.values_x,
+            var_y=request.var_y,
+            values_y=request.values_y,
+            target_metric=request.target_metric,
+            objective=request.objective,
+        )
+
+    return _calculate(run)
+
+
+@app.post("/api/platform/recycle-loop")
+def platform_recycle_loop(request: RecycleLoopRequest):
+    from .aspen_tools import solve_recycle_loop
+
+    def run():
+        service = learning_service()
+        return solve_recycle_loop(
+            service=service,
+            product_id=request.product_id,
+            model_id=request.model_id,
+            preference=request.preference,
+            reactor_type=request.reactor_type,
+            parameters=request.parameters,
+            composition=request.composition,
+            separation_efficiency_pct=request.separation_efficiency_pct,
+            purge_fraction_pct=request.purge_fraction_pct,
         )
 
     return _calculate(run)

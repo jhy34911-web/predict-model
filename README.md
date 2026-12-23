@@ -58,18 +58,27 @@ python scripts/browser_smoke.py
 | `GET /api/platform/benchmarks` | 21건의 공개 문헌 벤치마크 조회 (`product_id`, `reactor_type`, `model_id` 필터) |
 | `POST /api/platform/recommend` | 자연어·화학식·반응기 유형(`reactor_type`) 기반 최적 모델 점수화·추천 |
 | `GET /api/platform/models/{model_id}/schema` | 선택 모델의 반응기 유형·입력 변수·범위·기본값·반응식 조회 |
-| `POST /api/platform/predict` | 선택(또는 자동 추천) 모델 실행, 공개 문헌 대조, 지속 학습 보정 추정(`learned_estimate`) 및 라이브러리 저장 |
+| `POST /api/platform/predict` | 선택(또는 자동 추천) 모델 실행, **HMB 열부하·원단위(`hmb_analysis`)**, 공개 문헌 대조, 지속 학습 보정 추정(`learned_estimate`) 및 라이브러리 저장 |
+| `POST /api/platform/design-spec` | **Design Spec / ADJUST 목표 역산** (`brentq` + 탐색 가능 구간 `[min, max]` 사전 진단 + 반복 추적) |
+| `POST /api/platform/case-study` | **2D 운전 창 히트맵 · 최적점 탐색** (2~5 × 2~5 제약 안전 격자 + 셀 클릭 R-101 적용) |
+| `POST /api/platform/recycle-loop` | **재순환 · 퍼지 루프 수렴 계산** (`MIX→R-101→SEP→TEE`, 불활성 누적, 퍼지율 트레이드오프 곡선) |
 | `POST /api/platform/sweep` | 단일 운전 변수 민감도 비교 (2~7점) 및 라이브러리 저장 |
 | `POST /api/platform/measurements` | 단건 실측 데이터 즉시 등록 및 기존+신규 데이터 자동 지속 재학습 |
 | `POST /api/platform/library/import` | 다물질 공정 실측자료 일괄 등록 및 자동 지속 재학습 트리거 |
 | `GET /api/platform/learning/status` | 다물질 지속 자체 학습 현황, 활성 보정 모델 버전(v1→v2…) 및 검증 MAE 이력 조회 |
 | `POST /api/platform/learning/train` | 누적 실측 데이터(기존+신규) 기반 수동 지속 재학습 실행 |
-| `POST /api/platform/prompt` | **자연어 프롬프트 명령 실행** (예측·반응기 비교·민감도 스윕·환경 추천·실측 등록 및 재학습·GPU 제어) |
+| `POST /api/platform/prompt` | **자연어 프롬프트 명령 실행** (예측·역산·재순환 루프·반응기 비교·민감도 스윕·환경 추천·실측 등록 및 재학습·GPU 제어) |
 | `GET /api/platform/prompt/examples` | 실행 가능한 자연어 프롬프트 예시 목록 |
 | `GET /api/platform/compute/status` | 현재 PC의 GPU(NVIDIA CUDA/Apple MPS)·CPU 감지 결과 및 활성 연산 백엔드 조회 |
 | `POST /api/platform/compute/detect` | 연산장치(GPU/CPU) 즉시 재감지 |
 | `PATCH /api/platform/compute/settings` | GPU 가속 활용 ON/OFF 토글 및 선택형 로컬 GPU LLM(Ollama) 설정 저장 |
 | `POST /api/platform/compute/benchmark` | 활성 연산장치 Ridge 행렬 연산 속도 벤치마크 측정 |
+
+> **21세기형 엔지니어링 UX 개선 사항 (레거시 Aspen Plus / HYSYS의 불편 사항 해소):**
+> - **불수렴 블랙박스 해소**: `Design Spec / ADJUST` 실행 시 달성 가능 구간 `[min, max]`을 먼저 스캔·시각화하고, 목표가 평형·범위 한계를 벗어나면 원인과 대안값을 즉시 안내합니다.
+> - **엑셀 복붙·바이너리 `.bkp` 탈피**: 최대 4개 시나리오를 브라우저에 고정해 기준 대비 수율·에너지(GJ/t)·원료 원단위(t/t) 차이를 비교하는 **A/B Diff 보드**, **UTF-8 BOM Excel CSV 내보내기**, **Python/cURL 재현 코드 복사**를 제공합니다.
+> - **복잡한 200노드 트리 대신 `Ctrl+K` / `⌘K` 빠른 명령 팔레트**: 물질 전환, 분석 도구 이동, 실행·내보내기를 키보드 한 번으로 처리합니다.
+> - **에너지·탄소 가시성 내장**: 나프타 PFR은 Cantera 정밀 엔탈피 차, 기타 반응기 모델은 NIST 표준 생성엔탈피 `ΔH_f,298°` 추정(명시적 구분)으로 반응 열부하(`kW`/`MW` 또는 `MJ/batch`)와 `GJ/t-제품`, `kt/yr`, 순생성 시 직접 `CO₂` 원단위를 바로 계산합니다.
 
 ## 나프타 스팀 크래킹 계산 범위
 
