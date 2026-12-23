@@ -254,8 +254,11 @@ export const EXACT_EN_MAP: Record<string, string> = {
   '미반응 분리탑 상부': 'Unconverted Overhead',
   '퍼지 배출 (Purge)': 'Purge Vent',
   '재순환 복귀 (Recycle)': 'Recycle Return',
+  '벤젠 + 톨루엔': 'Benzene + Toluene',
   '단일 통과 반응기의 한계 반응물 전환율·화학량론 선택도를 일정하게 유지한 정상상태 성분별 질량수지 근사(Tear-Stream 수렴)입니다. 불활성 누적이나 조성 변화에 따른 반응속도식 재적분 및 기액평형 분리탑(Flash/Distillation) 에너지수지는 포함하지 않습니다.':
     'Steady-state component mass-balance tear-stream approximation holding single-pass conversion and stoichiometry constant. Does not re-integrate kinetics for shifted recycle composition or model VLE flash/distillation energy duties.',
+  '단일 통과 전환율과 반응 비율을 바탕으로 모든 반응물의 공급량을 고려해 정상상태 성분수지를 계산합니다. 불활성 누적이나 조성 변화에 따른 반응속도식 재적분 및 기액평형 분리탑(Flash/Distillation) 에너지수지는 포함하지 않습니다.':
+    'Computes a steady-state component mass balance from single-pass conversion and reaction stoichiometry across all reactant feeds. Does not re-integrate kinetics for inert buildup or composition shifts, nor model VLE flash/distillation energy duties.',
   // Compute scopes
   'CPU (NumPy/BLAS)': 'CPU (NumPy / BLAS)',
   '기본 내장 한국어/영어 NLU + 선택형 Ollama 연동': 'Built-in KO/EN NLU + Optional Local Ollama',

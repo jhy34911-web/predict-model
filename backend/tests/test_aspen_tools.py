@@ -192,3 +192,137 @@ def test_library_stays_clean_after_engineering_tools():
     st = client.get("/api/library/summary")
     assert st.status_code == 200
     assert st.json()["counts"]["measured"] == 0
+
+
+def test_design_spec_never_moves_fixed_smr_inlet():
+    client = _client()
+    request = {
+        "product_id": "hydrogen",
+        "model_id": "smr_kinetics_pfr",
+        "parameters": {"inlet_temperature_c": 800.0},
+        "manipulated_variable": "outlet_temperature_c",
+        "target_value": 20.0,
+    }
+    res = client.post("/api/platform/design-spec", json=request)
+    assert res.status_code == 200, res.text
+    data = res.json()
+    assert data["status"] == "unattainable_target"
+    assert data["bounds_searched"]["min"] == 800.0
+    assert all(step["x_value"] >= 800.0 for step in data["trace"])
+    assert data["prediction"]["parameters"]["inlet_temperature_c"] == 800.0
+    assert data["achievable_range"]["min_value"] > request["target_value"]
+    replay = client.post("/api/platform/predict", json={
+        "product_id": "hydrogen",
+        "model_id": "smr_kinetics_pfr",
+        "parameters": {**request["parameters"], "outlet_temperature_c": data["solution_value"]},
+    })
+    assert replay.status_code == 200, replay.text
+    assert math.isclose(replay.json()["primary_metric"]["value"], data["achieved_value"])
+    invalid = client.post("/api/platform/design-spec", json={**request, "max_bound": 750.0})
+    assert invalid.status_code == 422
+
+
+def test_design_spec_honors_requested_tolerance():
+    response = _client().post("/api/platform/design-spec", json={
+        "product_id": "ethyl_acetate",
+        "model_id": "ethyl_acetate_br",
+        "target_value": 50.12345,
+        "manipulated_variable": "temperature_c",
+        "tolerance": 1e-6,
+    })
+    assert response.status_code == 200
+    data = response.json()
+    assert data["status"] == "converged"
+    assert abs(data["residual_error"]) <= data["tolerance"]
+
+
+def test_recycle_hydrogen_starved_ammonia_respects_stoichiometry_and_balances():
+    # N2 + 3H2 -> 2NH3. Even with perfect H2 utilization, H2:N2=1.5 caps N2 conversion at 50%.
+    for purge in (5.0, 0.1):
+        response = _client().post("/api/platform/recycle-loop", json={
+            "product_id": "ammonia",
+            "model_id": "haber_bosch_kinetics_pfr",
+            "parameters": {"h2_to_n2_ratio": 1.5},
+            "purge_fraction_pct": purge,
+        })
+        assert response.status_code == 200, response.text
+        data = response.json()
+        assert data["status"] == "converged"
+        assert data["limiting_reactant"] == "N2"
+        assert data["constraining_reactant"] == "H2"
+        assert any("H2" in warning for warning in data["warnings"])
+        assert math.isclose(data["overall_conversion_pct"], 50.0, abs_tol=1e-6)
+        assert all(row["overall_conversion_pct"] <= 50.0 + 1e-6 for row in data["purge_curve"])
+        assert abs(data["loop_mass_balance_error_pct"]) < 1e-6
+        assert max(map(abs, data["loop_element_errors_pct"].values())) < 1e-6
+        streams = {row["stream_id"]: row["total_mass_kg_h"] for row in data["streams"]}
+        assert math.isclose(streams["S-101"], streams["S-104"] + streams["S-106"])
+        assert math.isclose(streams["S-102"], streams["S-103"])
+        assert math.isclose(streams["S-102"], streams["S-101"] + streams["S-107"])
+
+
+def test_recycle_eb_btx_recovers_benzene_and_toluene_separately():
+    client = _client()
+    for kind in ("pfr", "cstr"):
+        case = {"product_id": "btx", "model_id": f"ethylbenzene_dehydrogenation_{kind}"}
+        single = client.post("/api/platform/predict", json=case).json()
+        component_mass = {r["species"]: r["mass_flow_kg_h"] for r in single["products"]}
+        single_mass = component_mass["C6H6"] + component_mass["C7H8"]
+        for purge in (100.0, 5.0):
+            response = client.post("/api/platform/recycle-loop", json={
+                **case, "separation_efficiency_pct": 80.0, "purge_fraction_pct": purge,
+            })
+            assert response.status_code == 200, response.text
+            loop = response.json()
+            assert loop["product_species"] == "C6H6+C7H8"
+            assert loop["product_label"] == "벤젠 + 톨루엔"
+            streams = {row["stream_id"]: row for row in loop["streams"]}
+            recovered = {c["species"]: c["mass_kg_h"] for c in streams["S-104"]["components"]}
+            effluent = {c["species"]: c["mass_kg_h"] for c in streams["S-103"]["components"]}
+            assert set(recovered) == {"C6H6", "C7H8"}
+            for sp, mass in recovered.items():
+                assert math.isclose(mass, effluent[sp] * 0.8)
+            assert math.isclose(loop["product_recovery_kg_h"], sum(recovered.values()))
+            assert math.isclose(streams["S-104"]["product_kg_h"], sum(recovered.values()))
+            fresh = streams["S-101"]["total_mass_kg_h"]
+            assert math.isclose(loop["single_pass_yield_pct"], 100 * single_mass / fresh)
+            assert math.isclose(loop["overall_yield_pct"], 100 * sum(recovered.values()) / fresh)
+            if purge == 100.0:
+                assert math.isclose(loop["product_recovery_kg_h"], single_mass * 0.8)
+            assert abs(loop["loop_mass_balance_error_pct"]) < 1e-6
+            assert max(map(abs, loop["loop_element_errors_pct"].values())) < 1e-6
+
+
+def test_naphtha_btx_target_is_benzene_only():
+    from backend.aspen_tools import _target_species
+    assert _target_species({"product_id": "btx", "primary_metric": {"key": "benzene_yield_pct"}}) == ("C6H6",)
+
+
+def test_ethane_recycle_bounds_absent_element_traces_and_rejects_excess(monkeypatch):
+    from backend.process_models import get_model
+    client = _client()
+    case = {"product_id": "ethylene", "model_id": "ethane_steam_cracking_pfr"}
+    response = client.post("/api/platform/recycle-loop", json=case)
+    assert response.status_code == 200, response.text
+    data = response.json()
+    fresh = data["streams"][0]["total_mass_kg_h"]
+    nitrogen = data["loop_element_residuals_kg_h"]["N"]
+    assert abs(nitrogen) <= min(1e-8, fresh * 1e-12)
+    assert math.isclose(data["loop_element_errors_pct"]["N"], 100 * nitrogen / fresh)
+
+    # Inject a numerical balance fault at constant total mass. No measurements
+    # are added. Just below the absolute ceiling, the relative limit still applies.
+    model = get_model(case["model_id"])
+    original = model.predict
+
+    def unbalanced(*args, **kwargs):
+        result = original(*args, **kwargs)
+        water = next(row for row in result["species"] if row["species"] == "H2O")
+        water["mass_flow_kg_h"] -= 5e-9
+        result["species"].append({"species": "N2", "mass_flow_kg_h": 5e-9})
+        return result
+
+    monkeypatch.setattr(model, "predict", unbalanced)
+    rejected = client.post("/api/platform/recycle-loop", json=case)
+    assert rejected.status_code == 422
+    assert "N 원소수지" in rejected.json()["detail"]

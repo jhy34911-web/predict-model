@@ -151,7 +151,8 @@ class QuickMeasurementRequest(BaseModel):
     reactor_type: str | None = None
     parameters: dict[str, Any] = Field(default_factory=dict)
     composition: dict[str, Any] = Field(default_factory=dict)
-    observed_yield: Annotated[float, Field(strict=False, allow_inf_nan=False)]
+    observed_yield: Annotated[float, Field(strict=True, ge=0, le=100, allow_inf_nan=False)]
+    yield_basis: str | None = None
     group_id: str = Field(min_length=1, max_length=256)
     source: str = Field(default="workbench_user_measurement", min_length=1, max_length=500)
     observed_date: str | None = None
@@ -452,7 +453,7 @@ def platform_model_schema(model_id: str, product_id: str = Query("ethylene")):
 @app.post("/api/platform/predict")
 def platform_predict(request: PlatformPredictRequest):
     from .aspen_tools import enrich_hmb_and_utilities
-    from .continual_learning import apply_continual_calibration
+    from .learning_service import platform_estimate
     from .model_selector import recommend_model, resolve_product
     from .process_models import get_model
     from .public_benchmarks import evaluate_against_benchmarks
@@ -476,15 +477,7 @@ def platform_predict(request: PlatformPredictRequest):
             raise ValueError(f"모델 '{selected_model_id}'은(는) 물질 '{spec.name_ko}' 예측을 지원하지 않습니다.")
         result = model.predict(request.parameters, request.composition, product_id=spec.id)
         result["benchmark_comparison"] = evaluate_against_benchmarks(result)
-        if selected_model_id == "naphtha_steam_cracking_pfr":
-            legacy_est = service.learned_estimate(result)
-            if legacy_est.get("status") == "applied":
-                result["learned_estimate"] = legacy_est
-            else:
-                cont_est = apply_continual_calibration(service.library, result)
-                result["learned_estimate"] = cont_est if cont_est.get("status") in ("applied", "out_of_domain") else legacy_est
-        else:
-            result["learned_estimate"] = apply_continual_calibration(service.library, result)
+        result["learned_estimate"] = platform_estimate(service, result)
         result["hmb_analysis"] = enrich_hmb_and_utilities(result)
         record = service.library.save_process_simulation(
             result,
@@ -688,6 +681,7 @@ def platform_library_import(request: MeasurementImport):
 def platform_quick_measurement(request: QuickMeasurementRequest):
     from datetime import date as _date
     from .continual_learning import train_continual_model
+    from .measurement_targets import measurement_target
     from .model_selector import recommend_model, resolve_product
     from .process_models import get_model
 
@@ -699,14 +693,17 @@ def platform_quick_measurement(request: QuickMeasurementRequest):
         else:
             rec = recommend_model(spec.id, reactor_type=request.reactor_type, library=service.library)
             selected_model_id = rec["recommended"]["model_id"]
+        target = measurement_target(spec.id, selected_model_id)
+        if request.yield_basis is not None and request.yield_basis != target.basis:
+            raise ValueError(f"{target.key} 수율 기준은 yield_basis='{target.basis}' ({target.unit})여야 합니다.")
         model = get_model(selected_model_id)
-        if spec.id not in model.supported_products:
-            raise ValueError(f"모델 '{selected_model_id}'은(는) 물질 '{spec.name_ko}'을(를) 지원하지 않습니다.")
         schema = model.schema(product_id=spec.id)
         merged_params = {**schema["defaults"], **request.parameters}
         comp = request.composition or (schema.get("default_composition") or {})
         baseline = model.predict(merged_params, comp if comp else None, product_id=spec.id)
         pm = baseline["primary_metric"]
+        if (pm["key"], pm["unit"]) != (target.key, target.unit):
+            raise ValueError("선택한 모델의 수율 지표 또는 단위가 실측 기준과 다릅니다.")
 
         row = {
             "product_id": spec.id,
@@ -717,7 +714,7 @@ def platform_quick_measurement(request: QuickMeasurementRequest):
             "group_id": request.group_id.strip(),
             "source": request.source.strip(),
             "observed_date": request.observed_date or _date.today().isoformat(),
-            "yield_basis": "feed_wt_pct" if pm.get("unit") == "wt%" else "molar_yield_pct",
+            "yield_basis": target.basis,
             "rights_confirmed": request.rights_confirmed,
             "use_for_training": request.use_for_training,
             "label": request.label.strip() or f"{spec.name_ko} · {model.short_name} 실측 ({request.observed_yield:.2f} {pm.get('unit', '')})",
@@ -731,7 +728,8 @@ def platform_quick_measurement(request: QuickMeasurementRequest):
             "product_id": spec.id,
             "model_id": selected_model_id,
             "primary_key": pm["key"],
-            "unit": pm.get("unit", "wt%"),
+            "unit": target.unit,
+            "yield_basis": target.basis,
             "physics_baseline_value": pm["value"],
             "observed_yield": float(request.observed_yield),
             "continual_learning": report,

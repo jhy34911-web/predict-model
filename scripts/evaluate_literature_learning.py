@@ -21,7 +21,7 @@ def main() -> int:
     report = evaluate_literature_dataset(save_report=not args.no_save)
     s = report["summary"]
     print("=" * 88)
-    print("검증된 공개 학술논문 실측 데이터 · 독립 논문 교차검증(LOGO-CV) 정확도 테스트 결과")
+    print("검증된 공개 학술논문 실측 데이터 · 실험군별 교차검증(LOGO-CV) 정확도 테스트 결과")
     print("=" * 88)
     print(
         f"총 실측 행: {s['total_experimental_rows']}건 | "

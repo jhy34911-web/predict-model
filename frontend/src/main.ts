@@ -144,7 +144,7 @@ const state = {
       label: '실측 등록 + 지속 학습 (양식)',
       label_en: 'Log Measurement + Retrain (Template)',
       prompt: '초산에틸 BR 75도 60분 실측 수율 <실측값>% 그룹 <실험군ID>로 등록하고 재학습해줘',
-      prompt_en: '초산에틸 BR 75도 60분 실측 수율 <value>% 그룹 <group_id>로 등록하고 재학습해줘',
+      prompt_en: 'Record ethyl acetate BR 75°C 60 min measured yield <value> wt% group <group_id> and retrain',
       fillOnly: true,
       hint: '실측 등록 양식을 입력창에 채웠습니다. <실측값>과 <실험군ID>를 실제 측정값으로 수정한 뒤 「명령 실행」을 누르세요 (예시 버튼 클릭만으로는 DB에 저장되지 않습니다).',
       hint_en: 'Template filled without mutating the DB. Replace <value> and <group_id> with real measurements before clicking Execute.',
@@ -275,7 +275,7 @@ const icon = (name: string) => {
 
 async function request(path: string, body?: unknown, method?: 'GET' | 'POST' | 'PATCH'): Promise<Json> {
   const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), 70000);
+  const timeout = window.setTimeout(() => controller.abort(), path === '/api/platform/plant-train' ? 260000 : 70000);
   try {
     const httpMethod = method || (body === undefined ? 'GET' : 'POST');
     const response = await fetch(path, {
@@ -364,6 +364,12 @@ function resultStatus() {
 function updateResultStatus() {
   const node = document.querySelector('#result-status');
   const stale = !state.result || state.busy || resultIsStale();
+  document.querySelectorAll<HTMLButtonElement>(
+    '#heading-pin-scenario, #pin-scenario-btn, #set-baseline, #quick-measurement-form button[type="submit"]',
+  ).forEach(button => {
+    button.disabled = stale || calculationBusy();
+    button.title = stale ? tr('운전 조건을 다시 계산한 뒤 저장하세요.', 'Run the updated conditions before saving.') : '';
+  });
   if (node) {
     node.classList.toggle('pending', stale);
     node.innerHTML = `<i></i>${escape(resultStatus())}`;
@@ -817,7 +823,8 @@ function _extractOperatingSnapshot() {
   const tIn = num(['inlet_temperature_c', 'temperature_c']);
   const tOut = num(['cot_c', 'outlet_temperature_c', 'temperature_c']);
   const press = num(['pressure_bar']);
-  const feed = num(['feed_rate_kg_h', 'initial_charge_kg', 'initial_eo_kg']);
+  const inletPress = press === null ? null : press + (num(['pressure_drop_bar']) ?? 0);
+  const feed = num(['feed_rate_kg_h', 'eo_feed_kg_h', 'initial_charge_kg', 'initial_eo_kg', 'initial_syngas_kg', 'initial_propane_kg']);
   const isBatch = (state.result?.reactor_type || state.activeSchema?.reactor_type || '').toUpperCase() === 'BR';
   const ratioEntries: [string, string][] = [
     ['steam_ratio', 'S/O'],
@@ -840,7 +847,7 @@ function _extractOperatingSnapshot() {
       : num(['whsv_per_h']) !== null
         ? `WHSV = ${fixed(num(['whsv_per_h']), 2)} h⁻¹`
         : '';
-  return { tIn, tOut, press, feed, isBatch, ratioText, timeOrWhsv };
+  return { tIn, tOut, press, inletPress, feed, isBatch, ratioText, timeOrWhsv };
 }
 
 function _defaultUnitTag(idx: number, topo: 'parallel' | 'series') {
@@ -869,12 +876,14 @@ function renderProcessFlowsheet() {
   const displayYield = useTrain ? trainSummary.blended_primary_yield : pm?.value;
   const displayUnit = (useTrain ? trainSummary.unit : pm?.unit) || 'wt%';
   const displayMassErr = useTrain ? trainSummary.plant_mass_balance_error_pct : balance.mass_balance_error_pct;
-  const annualKt = useTrain ? trainSummary.annual_capacity_kt_yr : null;
-  const totalProdKgH = useTrain ? trainSummary.total_primary_product_kg_h : null;
+  const singleHmb = isMulti ? null : state.result?.hmb_analysis;
+  const annualKt = useTrain ? trainSummary.annual_capacity_kt_yr : singleHmb?.product_capacity_kt_yr;
+  const totalProdKgH = useTrain ? trainSummary.total_primary_product_kg_h : singleHmb?.product_rate_kg_h;
 
-  const converged = Boolean(state.result) && !state.busy && !state.trainBusy && !resultIsStale();
+  const converged = Boolean(state.result) && (!isMulti || useTrain) && !state.trainError
+    && !state.busy && !state.trainBusy && !resultIsStale();
   const ledColor = (state.busy || state.trainBusy) ? '#0f4c81' : converged ? '#16a34a' : '#d97706';
-  const ledLabel = (state.busy || state.trainBusy) ? 'SOLVING' : converged ? 'CONVERGED' : state.result ? 'INPUT MODIFIED' : 'READY';
+  const ledLabel = (state.busy || state.trainBusy) ? 'SOLVING' : converged ? 'CONVERGED' : state.trainError ? 'ERROR' : state.result ? 'INPUT MODIFIED' : 'READY';
 
   const equipImg = equipmentImageFor(rt);
   const onlineCount = state.trainUnits.filter(u => u.status === 'online').length;
@@ -1004,7 +1013,7 @@ function renderProcessFlowsheet() {
             </div>
             <div class="pfd-readout-list">
               <div class="pfd-readout-row"><span>${tr('유입 온도 T_in', 'Inlet T_in')}</span><strong>${snap.tIn !== null ? `${fixed(snap.tIn, 1)} °C` : '—'}</strong></div>
-              <div class="pfd-readout-row"><span>${tr('운전 압력 P', 'Pressure P')}</span><strong>${snap.press !== null ? `${fixed(snap.press, 2)} bar` : '1.01 bar'}</strong></div>
+              <div class="pfd-readout-row"><span>${tr('유입 압력', 'Inlet Pressure')}</span><strong>${snap.inletPress !== null ? `${fixed(snap.inletPress, 2)} bar` : '1.01 bar'}</strong></div>
               <div class="pfd-readout-row"><span>${useTrain ? tr('플랜트 총 유입', 'Plant Total Feed') : (snap.isBatch ? tr('1배치 장입량', 'Batch Charge') : tr('원료 유량', 'Feed Rate'))}</span><strong>${finite(displayInMass) ? `${fixed(displayInMass, 0)} ${snap.isBatch ? 'kg' : 'kg/h'}` : '—'}</strong></div>
               <div class="pfd-readout-row"><span>${tr('공급비 / 조건', 'Ratio / Basis')}</span><strong style="color:var(--accent)">${escape(snap.ratioText || snap.timeOrWhsv || 'Standard')}</strong></div>
             </div>
@@ -1157,15 +1166,15 @@ function renderStreamSummaryTable() {
               </tr>
               <tr>
                 <td><strong>${tr('압력 (Pressure)', 'Pressure')}</strong></td>
+                <td class="num-col">${snap.inletPress !== null ? fixed(snap.inletPress, 3) : '1.013'}</td>
                 <td class="num-col">${snap.press !== null ? fixed(snap.press, 3) : '1.013'}</td>
-                <td class="num-col">${snap.press !== null ? fixed(Math.max(0.01, snap.press - Number(state.result.parameters?.pressure_drop_bar || 0)), 3) : '1.013'}</td>
                 <td>bar(a)</td>
               </tr>
               <tr>
-                <td><strong>${tr('총 질량유량 (Total Mass Flow)', 'Total Mass Flow')}</strong></td>
+                <td><strong>${snap.isBatch ? tr('배치당 질량', 'Mass per Batch') : tr('총 질량유량 (Total Mass Flow)', 'Total Mass Flow')}</strong></td>
                 <td class="num-col">${fixed(inMass, 2)}</td>
                 <td class="num-col">${fixed(outMass, 2)}</td>
-                <td>kg/h</td>
+                <td>${snap.isBatch ? 'kg/batch' : 'kg/h'}</td>
               </tr>
               <tr>
                 <td><strong>${escape(tx(pm.label || tr('주 생성물 수율', 'Primary Yield')))} (${tr('원본 물리', 'Physics')})</strong></td>
@@ -1281,8 +1290,8 @@ function renderResults() {
       </div>
       ${renderStreamSummaryTable()}
       <div class="balances">
-        <div class="balance"><span>${tr('전체 유입 질량유량', 'Total Inlet Mass Flow')}</span><strong>${fixed(inMass, 1)}<small>kg/h</small></strong></div>
-        <div class="balance"><span>${tr('전체 출구 질량유량', 'Total Outlet Mass Flow')}</span><strong>${fixed(outMass, 1)}<small>kg/h</small></strong></div>
+        <div class="balance"><span>${rt === 'BR' ? tr('배치당 장입 질량', 'Batch Charge') : tr('전체 유입 질량유량', 'Total Inlet Mass Flow')}</span><strong>${fixed(inMass, 1)}<small>${rt === 'BR' ? 'kg/batch' : 'kg/h'}</small></strong></div>
+        <div class="balance"><span>${rt === 'BR' ? tr('배치당 출구 질량', 'Batch Outlet Mass') : tr('전체 출구 질량유량', 'Total Outlet Mass Flow')}</span><strong>${fixed(outMass, 1)}<small>${rt === 'BR' ? 'kg/batch' : 'kg/h'}</small></strong></div>
         <div class="balance"><span>${tr('질량수지 오차', 'Mass Balance Error')}</span><strong>${scientific(balance.mass_balance_error_pct, 2)}<small>%</small></strong></div>
         <div class="balance"><span>${tr('내부 라이브러리 저장', 'Data Library Save')}</span><strong>${state.result?.library_record_id ? tr('자동 보존됨', 'Auto-saved') : tr('대기', 'Pending')}<small>${state.result?.library_record_id ? state.result.library_record_id.slice(0, 14) : ''}</small></strong></div>
       </div>
@@ -1306,10 +1315,7 @@ function renderLearnedEstimate() {
   const prod = state.recommendation?.product;
 
   // Legacy Naphtha residual model card (preserves strict separation)
-  if (state.activeModelId === 'naphtha_steam_cracking_pfr') {
-    if (estimate?.status !== 'applied') {
-      return `<p class="note" id="learned-estimate-status">${tr('현재 표시 수율은 원본 PFR 계산입니다. 나프타 실측 학습 모델이 없거나 현재 조건에 적용되지 않습니다. 아래 라이브러리에서 실측자료와 학습 상태를 확인할 수 있습니다.', 'Displayed yields are pure first-principles PFR results. No naphtha residual model applies to these conditions; check the Data Library below.')}</p>`;
-    }
+  if (state.activeModelId === 'naphtha_steam_cracking_pfr' && estimate?.status === 'applied' && estimate.estimated_yields) {
     const learned = estimate.estimated_yields;
     return `<section class="panel section" id="learned-estimate"><div class="panel-head"><div><h2>${tr('실측 학습 보정 수율 (나프타)', 'Measured Residual Estimate (Naphtha)')}</h2><small>${tr('MEASURED RESIDUAL ESTIMATE · 별도 결과', 'MEASURED RESIDUAL ESTIMATE · SEPARATE OUTPUT')}</small></div><span class="panel-tag">${escape(estimate.model_id)}</span></div><div class="section-body"><div class="first-order-grid"><div class="first-order-value"><span>${tr('에틸렌 보정 추정 · wt%', 'Ethylene Calibrated · wt%')}</span><strong>${fixed(learned.ethylene_yield_pct)}</strong></div><div class="first-order-value"><span>${tr('프로필렌 보정 추정 · wt%', 'Propylene Calibrated · wt%')}</span><strong>${fixed(learned.propylene_yield_pct)}</strong></div></div><p class="note">${tr('위 PFR 수율·성분 프로파일·질량수지는 원본 계산입니다.', 'The PFR yields, profiles, and balances above remain pure physics calculations.')}</p></div></section>`;
   }
@@ -1377,12 +1383,12 @@ function renderLearnedEstimate() {
         ${state.literatureReport?.evaluations?.length ? `
           <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--line-soft)">
             <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;margin-bottom:8px">
-              <strong style="font-size:12px;color:var(--ink)">${tr('검증된 공개 학술논문 실측 데이터 · 도메인 제한 독립 논문 교차검증(LOGO-CV) 정확도 테스트', 'Verified Peer-Reviewed Dataset · Domain-Gated LOGO-CV Accuracy Report')}</strong>
+              <strong style="font-size:12px;color:var(--ink)">${tr('검증된 공개 학술논문 실측 데이터 · 도메인 제한 실험군별 교차검증(LOGO-CV) 정확도 테스트', 'Verified Peer-Reviewed Dataset · Domain-Gated LOGO-CV Accuracy Report')}</strong>
               <small style="font-size:11px;color:var(--muted)">${tr(`총 ${escape(state.literatureReport.summary?.total_experimental_rows)}건 · ${escape(state.literatureReport.summary?.unique_literature_sources)}편 문헌 · 승인 ${escape(state.literatureReport.summary?.promoted_model_pairs)}개 / 물리기준 유지 ${escape(state.literatureReport.summary?.kept_physics_baseline_pairs)}개`, `${escape(state.literatureReport.summary?.total_experimental_rows)} rows · ${escape(state.literatureReport.summary?.unique_literature_sources)} sources · ${escape(state.literatureReport.summary?.promoted_model_pairs)} promoted / ${escape(state.literatureReport.summary?.kept_physics_baseline_pairs)} kept baseline`)}</small>
             </div>
             <div class="table-wrap">
               <table>
-                <thead><tr><th>${tr('물질 · 모델', 'Product · Model')}</th><th>${tr('조건 / 논문군', 'Cond / Groups')}</th><th>${tr('도메인 내 검증', 'In-Domain CV')}</th><th>${tr('원본 물리 MAE', 'Physics MAE')}</th><th>${tr('보정 LOGO-CV MAE', 'LOGO-CV MAE')}</th><th>${tr('개선율', 'Gain')}</th><th>${tr('검증 판정', 'Decision')}</th></tr></thead>
+                <thead><tr><th>${tr('물질 · 모델', 'Product · Model')}</th><th>${tr('조건 / 실험군', 'Cond / Campaigns')}</th><th>${tr('도메인 내 검증', 'In-Domain CV')}</th><th>${tr('원본 물리 MAE', 'Physics MAE')}</th><th>${tr('보정 LOGO-CV MAE', 'LOGO-CV MAE')}</th><th>${tr('개선율', 'Gain')}</th><th>${tr('검증 판정', 'Decision')}</th></tr></thead>
                 <tbody>
                   ${(state.literatureReport.evaluations as Json[]).map(ev => `
                     <tr>
@@ -1837,6 +1843,7 @@ function render() {
     ${renderSettingsModal(state.settingsOpen, state.prefs)}
     ${renderReactorGuideModal(state.guideOpen, state.guideFocus, activeProd?.id, productName(activeProd))}`;
   bind();
+  updateResultStatus();
 }
 
 function download(value: unknown, name: string) {
@@ -1929,6 +1936,9 @@ function applyCandidateModel(candidate: CandidateModel, overrideParams?: Record<
   state.error = '';
   state.trainResult = null;
   state.trainError = '';
+  state.quickMeasYield = '';
+  state.quickMeasNotice = '';
+  state.quickMeasError = '';
   const defSweep = defaultSweepFor(candidate.schema);
   state.sweepVariable = defSweep.variable;
   state.sweepValues = defSweep.values;
@@ -1981,6 +1991,7 @@ async function runPlantTrain() {
       return;
     }
   }
+  state.trainResult = null;
   state.trainBusy = true;
   state.trainError = '';
   render();
@@ -2061,6 +2072,7 @@ async function runPrediction() {
       return;
     }
   }
+  state.trainResult = null;
   state.busy = true;
   state.error = '';
   render();
@@ -2185,7 +2197,7 @@ async function runPromptCommand(rawPrompt?: string) {
   render();
   try {
     const ctx = state.view === 'workbench' && state.recommendation
-      ? { product_id: state.recommendation.product.id, reactor_type: state.activeSchema?.reactor_type || state.selectedReactorType, model_id: state.activeModelId }
+      ? { product_id: state.recommendation.product.id, reactor_type: state.activeSchema?.reactor_type || state.selectedReactorType, model_id: state.activeModelId, parameters: state.params, composition: state.composition }
       : state.envData ? { product_id: state.envData.product.id } : undefined;
     const response = await request('/api/platform/prompt', { prompt: promptText, context: ctx });
     state.promptHistory = [response, ...state.promptHistory].slice(0, 12);
@@ -2203,8 +2215,9 @@ async function runPromptCommand(rawPrompt?: string) {
 
 async function submitQuickMeasurement() {
   if (calculationBusy() || !state.recommendation || !state.activeSchema) return;
+  if (!state.result || resultIsStale()) return;
   const val = Number(state.quickMeasYield);
-  if (!Number.isFinite(val) || val < 0 || val > 100) {
+  if (!state.quickMeasYield.trim() || !Number.isFinite(val) || val < 0 || val > 100) {
     state.quickMeasError = tr('실측 수율은 0~100 사이의 유효한 숫자여야 합니다.', 'Measured yield must be a valid number between 0 and 100.');
     render();
     return;
@@ -2410,15 +2423,20 @@ function saveScenariosToStorage() {
 }
 
 function pinCurrentScenario() {
-  if (!state.result || !state.recommendation || !state.activeSchema) return;
+  if (state.view !== 'workbench' || !state.result || !state.recommendation || !state.activeSchema || calculationBusy() || resultIsStale()) {
+    render();
+    return;
+  }
   const prod = state.recommendation.product;
   const hmb = state.result.hmb_analysis || {};
   const pm = state.result.primary_metric || {};
   const est = state.result.learned_estimate;
   const convKey = Object.keys(state.result.metrics || {}).find(k => k.includes('conversion') && finite(state.result?.metrics[k]));
   const nextIdx = state.scenarios.length + 1;
-  const keyTemp = state.params.cot_c ?? state.params.outlet_temperature_c ?? state.params.temperature_c;
-  const keyP = state.params.pressure_bar;
+  // Snapshot inputs and outputs from the same successful solver response.
+  const { parameters, composition } = state.result;
+  const keyTemp = parameters.cot_c ?? parameters.outlet_temperature_c ?? parameters.temperature_c;
+  const keyP = parameters.pressure_bar;
   const autoTag = [
     `Case ${String.fromCharCode(64 + Math.min(nextIdx, 26))}`,
     keyTemp !== undefined ? `${keyTemp}°C` : '',
@@ -2436,8 +2454,8 @@ function pinCurrentScenario() {
     model_id: state.activeModelId,
     model_short_name: state.activeSchema.short_name,
     reactor_type: state.result.reactor_type || state.activeSchema.reactor_type || 'PFR',
-    parameters: { ...state.params },
-    composition: { ...state.composition },
+    parameters: { ...parameters },
+    composition: { ...composition },
     primary_key: String(pm.key || ''),
     primary_label: String(pm.label || ''),
     primary_value: Number(pm.value || 0),
@@ -2493,6 +2511,7 @@ async function runDesignSpec() {
   const tol = Number(state.designSpecTol || '0.05');
   const minB = state.designSpecMin.trim() ? Number(state.designSpecMin) : null;
   const maxB = state.designSpecMax.trim() ? Number(state.designSpecMax) : null;
+  state.designSpecResult = null;
   state.designSpecBusy = true;
   state.designSpecError = '';
   render();
@@ -2561,6 +2580,7 @@ async function runRecycleLoop() {
     render();
     return;
   }
+  state.recycleResult = null;
   state.recycleBusy = true;
   state.recycleError = '';
   render();
@@ -3099,8 +3119,8 @@ function bind() {
       const input = document.querySelector<HTMLInputElement>('#prompt-command-input');
       if (input) {
         input.focus();
-        const phStart = ex.prompt.indexOf('<');
-        const phEnd = phStart >= 0 ? ex.prompt.indexOf('>', phStart) : -1;
+        const phStart = input.value.indexOf('<');
+        const phEnd = phStart >= 0 ? input.value.indexOf('>', phStart) : -1;
         if (phStart >= 0 && phEnd > phStart) {
           input.setSelectionRange(phStart, phEnd + 1);
         }
@@ -3192,9 +3212,9 @@ function bind() {
     e.preventDefault();
     void runPrediction();
   });
-  document.querySelectorAll<HTMLInputElement | HTMLSelectElement>('[data-param]').forEach(input => input.addEventListener('change', () => {
+  document.querySelectorAll<HTMLInputElement | HTMLSelectElement>('[data-param]').forEach(input => input.addEventListener(input instanceof HTMLSelectElement ? 'change' : 'input', () => {
     const key = input.dataset.param!;
-    state.params[key] = input instanceof HTMLSelectElement ? input.value : Number(input.value);
+    state.params[key] = input instanceof HTMLSelectElement || !input.value ? input.value : Number(input.value);
     if (key === 'reactor_basis') render(); else updateResultStatus();
   }));
   document.querySelectorAll<HTMLInputElement>('[data-species]').forEach(input => input.addEventListener('input', () => {
@@ -3210,7 +3230,7 @@ function bind() {
   }));
 
   document.querySelector('#set-baseline')?.addEventListener('click', () => {
-    if (state.result) { state.baseline = structuredClone(state.result); render(); }
+    if (state.result && !resultIsStale() && !calculationBusy()) { state.baseline = structuredClone(state.result); render(); }
   });
   document.querySelector('#export-result')?.addEventListener('click', () => {
     if (state.result) {

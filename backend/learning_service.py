@@ -26,6 +26,20 @@ def _digest(value):
     return hashlib.sha256(payload.encode()).hexdigest()
 
 
+def platform_estimate(service, result):
+    """Legacy joint estimates only cover the ethylene and propylene targets."""
+    from .continual_learning import apply_continual_calibration
+
+    if (result["model_id"] == "naphtha_steam_cracking_pfr"
+            and result["primary_metric"]["key"] in ("ethylene_yield_pct", "propylene_yield_pct")):
+        legacy = service.learned_estimate(result)
+        if legacy.get("status") == "applied":
+            return legacy
+        estimate = apply_continual_calibration(service.library, result)
+        return estimate if estimate.get("status") in ("applied", "out_of_domain") else legacy
+    return apply_continual_calibration(service.library, result)
+
+
 class LearningService:
     """One restartable worker per application data directory/process.
 

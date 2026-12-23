@@ -11,13 +11,20 @@
 | **메탄올 (CH₃OH)** | **PFR** | PFR · CSTR · BR · 평형 | Lurgi 고정층(PFR), Air Products LPMEOH™ 슬러리(CSTR), 고압 배치(BR), 동시 평형 |
 | **수소 · 합성가스 (H₂)** | **PFR** | PFR · CSTR · 평형 | Xu-Froment Ni 촉매 개질관(PFR), 유동층/완전혼합(CSTR), Cantera Gibbs 평형 |
 | **스티렌 (C₈H₈)** | **PFR** | PFR · CSTR · 평형 | Sheel-Crowe/Lee Fe₂O₃-K₂O 고정층(PFR), 유동층(CSTR), 탈수소화 평형 |
-| **1,3-부타디엔 (C₄H₆)** | **PFR** | PFR | 나프타 스팀 크래킹 C4 유분 상세 PFR (에탄 크래킹 비교 포함) |
+| **1,3-부타디엔 (C₄H₆)** | **PFR** | PFR | 나프타 스팀 크래킹 C4 유분 상세 PFR (에탄 분해 모델에는 C4 반응이 없음) |
 | **BTX 방향족 (C₆H₆/C₇H₈)** | **PFR** | PFR · CSTR | 나프타 열분해 가솔린 PFR, EB 탈수소화 PFR/CSTR 방향족 부생 분석 |
 | **초산에틸 (CH₃COOC₂H₅)** | **BR** | BR · CSTR · PFR | 액상 산촉매 피셔 에스터화 회분식(BR, Calvar 문헌 대조), 연속 교반(CSTR), 관형(PFR) |
 | **모노에틸렌 글리콜 (MEG)** | **PFR** | PFR · CSTR · BR | EO 액상 열수화(EO→MEG→DEG 연속 반응) 고선택도 관형(PFR), 교반(CSTR), 회분식(BR) |
 
 > - 모든 반응기 모델은 실제 지배 방정식(PFR: `dF_i/dW = r_i'`, CSTR: `F_{i,0} - F_i + W·r_i'(F_out) = 0`, BR: `dN_i/dt = W·r_i'(N)`, 열역학 평형: `ΔG = 0`)을 SciPy BDF/Hybr 및 Cantera 3.2로 직접 풉니다.
 > - 모든 예측은 **질량 및 원소(C, H, O, N, Ar) 수지 오차 `< 10⁻⁴%`** 검증을 통과해야 반환·저장되며, 10개 제품군 **21건의 공개 피어리뷰·산업 문헌 벤치마크**(`data/public_benchmarks/chemical_benchmarks.json`)와 운전 환경 일치도(%)·문헌 범위를 자동 대조합니다.
+
+## 계산 결과와 실측값을 해석하는 방법
+
+- MEG는 원료 EO 대비 몰 수율(`mol%`)과 실제 MEG 생산 질량을 구분합니다. 수소 생산량은 공급된 수소를 뺀 순생산량입니다. BTX는 나프타 모델에서 벤젠, 에틸벤젠 탈수소화 모델에서 벤젠과 톨루엔의 합계입니다. 연속식은 시간당 질량, 회분식은 배치당 질량을 표시합니다.
+- 직렬 운전은 부하 비율로 반응 시간이나 반응기 크기를 나누고 앞 단의 출구 조성을 다음 단에 전달합니다. 단간 분리 없는 평형 계산에서는 보존되는 원소량과 마지막 단 조건이 최종 상태를 결정합니다. 여러 단을 연결하면 단일 반응기용 실측 보정을 적용하지 않습니다.
+- 재순환 계산은 단일 통과 모델에서 구한 성분별 반응량 비율을 유지하는 정상상태 근사입니다. 함께 반응하는 원료 중 하나가 소진되면 전환율이 제한됩니다. 목표 수율 역산은 지정한 변수만 변경하고 고정 조건에서 목표에 도달할 수 없는 경우 이를 표시합니다.
+- 실측값 비교 요청은 저장이나 학습을 실행하지 않습니다. 등록할 때는 실측값 하나와 모델에 맞는 단위, 실험군 ID를 명시하세요. 물질·모델·수율 기준이 맞지 않는 기존 기록은 보존하며 학습에서 제외합니다. 이전 버전에서 승인된 보정 모델은 새 기준으로 재학습하고 검증을 통과해야 다시 적용됩니다.
 
 ## 설치와 실행
 
@@ -37,7 +44,7 @@ bash scripts/cli.sh --product "초산에틸" --reactor BR --param temperature_c=
 bash scripts/cli.sh --product "메탄올" --reactor CSTR --param pressure_bar=60
 bash scripts/cli.sh --prompt "MEG PFR이랑 CSTR 비교해줘"
 bash scripts/cli.sh --prompt "암모니아 200bar 450도에서 수율 예측해줘"
-bash scripts/cli.sh --prompt "초산에틸 BR 75도 60분 실측 수율 52.8% 그룹 exp_A로 등록하고 재학습해줘"
+bash scripts/cli.sh --prompt "초산에틸 BR 75도 60분 실측 수율 52.8 wt%와 예측값을 비교해줘. 저장하지 마"
 ```
 
 서버는 기본적으로 내부 포트 8000에서 실행됩니다. `YIELD_HOST`, `YIELD_PORT`로 변경할 수 있습니다. 개발 화면은 `cd frontend` 후 `npm run dev`로 실행합니다. 설치는 정확한 Python 패키지 버전과 npm lockfile을 사용합니다. 원본 반응 파일과 변환 결과는 이미 포함돼 있어 시작할 때 외부 메커니즘 다운로드를 하지 않습니다.
@@ -45,7 +52,7 @@ bash scripts/cli.sh --prompt "초산에틸 BR 75도 60분 실측 수율 52.8% �
 ```bash
 bash scripts/check.sh
 .venv/bin/python scripts/evaluate_experiments.py
-python scripts/browser_smoke.py
+python scripts/browser_regression.py
 ```
 
 브라우저 검증에는 실행 환경의 Python Playwright와 Chromium이 필요합니다. 원본 CTI는 실행하지 않으며, `prepare_mechanism.py --verify`가 보관한 원본 체크섬·정적 변환·열역학·속도계수를 검증합니다. 재변환은 명시적 `--build`로만 수행합니다.
@@ -168,9 +175,11 @@ python scripts/browser_smoke.py
 
 ## 검증된 공개 학술논문 실측 데이터 & 지속 학습 정확도 테스트
 
-기본 상태의 24개 공정 모델은 1차 원리 반응속도·열역학 모델이며, 별도의 머신러닝 가중치가 사전 적용되지 않습니다(`measured = 0`). 추가로 CC-BY 4.0 오픈액세스 학술논문(MDPI *Catalysts*/*Molecules*/*ChemEngineering*/*Processes*, PMC *Nat. Commun.*/*Ind. Eng. Chem. Res.*/*J. CO2 Util.*/*ACS Omega*/*Topics in Catalysis*) 및 산업 플랜트 공개 실측 데이터 **89건(26편 문헌 출처, 8개 물질·모델 쌍)**을 [`data/public_benchmarks/literature_experimental_dataset.json`](data/public_benchmarks/literature_experimental_dataset.json)에 정리하고(진단 벤치마크 21건 별도), **유량·장입량 스케일 불변 도메인 가드 + 원료 조성(나프텐·방향족·C7+) 기술자 + 캠페인 균형 중첩-CV** 기반의 독립 논문·캠페인 교차검증(**Domain-guarded Leave-One-Group-Out CV**)으로 정확도를 검증했습니다(`.venv/bin/python scripts/evaluate_literature_learning.py`).
+기본 상태의 24개 공정 모델은 1차 원리 반응속도·열역학 모델이며, 별도의 머신러닝 가중치가 사전 적용되지 않습니다(`measured = 0`). 추가로 CC-BY 4.0 오픈액세스 학술논문(MDPI *Catalysts*/*Molecules*/*ChemEngineering*/*Processes*, PMC *Nat. Commun.*/*Ind. Eng. Chem. Res.*/*J. CO2 Util.*/*ACS Omega*/*Topics in Catalysis*) 및 산업 플랜트 공개 실측 데이터 **89건(26편 문헌 출처, 8개 물질·모델 쌍)**을 [`data/public_benchmarks/literature_experimental_dataset.json`](data/public_benchmarks/literature_experimental_dataset.json)에 정리하고(진단 벤치마크 21건 별도), **유량·장입량 스케일 불변 도메인 가드 + 원료 조성(나프텐·방향족·C7+) 기술자 + 캠페인 균형 중첩-CV** 기반의 실험군별 교차검증(**Domain-guarded Leave-One-Group-Out CV**)으로 정확도를 검증했습니다(`.venv/bin/python scripts/evaluate_literature_learning.py`).
 
-| 물질 · 모델 | 조건 / 독립 논문군 | 도메인 내 검증 | 원본 물리 MAE | 보정 후 LOGO-CV MAE | 개선율 | 검증 게이트 판정 |
+교차검증은 매번 한 실험군(`group_id`)을 통째로 빼고 나머지 실험군으로 학습합니다. 같은 문헌도 실험군이 다르면 학습과 검증에 함께 쓰일 수 있습니다. 예를 들어 나프타의 벤젠 수율 10건 중 9건은 같은 문헌에서 나온 3개 실험군입니다. 아래 수치만으로 새로운 논문이나 독립된 공장의 예측 정확도를 판단하기는 어렵습니다.
+
+| 물질 · 모델 | 조건 / 실험군 | 도메인 내 검증 | 원본 물리 MAE | 보정 후 LOGO-CV MAE | 개선율 | 검증 게이트 판정 |
 |---|---:|---:|---:|---:|---:|---|
 | 1,3-부타디엔 (나프타 스팀 크래킹 PFR) | 12건 / 5군 | **11/12건 (4/5군)** | 2.29 wt% | **0.81 wt%** | **+64.8%** | 승인 (`PROMOTE`) |
 | BTX 방향족·벤젠 (나프타 스팀 크래킹 PFR) | 10건 / 4군 | **9/10건 (3/4군)** | 3.78 wt% | **1.72 wt%** | **+54.4%** | 승인 (`PROMOTE`) |
@@ -178,7 +187,7 @@ python scripts/browser_smoke.py
 | 에틸렌 (나프타 스팀 크래킹 PFR) | 12건 / 5군 | **11/12건 (4/5군)** | 6.31 wt% | **3.21 wt%** | **+49.2%** | 승인 (`PROMOTE`) |
 | 프로필렌 (프로판 탈수소화 PDH PFR) | 8건 / 6군 | **2/8건 (2/6군)** | 5.38 wt% | **4.41 wt%** | **+18.0%** | 승인 (`PROMOTE`) |
 | 수소 · 합성가스 (SMR PFR) | 10건 / 5군 | 3/10건 (3/5군) | **4.24 wt%** | 4.12 wt% | +2.7% | 물리기준 유지 (보수적 게이트 <5%) |
-| 메탄올 (메탄올 합성 촉매 PFR) | 18건 / 9군 | 8/18건 (4/9군) | **2.32 wt%** | 2.51 wt% | -8.2% | 물리기준 유지 (촉매 이질성 보호) |
+| 메탄올 (메탄올 합성 촉매 PFR) | 18건 / 9군 | 8/18건 (4/9군) | **2.32 wt%** | 2.51 wt% | -8.2% | 물리기준 유지 (보정 후 오차 증가) |
 | 스티렌 (에틸벤젠 탈수소화 PFR) | 7건 / 3군 | 0/7건 (0/3군) | 20.35 wt% | 20.35 wt% | 0.0% | 물리기준 유지 (검증 7건 모두 도메인 외) |
 
 공개 논문 데이터는 기본 라이브러리에 자동 적재되지 않으며, 원할 때 Web UI의 **「검증된 공개 논문 데이터 불러와 지속 학습」** 버튼, 자연어 프롬프트(`"공개 논문 데이터 불러와서 학습해줘"`), API(`POST /api/platform/learning/import-literature`), 또는 CLI(`--import-literature`)로 선택 적용할 수 있습니다.
@@ -198,6 +207,6 @@ Python 인터프리터를 직접 선택할 때는 프로젝트의 `.venv/bin/pyt
 ### OpenAI Codex (Codex CLI · IDE 확장 · Codex Cloud)
 저장소 루트에 Codex 표준 지침 파일인 [`AGENTS.md`](AGENTS.md)가 포함되어 있어, Codex가 저장소를 열면 구조·설치 명령·테스트 명령·과학적 검증 규칙을 자동으로 인식합니다.
 1. **환경 설치**: `bash scripts/install.sh`
-2. **전체 검증 (메커니즘 무결성 + pytest 176건 + 프런트엔드 빌드)**: `bash scripts/check.sh`
+2. **전체 검증 (메커니즘 무결성 + pytest 전체 테스트 + 프런트엔드 빌드)**: `bash scripts/check.sh`
 3. **공개 논문 정확도 재평가**: `.venv/bin/python scripts/evaluate_literature_learning.py`
 4. **CLI / 자연어 프롬프트 테스트**: `bash scripts/cli.sh --prompt "공개 논문 정확도 테스트 결과 보여줘"`

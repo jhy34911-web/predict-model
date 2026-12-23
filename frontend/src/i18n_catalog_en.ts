@@ -504,8 +504,18 @@ export function translateDynamicBackendEn(s: string, exactLookup: (t: string) =>
   m = s.match(/^병렬 (\d+)기 운전\((\d+)기 대기\) 기준 각 유닛별 실제 1차 원리 모델을 풀어 유량 가중 평균 수율과 합산 생산량을 계산했습니다 \(고유 물리 해석 (\d+)회 실행\)\.$/);
   if (m) return `Solved first-principles kinetics across ${m[1]} online parallel unit(s) (${m[2]} standby) for flow-weighted blended yield and total output (${m[3]} unique solve(s)).`;
 
+  m = s.match(/^병렬 (\d+)기 운전\((\d+)기 대기\) 기준 원료량 가중 평균 수율과 제품 질량 합계를 계산했습니다 \(고유 물리 해석 (\d+)회\)\.$/);
+  if (m) return `Solved physics models across ${m[1]} online parallel unit(s) (${m[2]} standby) for feed-weighted average yield and total product mass (${m[3]} unique solve(s)).`;
+
   m = s.match(/^직렬 (\d+)단 반응기\((.+?)\) 누적 구간별 실제 지배 방정식 해를 계산해 단별 수율 상승\(\+Δ\)과 최종 출구 수율을 산출했습니다 \(물리 해석 (\d+)회 실행\)\.$/);
   if (m) return `Integrated governing equations across ${m[1]} series stage(s) (${m[2]}) for stage-by-stage Δ yield and final outlet (${m[3]} solve(s)).`;
+
+  if (s === '단간 분리 없이 동일한 원소량으로 단계별 평형을 계산합니다. 최종 평형은 마지막 단의 조건으로 결정됩니다.') {
+    return 'Computes stage-by-stage equilibrium with conserved elemental inventory and no inter-stage separation; final equilibrium is set by the last stage conditions.';
+  }
+
+  m = s.match(/^직렬 (\d+)단에 부하 비율로 전체 반응 시간 또는 반응기 크기를 배분했습니다\. 각 단의 출구 조성을 다음 단으로 전달하며 수율은 최초 원료 기준입니다\.$/);
+  if (m) return `Allocated total residence time or reactor size across ${m[1]} series stage(s) by load share, propagating each stage outlet to the next stage (yield on initial feed).`;
 
   // Dynamic KPI subtitles
   m = s.match(/^열역학 평형 한계 ([\d.]+)%$/);
@@ -595,6 +605,9 @@ export function translateDynamicBackendEn(s: string, exactLookup: (t: string) =>
 
   m = s.match(/^재순환비\(R\/F\)가 ([\d.]+)으로 매우 높습니다\..*$/);
   if (m) return `Recycle ratio (R/F = ${m[1]}) is very high. Check compressor duty and reactor sizing limits.`;
+
+  m = s.match(/^(.+?) 공급량이 반응량을 제한합니다\. 표시된 전환율은 해당 성분을 전량 소비하는 경우의 상한입니다\.$/);
+  if (m) return `${m[1]} feed limits reaction extent; displayed conversion represents the upper bound at complete consumption of ${m[1]}.`;
 
   if (s.startsWith('선택한 모델은 회분식(BR) 반응기입니다.')) {
     return 'Selected model is a batch reactor (BR); recycle/purge figures represent a steady-state continuous equivalent mass balance.';

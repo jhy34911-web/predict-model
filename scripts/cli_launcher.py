@@ -10,7 +10,7 @@ Supports both:
   2. Natural-Language Prompt Command Execution (`--prompt "..."` or interactive `P` / direct sentence):
        e.g. "암모니아 200bar 450도에서 수율 예측해줘"
             "MEG PFR이랑 CSTR 비교해줘"
-            "초산에틸 BR 75도 60분 실측 수율 52.8% 그룹 exp1 등록하고 재학습해줘"
+            "초산에틸 BR 75도 60분 실측 수율 52.8 wt%와 예측값을 비교해줘. 저장하지 마"
 """
 from __future__ import annotations
 
@@ -226,7 +226,8 @@ def _print_prompt_response(resp: dict):
 
 def _looks_like_natural_prompt(text: str) -> bool:
     if len(text.split()) >= 2 and re.search(
-        r"예측|계산|비교|추천|스윕|민감도|실측|등록|학습|재학습|문헌|벤치마크|라이브러리|bar|도|분|초|pfr|cstr|br|알려|보여",
+        r"예측|계산|비교|추천|스윕|민감도|실측|등록|학습|재학습|문헌|벤치마크|라이브러리|bar|도|분|초|pfr|cstr|br|알려|보여|"
+        r"\b(?:predict|compare|best reactor|recommend|literature|measured|observed|sweep|retrain)\b",
         text.lower(),
     ):
         return True

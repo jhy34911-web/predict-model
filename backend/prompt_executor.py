@@ -14,11 +14,12 @@ import re
 from typing import Any
 
 from .continual_learning import (
-    apply_continual_calibration,
     continual_learning_status,
     train_all_continual_models,
     train_continual_model,
 )
+from .learning_service import platform_estimate
+from .measurement_targets import measurement_target
 from .model_selector import (
     PRODUCTS_CATALOG,
     get_production_environments,
@@ -131,7 +132,7 @@ def _extract_parameters_for_schema(prompt: str, schema: dict[str, Any]) -> dict[
 
     # General temperature mention (e.g., "450도", "75°C", "250 C", "723K")
     if not any(k in params for k in ("temperature_c", "cot_c", "outlet_temperature_c")):
-        m_temp_c = re.search(r"(\d+(?:\.\d+)?)\s*(?:°\s*c|℃|도(?![\w])|\s+c(?![a-z]))", lower)
+        m_temp_c = re.search(r"(\d+(?:\.\d+)?)\s*(?:°\s*c|℃|도|\s+c(?![a-z]))", lower)
         m_temp_k = re.search(r"(\d+(?:\.\d+)?)\s*k(?![a-z/])", lower) if not m_temp_c else None
         temp_val = None
         if m_temp_c:
@@ -265,16 +266,43 @@ def _extract_sweep_spec(prompt: str, schema: dict[str, Any]) -> tuple[str, list[
     return None
 
 
-def _extract_observed_measurement(prompt: str) -> tuple[float | None, str]:
-    """Extract observed yield number and optional group_id from a measurement-recording prompt."""
+def _read_only(text: str) -> bool:
+    """A comparison or negated command must never opt a user into training."""
+    return bool(re.search(
+        r"하지\s*(?:마|말|않)|하지는\s*마|싶지\s*않|금지|없이|제외|안\s*(?:해|함|할|하|저장|등록|학습)|"
+        r"(?:저장|등록|기록|학습|추가)\s*(?:말고|하지|안|불가|제외|없이|금지)|"
+        r"\b(?:no|not|never|without|don['’]?t|skip|avoid|read[- ]?only|dry[- ]?run)\b",
+        text,
+    ))
+
+
+def _measurement_write_requested(text: str) -> bool:
+    if _read_only(text) or re.search(r"[?？]|비교|차이|조회|보여|가능|방법|어떻게|\b(?:compare|difference|show|how)\b", text):
+        return False
+    return bool(re.search(
+        r"(?:등록|저장|기록|추가)\s*(?:해|시켜|하고|후|및|부탁|요청|[.!]?$)|"
+        r"(?:^|[,.;!]\s*|\band\s+)(?:please\s+)?(?:save|register|record|store|add|log)\b", text,
+    ))
+
+
+def _extract_observed_measurement(prompt: str, expected_unit: str) -> tuple[float, str]:
+    """Pair the number with its own unit. Bare % uses the model's yield basis."""
     lower = prompt.lower()
-    m_val = re.search(
-        r"(?:실측\s*(?:수율|값)?|측정\s*(?:수율|값)?|실험\s*(?:수율|값)?|관측\s*(?:수율|값)?|observed|yield)\s*[:=]?\s*(\d+(?:\.\d+)?)\s*(?:wt%|mol%|%)?",
-        lower,
-    )
-    if not m_val:
-        m_val = re.search(r"(\d+(?:\.\d+)?)\s*(?:wt%|mol%|%)\s*(?:실측|측정|등록|저장|추가)", lower)
-    val = float(m_val.group(1)) if m_val else None
+    marker = r"(?:실측|측정|실험|관측|observed|measured|measurement)\s*(?:수율|값|yield)?"
+    amount = r"(?<![\d.,+\-−])([+\-−]?\s*\d+(?:\.\d+)?)\s*((?:[a-z]+|질량|중량|몰)?\s*[%％])"
+    matches = re.findall(marker + r"\s*[:=]?\s*" + amount, lower)
+    if not matches:
+        matches = re.findall(amount + r"\s*(?:실측|측정|observed|measured)", lower)
+    if len(matches) != 1 or len(re.findall(r"[%％]", lower)) != 1:
+        raise ValueError("모델과 비교하거나 등록할 실측 수율을 단위와 함께 한 건만 입력하세요 (예: 실측 수율 23.1 wt%).")
+    raw, unit = matches[0]
+    unit = re.sub(r"\s+", "", unit).replace("％", "%")
+    unit = {"질량%": "wt%", "중량%": "wt%", "mass%": "wt%", "몰%": "mol%", "mole%": "mol%"}.get(unit, unit)
+    if unit not in ("%", expected_unit):
+        raise ValueError(f"입력 단위({unit})와 모델의 수율 단위({expected_unit})가 다릅니다. 같은 기준으로 환산해 입력하세요.")
+    val = float(re.sub(r"\s+", "", raw).replace("−", "-"))
+    if not 0 <= val <= 100:
+        raise ValueError("실측 수율은 0~100 사이여야 합니다.")
 
     m_grp = re.search(r"(?:그룹|실험군|캠페인|group(?:_id)?)\s*[:=]?\s*([a-zA-Z0-9가-힣_\-]+)", prompt, re.IGNORECASE)
     if m_grp:
@@ -412,32 +440,51 @@ def execute_prompt(
     # ------------------------------------------------------------------
     # Intent 2: Record Measurement + Continual Self-Learning
     # ------------------------------------------------------------------
-    has_meas_kw = bool(re.search(r"실측|측정값|측정\s*데이터|실험값|관측값|데이터\s*(?:등록|추가|저장)", lower))
+    has_meas_kw = bool(re.search(r"실측|측정\s*(?:수율|값|데이터)|실험값|관측값|데이터\s*(?:등록|추가|저장)|\b(?:observed|measured|measurement)\b", lower))
     if has_meas_kw:
         if re.search(r"<[^>]+>", text):
             raise ValueError(
                 "예시 양식의 <실측값>·<실험군ID> 항목을 실제 측정 데이터와 실험군 ID로 바꾼 뒤 실행해 주세요."
             )
-        obs_val, group_id = _extract_observed_measurement(text)
         if not product_id:
             raise ValueError("실측 데이터를 등록할 화학 물질을 함께 말씀해 주세요 (예: '초산에틸 BR 75도 60분 실측 수율 <실측값>% 그룹 <실험군ID>로 등록하고 재학습해줘').")
-        if obs_val is None:
-            raise ValueError("등록할 실측 수율 숫자(%)를 찾지 못했습니다 (예: '실측 수율 23.1%').")
-
         spec = resolve_product(product_id)
-        req_rt = reactors[0] if reactors else (context.get("reactor_type") if context else None)
+        active = context if context and context.get("product_id") == spec.id else {}
+        req_rt = reactors[0] if reactors else active.get("reactor_type")
         rec = recommend_model(spec.id, reactor_type=req_rt, library=library)
         actions.append(f"recommend_model({spec.id}, reactor_type={req_rt or 'auto'})")
-        chosen = rec["recommended"]
+        chosen = next((c for c in rec["candidates"] if c["model_id"] == active.get("model_id")), rec["recommended"])
         model = get_model(chosen["model_id"])
+        target = measurement_target(spec.id, chosen["model_id"])
+        obs_val, group_id = _extract_observed_measurement(text, target.unit)
         schema = chosen["schema"]
         extracted_params = _extract_parameters_for_schema(text, schema)
-        merged_params = {**schema["defaults"], **extracted_params}
-
-        # Determine exact primary metric key by running schema/baseline once
-        baseline = model.predict(merged_params, schema.get("default_composition") or None, product_id=spec.id)
-        primary_key = baseline["primary_metric"]["key"]
-        primary_unit = baseline["primary_metric"]["unit"]
+        # Only carry over inputs for the same product and model.
+        inputs = active if active.get("model_id") == chosen["model_id"] else {}
+        merged_params = {**schema["defaults"], **(inputs.get("parameters") or {}), **extracted_params}
+        comp = inputs.get("composition") or schema.get("default_composition") or None
+        baseline = model.predict(merged_params, comp, product_id=spec.id)
+        pm = baseline["primary_metric"]
+        primary_key, primary_unit = pm["key"], pm["unit"]
+        if (primary_key, primary_unit) != (target.key, target.unit):
+            raise ValueError("실측 대상과 예측 지표가 일치하지 않습니다.")
+        if product_source == "local_gpu_llm" or not _measurement_write_requested(lower):
+            delta = obs_val - pm["value"]
+            return {
+                "intent": "compare_measurement",
+                "prompt": text,
+                "understood": {"product_id": spec.id, "model_id": chosen["model_id"],
+                               "parameters": baseline["parameters"], "unit": primary_unit},
+                "actions_taken": [*actions, f"predict({chosen['model_id']})"],
+                "reply_ko": (
+                    f"[{spec.name_ko} · {chosen['short_name']}] 실측 {obs_val:g} {primary_unit}, "
+                    f"물리 예측 {pm['value']:.2f} {primary_unit}, 차이(실측 − 예측) {delta:+.2f}%p. "
+                    "저장하거나 학습하지 않았습니다."
+                ),
+                "data": {"observed_value": obs_val, "physics_baseline_value": pm["value"],
+                         "difference_pct_points": delta, "unit": primary_unit},
+                "ui_action": None,
+            }
 
         row = {
             "product_id": spec.id,
@@ -448,7 +495,7 @@ def execute_prompt(
             "group_id": group_id,
             "source": f"prompt_user_measurement ({text[:80]})",
             "observed_date": date.today().isoformat(),
-            "yield_basis": "feed_wt_pct" if primary_unit == "wt%" else "molar_yield_pct",
+            "yield_basis": target.basis,
             "rights_confirmed": True,
             "use_for_training": True,
             "label": f"{spec.name_ko} · {chosen['short_name']} 프롬프트 실측 ({obs_val:.2f} {primary_unit})",
@@ -487,8 +534,14 @@ def execute_prompt(
     # ------------------------------------------------------------------
     # Intent 2.5: Verified Peer-Reviewed Literature Import/Train & Accuracy Report
     # ------------------------------------------------------------------
-    if re.search(r"(?:논문|문헌).*(?:불러|적재|가져|임포트|import).*(?:학습|훈련|train)|(?:공개\s*논문|검증된\s*논문).*(?:학습|재학습|훈련)", lower):
+    import_literature = re.search(
+        r"(?:논문|문헌).*(?:불러|적재|가져|임포트|import).*(?:학습|훈련|train)|"
+        r"(?:공개\s*논문|검증된\s*논문).*(?:학습|훈련)(?:해|시작|실행)|"
+        r"\b(?:load|import)\b.*\bliterature\b.*\b(?:train|retrain)\b", lower,
+    )
+    if import_literature and not _read_only(lower) and not re.search(r"상태|현황|방법|[?？]|\b(?:how|status)\b", lower):
         from .literature_training import import_and_train_literature_dataset
+        product_id = product_id if product_source == "prompt" else None
         res = import_and_train_literature_dataset(library, product_id=product_id)
         actions.append(f"import_and_train_literature_dataset(product_id={product_id or 'all'})")
         lines = []
@@ -535,7 +588,7 @@ def execute_prompt(
             lines.append(
                 f"- [{status_tag}] {ev['product_name_ko']} ({ev['model_short_name']}): "
                 f"물리 MAE {ev['baseline_mae']:.2f} → 보정 LOGO-CV MAE {ev['calibrated_logo_cv_mae']:.2f} {ev['unit']} "
-                f"({ev['relative_improvement_pct']:+.1f}%, {ev['distinct_conditions']}조건/{ev['independent_groups']}논문군{cov_str})"
+                f"({ev['relative_improvement_pct']:+.1f}%, {ev['distinct_conditions']}조건/{ev['independent_groups']}실험군{cov_str})"
             )
         return {
             "intent": "literature_accuracy_report",
@@ -544,7 +597,7 @@ def execute_prompt(
             "actions_taken": actions,
             "reply_ko": (
                 f"검증된 공개 논문 실측 데이터 {s.get('total_experimental_rows', 0)}건({s.get('unique_literature_sources', 0)}편) 기준 "
-                f"독립 논문 교차검증(LOGO-CV) 정확도 테스트 결과입니다 "
+                f"실험군별 교차검증(LOGO-CV) 정확도 테스트 결과입니다 "
                 f"(승인 {s.get('promoted_model_pairs', 0)}개 / 물리기준 유지 {s.get('kept_physics_baseline_pairs', 0)}개):\n"
                 + ("\n".join(lines) if lines else "해당 물질에 대한 논문 정확도 평가 결과가 없습니다.")
             ),
@@ -556,7 +609,7 @@ def execute_prompt(
     # Intent 3: Continual Self-Learning Status / Manual Retrain
     # ------------------------------------------------------------------
     if re.search(r"재학습|지속\s*학습|자체\s*학습|학습\s*실행|학습\s*상태|보정\s*모델|retrain|continual\s*learn", lower):
-        if re.search(r"실행|돌려|해줘|시작|업데이트|갱신|retrain|train", lower) and not re.search(r"상태|현황|알려|보여|status", lower):
+        if not _read_only(lower) and re.search(r"실행|돌려|해줘|시작|업데이트|갱신|retrain|train", lower) and not re.search(r"상태|현황|알려|보여|status", lower):
             if product_id:
                 spec = resolve_product(product_id)
                 req_rt = reactors[0] if reactors else None
@@ -609,7 +662,7 @@ def execute_prompt(
     # ------------------------------------------------------------------
     # Intent 4: Public Benchmarks Query
     # ------------------------------------------------------------------
-    if re.search(r"문헌|벤치마크|논문|benchmark|reference", lower):
+    if re.search(r"문헌|벤치마크|논문|benchmark|reference|literature", lower):
         req_rt = reactors[0] if reactors else None
         rows = list_benchmarks(product_id=product_id, reactor_type=req_rt)
         actions.append(f"list_benchmarks(product_id={product_id or 'all'}, reactor_type={req_rt or 'all'})")
@@ -661,7 +714,7 @@ def execute_prompt(
     # ------------------------------------------------------------------
     # Intent 6: Recommend Production Environment (Step 2)
     # ------------------------------------------------------------------
-    if re.search(r"어떤\s*(?:반응기|환경|공정)|생산\s*환경|환경\s*추천|반응기\s*추천|뭐가\s*좋아|추천해줘", lower) and len(reactors) < 2:
+    if re.search(r"어떤\s*(?:반응기|환경|공정)|생산\s*환경|환경\s*추천|반응기\s*추천|뭐가\s*좋아|추천해줘|\b(?:best|which|recommend(?:ed)?)\s+(?:a\s+)?reactor\b", lower) and len(reactors) < 2:
         env_data = get_production_environments(spec.id, library=library)
         actions.append(f"get_production_environments({spec.id})")
         return {
@@ -835,11 +888,7 @@ def execute_prompt(
             params = {**chosen["schema"]["defaults"], **extracted}
             res = model.predict(params, None, product_id=spec.id)
             res["benchmark_comparison"] = evaluate_against_benchmarks(res)
-            res["learned_estimate"] = (
-                service.learned_estimate(res)
-                if chosen["model_id"] == "naphtha_steam_cracking_pfr"
-                else apply_continual_calibration(library, res)
-            )
+            res["learned_estimate"] = platform_estimate(service, res)
             saved = library.save_process_simulation(
                 res, label=f"{spec.name_ko} · {model.short_name} (프롬프트 비교)", source="prompt_reactor_comparison"
             )
@@ -944,15 +993,7 @@ def execute_prompt(
     merged_params = {**schema["defaults"], **extracted_params}
     result = model.predict(merged_params, None, product_id=spec.id)
     result["benchmark_comparison"] = evaluate_against_benchmarks(result)
-    if chosen["model_id"] == "naphtha_steam_cracking_pfr":
-        legacy_est = service.learned_estimate(result)
-        if legacy_est.get("status") == "applied":
-            result["learned_estimate"] = legacy_est
-        else:
-            cont_est = apply_continual_calibration(library, result)
-            result["learned_estimate"] = cont_est if cont_est.get("status") in ("applied", "out_of_domain") else legacy_est
-    else:
-        result["learned_estimate"] = apply_continual_calibration(library, result)
+    result["learned_estimate"] = platform_estimate(service, result)
     from .aspen_tools import enrich_hmb_and_utilities
     result["hmb_analysis"] = enrich_hmb_and_utilities(result)
     saved = library.save_process_simulation(
@@ -970,7 +1011,9 @@ def execute_prompt(
     bc = result["benchmark_comparison"]
     le = result["learned_estimate"]
     cal_line = ""
-    if le.get("status") == "applied":
+    if le.get("status") == "applied" and le.get("estimated_yields"):
+        cal_line = f"\n▶ 나프타 실측 보정 추정: {le['estimated_yields'][pm['key']]:.2f} {pm['unit']}"
+    elif le.get("status") == "applied":
         cal_line = (
             f"\n▶ 지속 학습 보정 추정(v{le['version']}): {le['calibrated_value']:.2f} {le['unit']} "
             f"(물리 대비 잔차 보정 {le['residual_correction']:+.2f}, LOGO-CV MAE {le['validation']['candidate_mae']:.3f})"
