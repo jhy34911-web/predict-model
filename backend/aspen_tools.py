@@ -24,10 +24,11 @@ from typing import Any
 import numpy as np
 from scipy.optimize import brentq
 
-from .continual_learning import apply_continual_calibration
+from .learning_service import platform_estimate
 from .model_selector import recommend_model, resolve_product
 from .naphtha_model import SimulationBudgetExceeded
 from .process_models import (
+    ATOMIC_WEIGHTS,
     EBDH_SPECIES,
     MEOH_SPECIES,
     NH3_SPECIES,
@@ -40,6 +41,7 @@ from .process_models import (
     get_model,
     molecular_weight,
 )
+from .product_basis import FEED_KEYS, product_mass
 from .public_benchmarks import evaluate_against_benchmarks
 
 # NIST Chemistry WebBook standard enthalpies of formation at 298.15 K (kJ/mol).
@@ -197,6 +199,13 @@ def _label_for_species(species: str) -> str:
     return SPECIES_LABELS.get(species) or _NAPHTHA_SURROGATE_LABELS.get(species) or species
 
 
+def _target_species(result: dict[str, Any]) -> tuple[str, ...]:
+    # The EB models report benzene + toluene. Naphtha's BTX metric is benzene alone.
+    if result["primary_metric"]["key"] == "btx_yield_pct":
+        return ("C6H6", "C7H8")
+    return (PRODUCT_PRIMARY_SPECIES[result["product_id"]],)
+
+
 def _is_batch_result(result: dict[str, Any]) -> bool:
     rt = str(result.get("reactor_type") or "").upper()
     params = result.get("parameters") or {}
@@ -205,7 +214,7 @@ def _is_batch_result(result: dict[str, Any]) -> bool:
 
 def _get_feed_basis_kg_h(result: dict[str, Any]) -> float:
     params = result.get("parameters") or {}
-    for key in ("feed_rate_kg_h", "eo_feed_kg_h", "initial_charge_kg", "initial_eo_kg", "initial_propane_kg", "initial_syngas_kg"):
+    for key in FEED_KEYS:
         if key in params and isinstance(params[key], (int, float)) and params[key] > 0:
             return float(params[key])
     bal = result.get("balance") or {}
@@ -301,8 +310,8 @@ def _reconstruct_outlet_kg_h(result: dict[str, Any], inlet_kmol_h: dict[str, flo
     bal = result.get("balance") or {}
     total_out_kg_h = float(bal.get("outlet_mass_kg_h") or bal.get("wet_outlet_mass_kg_h") or 0.0)
 
-    if model_id == "naphtha_steam_cracking_pfr":
-        rows = result.get("species") or []
+    if model_id in {"naphtha_steam_cracking_pfr", "ethane_steam_cracking_pfr"}:
+        rows = result["species"]
         outlet = {str(r["species"]): float(r["mass_flow_kg_h"]) for r in rows if float(r.get("mass_flow_kg_h") or 0.0) > 0}
         return outlet
 
@@ -342,7 +351,6 @@ def _available_target_metrics(result: dict[str, Any]) -> list[dict[str, str]]:
 def enrich_hmb_and_utilities(result: dict[str, Any]) -> dict[str, Any]:
     """Compute full Aspen-style HMB stream table, heat duty, and utility KPIs."""
     model_id = str(result.get("model_id") or "")
-    product_id = str(result.get("product_id") or "")
     is_batch = _is_batch_result(result)
     mass_unit = "kg/batch" if is_batch else "kg/h"
 
@@ -359,16 +367,18 @@ def enrich_hmb_and_utilities(result: dict[str, Any]) -> dict[str, Any]:
     total_in_kg = sum(inlet_kg_h.values())
     total_out_kg = sum(outlet_kg_h.values())
 
+    species_mw = {row["species"]: row["molecular_weight"] for row in result.get("species", [])
+                  if row.get("molecular_weight")}
     outlet_kmol_h: dict[str, float] = {}
     for sp in all_species:
-        mw = _safe_mw(sp)
+        mw = species_mw.get(sp) or _safe_mw(sp)
         outlet_kmol_h[sp] = (outlet_kg_h.get(sp, 0.0) / mw) if mw > 0 else 0.0
     total_in_kmol = sum(inlet_kmol_h.values())
     total_out_kmol = sum(outlet_kmol_h.values())
 
     stream_table = []
     for sp in all_species:
-        mw = _safe_mw(sp)
+        mw = species_mw.get(sp) or _safe_mw(sp)
         in_kg = inlet_kg_h.get(sp, 0.0)
         out_kg = outlet_kg_h.get(sp, 0.0)
         in_kmol = inlet_kmol_h.get(sp, 0.0)
@@ -429,13 +439,9 @@ def enrich_hmb_and_utilities(result: dict[str, Any]) -> dict[str, Any]:
         regime, regime_ko = "exothermic", "발열 (냉각·열회수)"
 
     # Target product rate, feed intensity, annual capacity, utility intensity, direct CO2 intensity
-    prod_sp = PRODUCT_PRIMARY_SPECIES.get(product_id, "")
-    product_rate_kg = outlet_kg_h.get(prod_sp, 0.0)
-    if product_rate_kg <= 0 and model_id == "naphtha_steam_cracking_pfr":
-        pm_val = float((result.get("primary_metric") or {}).get("value") or 0.0)
-        product_rate_kg = _get_feed_basis_kg_h(result) * pm_val / 100.0
-
+    prod_sp = "+".join(_target_species(result))
     feed_basis_kg = _get_feed_basis_kg_h(result)
+    product_rate_kg = product_mass(result, feed_basis_kg)
     feed_to_product = (feed_basis_kg / product_rate_kg) if (product_rate_kg > 1e-6 and feed_basis_kg > 0) else None
     annual_kt_yr = (product_rate_kg * 8000.0 / 1e6) if (not is_batch and product_rate_kg > 0) else None
 
@@ -460,7 +466,7 @@ def enrich_hmb_and_utilities(result: dict[str, Any]) -> dict[str, Any]:
         "total_inlet_kmol_h": total_in_kmol,
         "total_outlet_kmol_h": total_out_kmol,
         "product_species": prod_sp,
-        "product_label": _label_for_species(prod_sp) if prod_sp else product_id,
+        "product_label": "벤젠 + 톨루엔" if prod_sp == "C6H6+C7H8" else _label_for_species(prod_sp),
         "product_rate_kg_h": product_rate_kg,
         "product_capacity_kt_yr": annual_kt_yr,
         "feed_basis_kg_h": feed_basis_kg,
@@ -478,46 +484,38 @@ def enrich_hmb_and_utilities(result: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _apply_coupled_constraints(
+def _design_spec_bounds(
     model_id: str,
     params: dict[str, Any],
-    schema: dict[str, Any],
-    manipulated_var: str | None = None,
-) -> dict[str, Any]:
-    """Keep paired parameters (T_in <= T_out, P + dP <= max) physically valid during scans."""
-    out = dict(params)
-    bounds = schema.get("bounds") or {}
-    if "inlet_temperature_c" in out and "cot_c" in out:
-        if out["inlet_temperature_c"] > out["cot_c"]:
-            if manipulated_var == "cot_c":
-                out["inlet_temperature_c"] = max(bounds["inlet_temperature_c"]["min"], out["cot_c"] - 10.0)
-            else:
-                out["cot_c"] = min(bounds["cot_c"]["max"], out["inlet_temperature_c"] + 10.0)
-    if "inlet_temperature_c" in out and "outlet_temperature_c" in out:
-        if out["inlet_temperature_c"] > out["outlet_temperature_c"]:
-            if manipulated_var == "outlet_temperature_c":
-                out["inlet_temperature_c"] = max(bounds["inlet_temperature_c"]["min"], out["outlet_temperature_c"] - 10.0)
-            else:
-                out["outlet_temperature_c"] = min(bounds["outlet_temperature_c"]["max"], out["inlet_temperature_c"] + 10.0)
-    if model_id in ("naphtha_steam_cracking_pfr", "ethane_steam_cracking_pfr"):
-        if "pressure_bar" in out and "pressure_drop_bar" in out:
-            if out["pressure_bar"] + out["pressure_drop_bar"] > 10.0:
-                out["pressure_drop_bar"] = max(0.0, 10.0 - out["pressure_bar"])
-    return out
+    variable: str,
+    lo: float,
+    hi: float,
+) -> tuple[float, float]:
+    """Intersect the search interval with constraints. Never move a fixed input."""
+    if model_id in {"naphtha_steam_cracking_pfr", "ethane_steam_cracking_pfr", "smr_kinetics_pfr"}:
+        outlet = "cot_c" if "cot_c" in params else "outlet_temperature_c"
+        if variable == outlet:
+            lo = max(lo, float(params["inlet_temperature_c"]))
+        elif variable == "inlet_temperature_c":
+            hi = min(hi, float(params[outlet]))
+    if model_id == "naphtha_steam_cracking_pfr":
+        if variable == "pressure_bar":
+            hi = min(hi, 10.0 - float(params["pressure_drop_bar"]))
+        elif variable == "pressure_drop_bar":
+            hi = min(hi, 10.0 - float(params["pressure_bar"]))
+    gas_fractions = ("h2_mole_pct", "co_mole_pct", "co2_mole_pct")
+    if model_id.startswith("methanol_synthesis") and variable in gas_fractions:
+        hi = min(hi, 100.0 - sum(float(params[k]) for k in gas_fractions if k != variable))
+    if lo > hi:
+        raise ValueError("고정 운전 조건을 유지하면서 조작 변수를 탐색할 수 있는 범위가 없습니다.")
+    return lo, hi
 
 
 def _attach_prediction_context(service, result: dict[str, Any]) -> dict[str, Any]:
     """Attach benchmark comparison, continual calibration, and HMB utilities."""
     result["benchmark_comparison"] = evaluate_against_benchmarks(result)
-    if result.get("model_id") == "naphtha_steam_cracking_pfr" and service is not None:
-        legacy_est = service.learned_estimate(result)
-        if legacy_est.get("status") == "applied":
-            result["learned_estimate"] = legacy_est
-        else:
-            cont_est = apply_continual_calibration(service.library, result)
-            result["learned_estimate"] = cont_est if cont_est.get("status") in ("applied", "out_of_domain") else legacy_est
-    elif service is not None:
-        result["learned_estimate"] = apply_continual_calibration(service.library, result)
+    if service is not None:
+        result["learned_estimate"] = platform_estimate(service, result)
     result["hmb_analysis"] = enrich_hmb_and_utilities(result)
     return result
 
@@ -563,6 +561,13 @@ def solve_design_spec(
     ):
         raise ValueError("고정 코일 형상 모드에서는 체류시간이 계산 결과입니다. 유량(feed_rate_kg_h)이나 COT(cot_c)를 조작 변수로 선택하세요.")
 
+    if (
+        selected_model_id == "naphtha_steam_cracking_pfr"
+        and manipulated_variable == "coil_length_m"
+        and base_params.get("reactor_basis") == "residence_time"
+    ):
+        raise ValueError("체류시간 고정 모드에서는 코일 길이가 계산 결과입니다. 체류시간을 조작 변수로 선택하세요.")
+
     if not math.isfinite(target_value):
         raise ValueError("목표값은 유한한 숫자여야 합니다.")
     if not math.isfinite(tolerance) or tolerance <= 0:
@@ -577,6 +582,7 @@ def solve_design_spec(
     if lo < schema_lo or hi > schema_hi:
         raise ValueError(f"{manipulated_variable} 탐색 범위는 허용 한계({schema_lo:g}~{schema_hi:g}) 안이어야 합니다.")
 
+    lo, hi = _design_spec_bounds(selected_model_id, base_params, manipulated_variable, lo, hi)
     field_meta = next((f for f in schema.get("parameter_fields", []) if f["key"] == manipulated_variable), None)
     var_label = field_meta["label"] if field_meta else manipulated_variable
     var_unit = field_meta["unit"] if field_meta else ""
@@ -590,18 +596,13 @@ def solve_design_spec(
 
     def evaluate(x_val: float) -> tuple[float, dict[str, Any]]:
         nonlocal chosen_metric_key, metric_label, metric_unit
-        if time.monotonic() - started > max_runtime_s:
-            raise SimulationBudgetExceeded(max_runtime_s, time.monotonic() - started)
-        x_key = round(float(x_val), 8)
+        x_key = float(x_val)
         if x_key in cache:
             res = cache[x_key]
         else:
-            p_try = _apply_coupled_constraints(
-                selected_model_id,
-                {**base_params, manipulated_variable: float(x_val)},
-                schema,
-                manipulated_var=manipulated_variable,
-            )
+            if time.monotonic() - started > max_runtime_s:
+                raise SimulationBudgetExceeded(max_runtime_s, time.monotonic() - started)
+            p_try = {**base_params, manipulated_variable: x_key}
             res = model.predict(p_try, composition, product_id=spec.id)
             cache[x_key] = res
         if chosen_metric_key is None:
@@ -633,7 +634,7 @@ def solve_design_spec(
 
     # Step 1: Upfront feasibility envelope scan (solves Aspen's blind-guess frustration).
     n_scan = 5 if selected_model_id == "naphtha_steam_cracking_pfr" else 7
-    scan_xs = np.linspace(lo, hi, n_scan)
+    scan_xs = np.linspace(lo, hi, n_scan) if lo < hi else [lo]
     scan_points: list[tuple[float, float, dict[str, Any]]] = []
     budget_hit = False
     for xv in scan_xs:
@@ -684,23 +685,25 @@ def solve_design_spec(
         if bracket is None:
             best_x, best_y, best_res = closest_pt
             status = "partial" if budget_hit else "unattainable_target"
-            if target_value > max_pt[1]:
+            if budget_hit:
+                summary_ko = f"탐색 시간이 초과되어 목표 달성 여부를 확인하지 못했습니다. 가장 근접한 값은 {best_y:.3f} {metric_unit}입니다."
+            elif target_value > max_pt[1]:
                 summary_ko = (
-                    f"목표 미달(물리/범위 상한): 탐색 범위({lo:g}~{hi:g} {var_unit})에서 달성 가능한 최대 {metric_label}은 "
+                    f"목표 미달(탐색 상한): 고정 조건을 유지한 탐색 구간({lo:g}~{hi:g} {var_unit})에서 확인한 최대 {metric_label}은 "
                     f"{max_pt[1]:.2f} {metric_unit} ({var_label}={max_pt[0]:g})입니다. "
-                    f"목표값 {target_value:.2f} {metric_unit}은 열역학 평형 한계 또는 탐색 범위 밖입니다."
+                    f"목표값 {target_value:.2f} {metric_unit}에 도달하는 해를 찾지 못했습니다."
                 )
             elif target_value < min_pt[1]:
                 summary_ko = (
-                    f"목표 하회(하한 초과): 탐색 범위({lo:g}~{hi:g} {var_unit})의 최소 {metric_label}은 "
+                    f"목표 미달(탐색 하한): 고정 조건을 유지한 탐색 구간({lo:g}~{hi:g} {var_unit})에서 확인한 최소 {metric_label}은 "
                     f"{min_pt[1]:.2f} {metric_unit} ({var_label}={min_pt[0]:g})입니다. "
-                    f"목표값 {target_value:.2f} {metric_unit}보다 높은 값만 구현됩니다."
+                    f"목표값 {target_value:.2f} {metric_unit}에 도달하는 해를 찾지 못했습니다."
                 )
             else:
                 summary_ko = f"탐색 시간 예산 내에서 목표 구간을 찾지 못했습니다. 가장 근접한 값은 {best_y:.2f} {metric_unit} ({var_label}={best_x:g})입니다."
         else:
             (bx1, _), (bx2, _) = bracket
-            xtol = max((hi - lo) * 1e-4, 1e-4)
+            xtol = max((hi - lo) * 1e-10, 1e-12)
 
             def f_root(x_val: float) -> float:
                 yv, _ = evaluate(x_val)
@@ -712,9 +715,10 @@ def solve_design_spec(
                 sol_y, best_res = evaluate(sol_x)
                 trace[-1]["phase"] = "solution"
                 best_x, best_y = sol_x, sol_y
-                status = "converged" if abs(best_y - target_value) <= max(tolerance, 0.15) else "partial"
+                status = "converged" if abs(best_y - target_value) <= tolerance else "partial"
+                conclusion = "수렴 완료" if status == "converged" else "허용 오차 미충족"
                 summary_ko = (
-                    f"수렴 완료 ({len(trace)}회 평가): {var_label} = {best_x:.3f} {var_unit}에서 "
+                    f"{conclusion} ({len(trace)}회 평가): {var_label} = {best_x:.3f} {var_unit}에서 "
                     f"{metric_label} = {best_y:.2f} {metric_unit} (목표 {target_value:.2f}, 잔차 {best_y - target_value:+.4f})."
                 )
             except (SimulationBudgetExceeded, ValueError, RuntimeError):
@@ -747,7 +751,7 @@ def solve_design_spec(
         "achieved_value": float(best_y),
         "residual_error": float(best_y - target_value),
         "tolerance": float(tolerance),
-        "suggested_target": round(float(suggested_val), 2),
+        "suggested_target": float(suggested_val),
         "achievable_range": achievable_range,
         "iterations": len(trace),
         "trace": trace,
@@ -917,6 +921,23 @@ def run_case_study_2d(
     }
 
 
+def _element_mass_fractions(model, species_list: list[str]) -> dict[str, np.ndarray]:
+    """Element kg per species kg, using the solver's own mechanism for cracking."""
+    if model.model_id in {"naphtha_steam_cracking_pfr", "ethane_steam_cracking_pfr"}:
+        gas = model._ensure_model().gas if model.model_id == "naphtha_steam_cracking_pfr" else model.gas
+        indices = [gas.species_index(sp) for sp in species_list]
+        weights = gas.molecular_weights[indices]
+        return {
+            el: gas.atomic_weight(el) * np.array([gas.n_atoms(i, el) for i in indices]) / weights
+            for el in gas.element_names
+        }
+    elements = sorted({el for sp in species_list for el in SPECIES_FORMULAS[sp]})
+    return {
+        el: ATOMIC_WEIGHTS[el] * np.array([SPECIES_FORMULAS[sp].get(el, 0) / molecular_weight(sp) for sp in species_list])
+        for el in elements
+    }
+
+
 def _solve_steady_recycle_once(
     *,
     species_list: list[str],
@@ -924,11 +945,10 @@ def _solve_steady_recycle_once(
     single_in_kg_h: dict[str, float],
     single_out_kg_h: dict[str, float],
     limiting_sp: str,
-    product_sp: str,
+    product_indices: list[int],
     sep_eff_frac: float,
     purge_frac: float,
-    max_iter: int = 600,
-    tol: float = 1e-10,
+    element_fractions: dict[str, np.ndarray],
 ) -> dict[str, Any]:
     """Solve linear steady-state component mass balance for MIX -> R-101 -> SEP -> TEE."""
     n = len(species_list)
@@ -938,67 +958,76 @@ def _solve_steady_recycle_once(
     s_out = np.array([single_out_kg_h.get(sp, 0.0) for sp in species_list], dtype=float)
 
     lim_i = idx[limiting_sp]
-    prod_i = idx[product_sp]
     if s_in[lim_i] <= 1e-12:
         raise ValueError(f"한계 반응물 '{limiting_sp}'의 유입 유량이 0입니다.")
 
-    x_sp = max(0.0, min(1.0, (s_in[lim_i] - s_out[lim_i]) / s_in[lim_i]))
-    delta_lim = s_in[lim_i] - s_out[lim_i]
+    # Keep the single-pass reaction vector intact, including co-reactants.
+    delta = s_out - s_in
+    x_sp = -delta[lim_i] / s_in[lim_i]
+    if not 0 < x_sp <= 1 or f_fresh[lim_i] <= 0:
+        raise ValueError("기준 반응물이 단일 통과에서 소비되지 않아 재순환을 계산할 수 없습니다.")
 
-    # Normalized stoichiometric production/consumption coefficients per kg of limiting reactant reacted.
-    if delta_lim > 1e-12:
-        stoich_per_lim = (s_out - s_in) / delta_lim
-    else:
-        stoich_per_lim = np.zeros(n, dtype=float)
-
-    # Separation recovery vector: target product goes to S-103 Product Stream with efficiency sep_eff;
-    # all other unreacted reactants / byproducts / inerts exit via S-104 Overhead to TEE-101.
+    # At steady state, escape * outlet = fresh + extent * delta.
+    # The reference conversion fixes the requested extent. No consumed species
+    # may leave the whole loop at a negative rate, even at very small purges.
     sep_to_product = np.zeros(n, dtype=float)
-    sep_to_product[prod_i] = sep_eff_frac
+    sep_to_product[product_indices] = sep_eff_frac
+    escape = sep_to_product + (1.0 - sep_to_product) * purge_frac
+    requested = f_fresh[lim_i] / (s_in[lim_i] * (escape[lim_i] + (1 - escape[lim_i]) * x_sp))
+    consumed = np.flatnonzero(delta < 0)
+    limits = f_fresh[consumed] / -delta[consumed]
+    binding = int(np.argmin(limits))
+    extent = min(requested, limits[binding])
+    constraint = species_list[consumed[binding]] if requested > extent * (1 + 1e-12) else None
 
-    # Fixed-point iteration on tear stream S-106 Recycle
-    recycle = np.zeros(n, dtype=float)
-    converged = False
-    iters = 0
-    for it in range(1, max_iter + 1):
-        iters = it
-        inlet = f_fresh + recycle
-        reacted_lim = x_sp * inlet[lim_i]
-        reactor_out = np.maximum(0.0, inlet + stoich_per_lim * reacted_lim)
-        # Preserve exact total mass in case clamping touched a tiny trace species
-        in_tot = float(inlet.sum())
-        out_tot = float(reactor_out.sum())
-        if out_tot > 0 and abs(out_tot - in_tot) / max(in_tot, 1e-12) > 1e-12:
-            reactor_out *= in_tot / out_tot
-        overhead = reactor_out * (1.0 - sep_to_product)
-        next_recycle = overhead * (1.0 - purge_frac)
-        rel_diff = float(np.max(np.abs(next_recycle - recycle))) / max(float(f_fresh.sum()), 1e-12)
-        recycle = 0.7 * next_recycle + 0.3 * recycle
-        if rel_diff < tol:
-            recycle = next_recycle
-            converged = True
-            break
-
-    inlet = f_fresh + recycle
-    reacted_lim = x_sp * inlet[lim_i]
-    reactor_out = np.maximum(0.0, inlet + stoich_per_lim * reacted_lim)
+    fresh_total = float(f_fresh.sum())
+    net_exit = f_fresh + extent * delta
+    if np.any(net_exit < -1e-12 * fresh_total) or not np.isfinite(net_exit).all():
+        raise ValueError("재순환 계산에서 유효하지 않은 성분 유량이 발생했습니다.")
+    # Only roundoff at a fully depleted reactant may be negative.
+    reactor_out = np.maximum(net_exit, 0.0) / escape
     product_stream = reactor_out * sep_to_product
     overhead = reactor_out * (1.0 - sep_to_product)
     purge_stream = overhead * purge_frac
     recycle_final = overhead * (1.0 - purge_frac)
+    inlet = f_fresh + recycle_final
 
-    fresh_total = float(f_fresh.sum())
-    exit_total = float(product_stream.sum() + purge_stream.sum())
-    bal_err_pct = 100.0 * (exit_total - fresh_total) / fresh_total if fresh_total > 0 else 0.0
+    # Verify one full pass and the external mass and atom balances. Do not
+    # normalize away a nonphysical answer or include it in the trade-off curve.
+    actual_extent = min(inlet[lim_i] / s_in[lim_i], np.min(inlet[consumed] / -delta[consumed]))
+    if not np.allclose(reactor_out, inlet + actual_extent * delta, rtol=1e-10, atol=1e-10 * fresh_total):
+        raise ValueError("재순환 유량이 반응기 성분수지와 일치하지 않습니다.")
+    exit_flows = product_stream + purge_stream
+    bal_err_pct = 100.0 * (float(exit_flows.sum()) - fresh_total) / fresh_total
+    if not math.isfinite(bal_err_pct) or abs(bal_err_pct) > 1e-4:
+        raise ValueError("재순환 루프 질량수지 오차가 허용 한계를 초과했습니다.")
+    element_errors, element_residuals = {}, {}
+    for element, coeff in element_fractions.items():
+        before, after = float(coeff @ f_fresh), float(coeff @ exit_flows)
+        residual = after - before
+        # No inlet atoms means no relative element denominator. Report the
+        # residual against total feed and limit solver traces to both 1 ppt
+        # of feed mass and 10 micrograms/hour, including after recycle.
+        error_pct = 100.0 * residual / (before if before > 0 else fresh_total)
+        trace_exceeded = before == 0 and abs(residual) > min(1e-8, 1e-12 * fresh_total)
+        if not math.isfinite(error_pct) or abs(error_pct) > 1e-4 or trace_exceeded:
+            raise ValueError(f"재순환 루프의 {element} 원소수지 오차가 허용 한계를 초과했습니다.")
+        element_errors[element] = error_pct
+        element_residuals[element] = residual
 
     # Limiting reactant overall conversion = (fresh_lim - purge_lim - prod_lim) / fresh_lim
     overall_conv_pct = 100.0 * (f_fresh[lim_i] - purge_stream[lim_i] - product_stream[lim_i]) / f_fresh[lim_i]
-    single_yield_wt_pct = 100.0 * s_out[prod_i] / float(s_in.sum()) if s_in.sum() > 0 else 0.0
-    overall_yield_wt_pct = 100.0 * product_stream[prod_i] / fresh_total if fresh_total > 0 else 0.0
+    recovered_mass = float(product_stream[product_indices].sum())
+    single_yield_wt_pct = 100.0 * s_out[product_indices].sum() / float(s_in.sum()) if s_in.sum() > 0 else 0.0
+    overall_yield_wt_pct = 100.0 * recovered_mass / fresh_total if fresh_total > 0 else 0.0
     r_f_ratio = float(recycle_final.sum()) / fresh_total if fresh_total > 0 else 0.0
 
     # Inert accumulation factor (ratio of inert mass fraction in reactor inlet vs fresh feed)
-    inert_candidates = [sp for sp in ("Ar", "CH4", "N2") if sp in idx and sp != limiting_sp and f_fresh[idx[sp]] > 1e-9]
+    inert_candidates = [
+        sp for sp in ("Ar", "CH4", "N2")
+        if sp in idx and sp != limiting_sp and f_fresh[idx[sp]] > 1e-9
+        and math.isclose(s_out[idx[sp]], s_in[idx[sp]], rel_tol=1e-8)
+    ]
     inert_buildup_factor = None
     inert_species = None
     if inert_candidates:
@@ -1009,8 +1038,11 @@ def _solve_steady_recycle_once(
         inert_buildup_factor = y_inlet / y_fresh if y_fresh > 0 else None
 
     return {
-        "converged": converged,
-        "iterations": iters,
+        "converged": True,
+        "iterations": 1,
+        "constraining_reactant": constraint,
+        "loop_element_errors_pct": element_errors,
+        "loop_element_residuals_kg_h": element_residuals,
         "single_pass_conversion_pct": 100.0 * x_sp,
         "overall_conversion_pct": float(overall_conv_pct),
         "single_pass_yield_pct": float(single_yield_wt_pct),
@@ -1020,7 +1052,7 @@ def _solve_steady_recycle_once(
         "inert_buildup_factor": float(inert_buildup_factor) if inert_buildup_factor is not None else None,
         "loop_mass_balance_error_pct": float(bal_err_pct),
         "purge_loss_kg_h": float(purge_stream.sum()),
-        "product_recovery_kg_h": float(product_stream[prod_i]),
+        "product_recovery_kg_h": recovered_mass,
         "streams": {
             "S-101": f_fresh,
             "S-102": inlet,
@@ -1072,12 +1104,14 @@ def solve_recycle_loop(
         reverse=True,
     )
 
-    product_sp = PRODUCT_PRIMARY_SPECIES.get(spec.id, "")
-    if not product_sp or product_sp not in species_list:
-        raise ValueError(f"주 생성물 화학종({product_sp})을 출구 스트림에서 찾을 수 없습니다.")
+    targets = _target_species(res)
+    for sp in targets:
+        if sp not in species_list:
+            raise ValueError(f"주 생성물 화학종({sp})을 출구 스트림에서 찾을 수 없습니다.")
+    product_indices = [species_list.index(sp) for sp in targets]
 
     limiting_sp = LIMITING_REACTANT_MAP.get(selected_model_id)
-    if not limiting_sp or limiting_sp not in single_in_kg_h:
+    if not limiting_sp or single_in_kg_h.get(limiting_sp, 0.0) <= single_out_kg_h.get(limiting_sp, 0.0):
         consumed = [
             (sp, single_in_kg_h.get(sp, 0.0) - single_out_kg_h.get(sp, 0.0))
             for sp in species_list
@@ -1089,35 +1123,31 @@ def solve_recycle_loop(
 
     sep_eff = separation_efficiency_pct / 100.0
     purge_f = purge_fraction_pct / 100.0
-    solved = _solve_steady_recycle_once(
-        species_list=species_list,
-        fresh_kg_h=single_in_kg_h,
-        single_in_kg_h=single_in_kg_h,
-        single_out_kg_h=single_out_kg_h,
-        limiting_sp=limiting_sp,
-        product_sp=product_sp,
-        sep_eff_frac=sep_eff,
-        purge_frac=purge_f,
-    )
+    element_fractions = _element_mass_fractions(model, species_list)
 
-    # Instant purge trade-off curve (answers "what happens if I drop purge from 10% to 2%?")
-    purge_sweep_vals = [1.0, 2.0, 5.0, 10.0, 20.0, 40.0, 100.0]
-    if purge_fraction_pct not in purge_sweep_vals:
-        purge_sweep_vals = sorted(set(purge_sweep_vals + [round(purge_fraction_pct, 2)]))
-    purge_curve = []
-    for pv in purge_sweep_vals:
-        ps = _solve_steady_recycle_once(
+    def solve_at_purge(purge: float) -> dict[str, Any]:
+        return _solve_steady_recycle_once(
             species_list=species_list,
             fresh_kg_h=single_in_kg_h,
             single_in_kg_h=single_in_kg_h,
             single_out_kg_h=single_out_kg_h,
             limiting_sp=limiting_sp,
-            product_sp=product_sp,
+            product_indices=product_indices,
             sep_eff_frac=sep_eff,
-            purge_frac=pv / 100.0,
+            purge_frac=purge,
+            element_fractions=element_fractions,
         )
+
+    solved = solve_at_purge(purge_f)
+
+    # Instant purge trade-off curve (answers "what happens if I drop purge from 10% to 2%?")
+    purge_sweep_vals = [1.0, 2.0, 5.0, 10.0, 20.0, 40.0, 100.0]
+    purge_curve = []
+    for pv in sorted(set(purge_sweep_vals + [purge_fraction_pct])):
+        ps = solved if pv == purge_fraction_pct else solve_at_purge(pv / 100.0)
         purge_curve.append({
             "purge_fraction_pct": pv,
+            "constraining_reactant": ps["constraining_reactant"],
             "overall_conversion_pct": ps["overall_conversion_pct"],
             "overall_yield_pct": ps["overall_yield_pct"],
             "recycle_to_fresh_ratio": ps["recycle_to_fresh_ratio"],
@@ -1127,7 +1157,6 @@ def solve_recycle_loop(
     def _stream_obj(code: str, name_ko: str, vec: np.ndarray) -> dict[str, Any]:
         tot_kg = float(vec.sum())
         lim_idx = species_list.index(limiting_sp)
-        prod_idx = species_list.index(product_sp)
         top_comps = [
             {
                 "species": sp,
@@ -1143,7 +1172,7 @@ def solve_recycle_loop(
             "name_ko": name_ko,
             "total_mass_kg_h": tot_kg,
             "limiting_kg_h": float(vec[lim_idx]),
-            "product_kg_h": float(vec[prod_idx]),
+            "product_kg_h": float(vec[product_indices].sum()),
             "components": top_comps,
         }
 
@@ -1170,8 +1199,11 @@ def solve_recycle_loop(
         warnings.append(
             f"재순환비(R/F)가 {solved['recycle_to_fresh_ratio']:.1f}으로 매우 높습니다. 실제 플랜트에서는 압축기 동력과 반응기 크기 제한을 검토해야 합니다."
         )
-    if not solved["converged"]:
-        warnings.append("반복 한도 내 완전 수렴하지 않아 최종 근사 상태를 표시했습니다. 퍼지율을 소폭 높여 재실행해 보세요.")
+    if solved["constraining_reactant"]:
+        warnings.append(
+            f"{solved['constraining_reactant']} 공급량이 반응량을 제한합니다. "
+            "표시된 전환율은 해당 성분을 전량 소비하는 경우의 상한입니다."
+        )
 
     summary_ko = (
         f"재순환 루프 계산 완료 (분리효율 {separation_efficiency_pct:g}%, 퍼지율 {purge_fraction_pct:g}%): "
@@ -1180,14 +1212,17 @@ def solve_recycle_loop(
     )
 
     return {
-        "status": "converged" if solved["converged"] else "partial",
+        "status": "converged",
+        "constraining_reactant": solved["constraining_reactant"],
+        "loop_element_errors_pct": solved["loop_element_errors_pct"],
+        "loop_element_residuals_kg_h": solved["loop_element_residuals_kg_h"],
         "product_id": spec.id,
         "model_id": selected_model_id,
         "reactor_type": res.get("reactor_type"),
         "limiting_reactant": limiting_sp,
         "limiting_label": _label_for_species(limiting_sp),
-        "product_species": product_sp,
-        "product_label": _label_for_species(product_sp),
+        "product_species": hmb["product_species"],
+        "product_label": hmb["product_label"],
         "separation_efficiency_pct": float(separation_efficiency_pct),
         "purge_fraction_pct": float(purge_fraction_pct),
         "single_pass_conversion_pct": solved["single_pass_conversion_pct"],
@@ -1205,7 +1240,7 @@ def solve_recycle_loop(
         "purge_curve": purge_curve,
         "warnings": warnings,
         "modeling_note": (
-            "단일 통과 반응기의 한계 반응물 전환율·화학량론 선택도를 일정하게 유지한 정상상태 성분별 질량수지 근사(Tear-Stream 수렴)입니다. "
+            "단일 통과 전환율과 반응 비율을 바탕으로 모든 반응물의 공급량을 고려해 정상상태 성분수지를 계산합니다. "
             "불활성 누적이나 조성 변화에 따른 반응속도식 재적분 및 기액평형 분리탑(Flash/Distillation) 에너지수지는 포함하지 않습니다."
         ),
         "elapsed_s": time.monotonic() - started,

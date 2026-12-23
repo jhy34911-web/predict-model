@@ -34,6 +34,7 @@ from .process_models import (
     SMR_SPECIES,
     SPECIES_FORMULAS,
     SPECIES_LABELS,
+    _TrainStage,
     _build_product_table,
     _check_balance,
     _ebdh_kp_bar,
@@ -168,7 +169,8 @@ class PropaneDehydrogenationCSTRModel:
             ],
         }
 
-    def predict(self, parameters=None, composition=None, *, product_id: str = "propylene") -> dict[str, Any]:
+    def predict(self, parameters=None, composition=None, *, product_id: str = "propylene", _stage: _TrainStage | None = None) -> dict[str, Any]:
+        stage = _stage or _TrainStage()
         p = _validate_param_dict(parameters, PDH_DEFAULTS, PDH_BOUNDS)
         started = time.monotonic()
         temp_k = p["temperature_c"] + 273.15
@@ -178,7 +180,9 @@ class PropaneDehydrogenationCSTRModel:
         w_cat = p["feed_rate_kg_h"] / p["whsv_per_h"]
         rate_fn = _pdh_rate_fn(temp_k, p["pressure_bar"])
 
-        outlet, res_norm = _solve_cstr_steady_state(inlet, w_cat, rate_fn)
+        stage_inlet, w_cat = stage.segment(inlet, w_cat)
+        outlet, res_norm = _solve_cstr_steady_state(stage_inlet, w_cat, rate_fn)
+        stage.outlet = outlet
         balance = _check_balance(PDH_SPECIES, inlet, outlet)
         dry_feed_kg_s = p["feed_rate_kg_h"] / 3600.0
 
@@ -195,7 +199,7 @@ class PropaneDehydrogenationCSTRModel:
         # Space-time curve (catalyst weight ratio W/W_design from 0 to 200%)
         ratios = np.linspace(0.05, 2.0, 21)
         points = [{"x": 0.0, "propylene_yield_pct": 0.0, "propane_conversion_pct": 0.0}]
-        for r in ratios:
+        for r in (() if _stage else ratios):
             out_r, _ = _solve_cstr_steady_state(inlet, w_cat * float(r), rate_fn)
             points.append({
                 "x": float(r * 100.0),
@@ -308,7 +312,8 @@ class PropaneDehydrogenationBRModel:
             ],
         }
 
-    def predict(self, parameters=None, composition=None, *, product_id: str = "propylene") -> dict[str, Any]:
+    def predict(self, parameters=None, composition=None, *, product_id: str = "propylene", _stage: _TrainStage | None = None) -> dict[str, Any]:
+        stage = _stage or _TrainStage()
         p = _validate_param_dict(parameters, PDH_BR_DEFAULTS, PDH_BR_BOUNDS)
         started = time.monotonic()
         temp_k = p["temperature_c"] + 273.15
@@ -316,14 +321,15 @@ class PropaneDehydrogenationBRModel:
         n_c3h8_0 = p["initial_propane_kg"] / mw_c3h8  # kmol
         n_init = np.array([n_c3h8_0, 0.0, n_c3h8_0 * p["h2_to_propane_ratio"], 0.0, 0.0], dtype=float)
         w_cat = p["initial_propane_kg"] * p["catalyst_to_feed_ratio"]
-        t_end_s = p["batch_time_min"] * 60.0
+        stage_inlet, t_end_s = stage.segment(n_init, p["batch_time_min"] * 60.0)
         rate_fn = _pdh_rate_fn(temp_k, p["pressure_bar"])
 
-        sol = solve_ivp(lambda _, n: w_cat * rate_fn(n), (0.0, t_end_s), n_init, method="BDF", rtol=1e-8, atol=1e-13, dense_output=True)
+        sol = solve_ivp(lambda _, n: w_cat * rate_fn(n), (0.0, t_end_s), stage_inlet, method="BDF", rtol=1e-8, atol=1e-13, dense_output=True)
         if not sol.success or not np.isfinite(sol.y).all():
             raise ValueError("PDH 회분식(BR) 적분에 실패했습니다.")
 
         n_final = np.maximum(sol.y[:, -1], 0.0)
+        stage.outlet = n_final
         # Convert batch kmol to kmol/s over 3600s nominal basis for shared balance helper
         balance = _check_balance(PDH_SPECIES, n_init / 3600.0, n_final / 3600.0)
         conv = 100.0 * (n_c3h8_0 - n_final[0]) / n_c3h8_0
@@ -451,7 +457,8 @@ class HaberBoschCSTRModel:
             ],
         }
 
-    def predict(self, parameters=None, composition=None, *, product_id: str = "ammonia") -> dict[str, Any]:
+    def predict(self, parameters=None, composition=None, *, product_id: str = "ammonia", _stage: _TrainStage | None = None) -> dict[str, Any]:
+        stage = _stage or _TrainStage()
         p = _validate_param_dict(parameters, NH3_CSTR_DEFAULTS, NH3_CSTR_BOUNDS)
         started = time.monotonic()
         inlet = _nh3_inlet_flows(p["feed_rate_kg_h"], p["h2_to_n2_ratio"], p["inert_mole_pct"])
@@ -476,7 +483,9 @@ class HaberBoschCSTRModel:
             )
             return np.array([-0.5 * r_nh3, -1.5 * r_nh3, r_nh3, 0.0], dtype=float)
 
-        outlet, res_norm = _solve_cstr_steady_state(inlet, bed_vol, rate_fn)
+        stage_inlet, bed_vol = stage.segment(inlet, bed_vol)
+        outlet, res_norm = _solve_cstr_steady_state(stage_inlet, bed_vol, rate_fn)
+        stage.outlet = outlet
         balance = _check_balance(NH3_SPECIES, inlet, outlet)
         feed_kg_s = p["feed_rate_kg_h"] / 3600.0
         nh3_y = 100.0 * outlet[2] * molecular_weight("NH3") / feed_kg_s
@@ -486,7 +495,7 @@ class HaberBoschCSTRModel:
         eq_y = 100.0 * eq_out[2] * molecular_weight("NH3") / feed_kg_s
 
         points = [{"x": 0.0, "ammonia_yield_pct": 0.0, "ammonia_mole_pct": 0.0}]
-        for r in np.linspace(0.1, 2.0, 20):
+        for r in (() if _stage else np.linspace(0.1, 2.0, 20)):
             out_r, _ = _solve_cstr_steady_state(inlet, bed_vol * float(r), rate_fn)
             points.append({
                 "x": float(r * 100.0),
@@ -605,7 +614,8 @@ class MethanolSlurryCSTRModel:
             ],
         }
 
-    def predict(self, parameters=None, composition=None, *, product_id: str = "methanol") -> dict[str, Any]:
+    def predict(self, parameters=None, composition=None, *, product_id: str = "methanol", _stage: _TrainStage | None = None) -> dict[str, Any]:
+        stage = _stage or _TrainStage()
         p = _validate_param_dict(parameters, {**MEOH_DEFAULTS, "pressure_bar": 52.0}, MEOH_BOUNDS)
         started = time.monotonic()
         inlet = _meoh_inlet(p)
@@ -613,7 +623,9 @@ class MethanolSlurryCSTRModel:
         w_cat = p["feed_rate_kg_h"] / p["whsv_per_h"]
         rate_fn = _meoh_rate_fn(temp_k, p["pressure_bar"])
 
-        outlet, res_norm = _solve_cstr_steady_state(inlet, w_cat, rate_fn)
+        stage_inlet, w_cat = stage.segment(inlet, w_cat)
+        outlet, res_norm = _solve_cstr_steady_state(stage_inlet, w_cat, rate_fn)
+        stage.outlet = outlet
         balance = _check_balance(MEOH_SPECIES, inlet, outlet)
         feed_kg_s = p["feed_rate_kg_h"] / 3600.0
         mw_meoh = molecular_weight("CH3OH")
@@ -625,7 +637,7 @@ class MethanolSlurryCSTRModel:
         eq_y = 100.0 * eq_out[3] * mw_meoh / feed_kg_s
 
         points = [{"x": 0.0, "methanol_yield_pct": 0.0, "cox_conversion_pct": 0.0}]
-        for r in np.linspace(0.1, 2.0, 20):
+        for r in (() if _stage else np.linspace(0.1, 2.0, 20)):
             out_r, _ = _solve_cstr_steady_state(inlet, w_cat * float(r), rate_fn)
             points.append({
                 "x": float(r * 100.0),
@@ -741,20 +753,22 @@ class MethanolBatchReactorModel:
             ],
         }
 
-    def predict(self, parameters=None, composition=None, *, product_id: str = "methanol") -> dict[str, Any]:
+    def predict(self, parameters=None, composition=None, *, product_id: str = "methanol", _stage: _TrainStage | None = None) -> dict[str, Any]:
+        stage = _stage or _TrainStage()
         p = _validate_param_dict(parameters, MEOH_BR_DEFAULTS, MEOH_BR_BOUNDS)
         started = time.monotonic()
         inlet_rate = _meoh_inlet({**p, "feed_rate_kg_h": p["initial_syngas_kg"]})
         n_init = inlet_rate * 3600.0  # kmol
         w_cat = p["initial_syngas_kg"] * p["catalyst_to_feed_ratio"]
-        t_end_s = p["batch_time_min"] * 60.0
+        stage_inlet, t_end_s = stage.segment(n_init, p["batch_time_min"] * 60.0)
         rate_fn = _meoh_rate_fn(p["temperature_c"] + 273.15, p["pressure_bar"])
 
-        sol = solve_ivp(lambda _, n: w_cat * rate_fn(n), (0.0, t_end_s), n_init, method="BDF", rtol=1e-7, atol=1e-13, dense_output=True)
+        sol = solve_ivp(lambda _, n: w_cat * rate_fn(n), (0.0, t_end_s), stage_inlet, method="BDF", rtol=1e-7, atol=1e-13, dense_output=True)
         if not sol.success or not np.isfinite(sol.y).all():
             raise ValueError("메탄올 회분식(BR) 적분에 실패했습니다.")
 
         n_final = np.maximum(sol.y[:, -1], 0.0)
+        stage.outlet = n_final
         balance = _check_balance(MEOH_SPECIES, n_init / 3600.0, n_final / 3600.0)
         mw_meoh = molecular_weight("CH3OH")
         meoh_y = 100.0 * n_final[3] * mw_meoh / p["initial_syngas_kg"]
@@ -876,7 +890,8 @@ class SMRCSTRModel:
             ],
         }
 
-    def predict(self, parameters=None, composition=None, *, product_id: str = "hydrogen") -> dict[str, Any]:
+    def predict(self, parameters=None, composition=None, *, product_id: str = "hydrogen", _stage: _TrainStage | None = None) -> dict[str, Any]:
+        stage = _stage or _TrainStage()
         p = _validate_param_dict(parameters, SMR_CSTR_DEFAULTS, SMR_CSTR_BOUNDS)
         started = time.monotonic()
         mw_ch4, mw_h2 = molecular_weight("CH4"), molecular_weight("H2")
@@ -908,7 +923,9 @@ class SMRCSTRModel:
             r3 = eta * (k3 / (p_h2_s ** 3.5)) * (p_ch4 * (p_h2o ** 2) - (p_h2_s ** 4) * p_co2 / ke3) / (den ** 2)
             return np.array([-r1 - r3, -r1 - r2 - 2.0 * r3, r1 - r2, r2 + r3, 3.0 * r1 + r2 + 4.0 * r3], dtype=float)
 
-        outlet, res_norm = _solve_cstr_steady_state(inlet, w_cat, rate_fn)
+        stage_inlet, w_cat = stage.segment(inlet, w_cat)
+        outlet, res_norm = _solve_cstr_steady_state(stage_inlet, w_cat, rate_fn)
+        stage.outlet = outlet
         balance = _check_balance(SMR_SPECIES, inlet, outlet)
         feed_ch4_kg_s = p["feed_rate_kg_h"] / 3600.0
         net_h2 = max(0.0, outlet[4] - f_h2_0)
@@ -919,7 +936,7 @@ class SMRCSTRModel:
         h2_co = outlet[4] / outlet[2] if outlet[2] > 1e-12 else 0.0
 
         points = [{"x": 0.0, "hydrogen_yield_pct": 0.0, "methane_conversion_pct": 0.0}]
-        for r in np.linspace(0.1, 2.0, 20):
+        for r in (() if _stage else np.linspace(0.1, 2.0, 20)):
             out_r, _ = _solve_cstr_steady_state(inlet, w_cat * float(r), rate_fn)
             points.append({
                 "x": float(r * 100.0),
@@ -1011,7 +1028,8 @@ class EthylbenzeneDehydrogenationCSTRModel:
             ],
         }
 
-    def predict(self, parameters=None, composition=None, *, product_id: str = "styrene") -> dict[str, Any]:
+    def predict(self, parameters=None, composition=None, *, product_id: str = "styrene", _stage: _TrainStage | None = None) -> dict[str, Any]:
+        stage = _stage or _TrainStage()
         p = _validate_param_dict(parameters, EBDH_DEFAULTS, EBDH_BOUNDS)
         started = time.monotonic()
         temp_k, pres = p["temperature_c"] + 273.15, p["pressure_bar"]
@@ -1035,7 +1053,9 @@ class EthylbenzeneDehydrogenationCSTRModel:
             r3 = k3 * p_eb * p_h2
             return np.array([-r1 - r2 - r3, r1, r1 - r3, r2, r2, r3, r3, 0.0], dtype=float)
 
-        outlet, res_norm = _solve_cstr_steady_state(inlet, w_cat, rate_fn)
+        stage_inlet, w_cat = stage.segment(inlet, w_cat)
+        outlet, res_norm = _solve_cstr_steady_state(stage_inlet, w_cat, rate_fn)
+        stage.outlet = outlet
         balance = _check_balance(EBDH_SPECIES, inlet, outlet)
         dry_feed_kg_s = p["feed_rate_kg_h"] / 3600.0
         eb_conv = 100.0 * (f_eb_0 - outlet[0]) / f_eb_0
@@ -1047,7 +1067,7 @@ class EthylbenzeneDehydrogenationCSTRModel:
         btx_y = bz_y + tol_y
 
         points = [{"x": 0.0, "styrene_yield_pct": 0.0, "eb_conversion_pct": 0.0}]
-        for r in np.linspace(0.1, 2.0, 20):
+        for r in (() if _stage else np.linspace(0.1, 2.0, 20)):
             out_r, _ = _solve_cstr_steady_state(inlet, w_cat * float(r), rate_fn)
             points.append({
                 "x": float(r * 100.0),
@@ -1202,7 +1222,8 @@ class _EthylAcetateBase:
             ],
         }
 
-    def predict(self, parameters=None, composition=None, *, product_id: str = "ethyl_acetate") -> dict[str, Any]:
+    def predict(self, parameters=None, composition=None, *, product_id: str = "ethyl_acetate", _stage: _TrainStage | None = None) -> dict[str, Any]:
+        stage = _stage or _TrainStage()
         sc = self.schema(product_id)
         bounds_tuple = {k: (v["min"], v["max"]) for k, v in sc["bounds"].items()}
         p = _validate_param_dict(parameters, sc["defaults"], bounds_tuple)
@@ -1216,7 +1237,7 @@ class _EthylAcetateBase:
         # dC/dt [kmol/(m3*s)] = kf * (C_ac*C_et - C_ea*C_w / keq)
         # => dN/dt [kmol/s] = vol_m3 * kf * (N_ac*N_et - N_ea*N_w / keq) / vol_m3^2
         #                   = (kf / vol_m3) * (N_ac*N_et - N_ea*N_w / keq)
-        c_init = n_init / vol_m3  # kmol/m3 (== mol/L)
+        c_init, tau_s = stage.segment(n_init / vol_m3, tau_s)  # kmol/m3 (== mol/L)
 
         def rate_conc(c: np.ndarray) -> np.ndarray:
             pos = np.maximum(c, 0.0)
@@ -1230,7 +1251,7 @@ class _EthylAcetateBase:
             c_out, res_norm = _solve_cstr_steady_state(c_init, tau_s, rate_conc)
             n_out = c_out * vol_m3
             points = [{"x": 0.0, "ethyl_acetate_yield_pct": 0.0, "acid_conversion_pct": 0.0}]
-            for frac in np.linspace(0.05, 2.0, 25):
+            for frac in (() if _stage else np.linspace(0.05, 2.0, 25)):
                 t_m = p[self.time_key] * float(frac)
                 cr, _ = _solve_cstr_steady_state(c_init, t_m * 60.0, rate_conc)
                 nr = cr * vol_m3
@@ -1263,6 +1284,7 @@ class _EthylAcetateBase:
             x_label = "회분 반응 시간 (min)" if self.reactor_type == "BR" else "반응기 위치 (%)"
             solver_meta = {"method": f"SciPy BDF ({self.reactor_type} Liquid ODE)", "completed": True, "runtime_s": time.monotonic() - started, "nfev": int(sol.nfev)}
 
+        stage.outlet = c_out
         balance = _check_balance(ETOAC_SPECIES, n_init / 3600.0, n_out / 3600.0)
         acid_conv = 100.0 * (n_init[0] - n_out[0]) / n_init[0]
         ea_yield_wt = 100.0 * n_out[2] * mw_ea / total_mass
@@ -1437,7 +1459,8 @@ class _MEGHydrationBase:
             ],
         }
 
-    def predict(self, parameters=None, composition=None, *, product_id: str = "meg") -> dict[str, Any]:
+    def predict(self, parameters=None, composition=None, *, product_id: str = "meg", _stage: _TrainStage | None = None) -> dict[str, Any]:
+        stage = _stage or _TrainStage()
         sc = self.schema(product_id)
         bounds_tuple = {k: (v["min"], v["max"]) for k, v in sc["bounds"].items()}
         p = _validate_param_dict(parameters, sc["defaults"], bounds_tuple)
@@ -1447,7 +1470,7 @@ class _MEGHydrationBase:
         eo_mass = p[self.feed_key]
         n_init, vol_m3 = _meg_initial_state(eo_mass, p["water_to_eo_ratio"])
         tau_s = p[self.time_key] * 60.0
-        c_init = n_init / vol_m3
+        c_init, tau_s = stage.segment(n_init / vol_m3, tau_s)
 
         def rate_conc(c: np.ndarray) -> np.ndarray:
             pos = np.maximum(c, 0.0)
@@ -1461,7 +1484,7 @@ class _MEGHydrationBase:
             c_out, res_norm = _solve_cstr_steady_state(c_init, tau_s, rate_conc)
             n_out = c_out * vol_m3
             points = [{"x": 0.0, "meg_molar_yield_pct": 0.0, "eo_conversion_pct": 0.0, "deg_molar_yield_pct": 0.0}]
-            for frac in np.linspace(0.05, 2.0, 25):
+            for frac in (() if _stage else np.linspace(0.05, 2.0, 25)):
                 t_m = p[self.time_key] * float(frac)
                 cr, _ = _solve_cstr_steady_state(c_init, t_m * 60.0, rate_conc)
                 nr = cr * vol_m3
@@ -1496,6 +1519,7 @@ class _MEGHydrationBase:
             x_label = "회분 반응 시간 (min)" if self.reactor_type == "BR" else "반응기 위치 (%)"
             solver_meta = {"method": f"SciPy BDF ({self.reactor_type} Liquid ODE)", "completed": True, "runtime_s": time.monotonic() - started, "nfev": int(sol.nfev)}
 
+        stage.outlet = c_out
         balance = _check_balance(MEG_SPECIES, n_init / 3600.0, n_out / 3600.0)
         eo_conv = 100.0 * (n_init[0] - n_out[0]) / n_init[0]
         reacted_eo = max(n_init[0] - n_out[0], 1e-18)

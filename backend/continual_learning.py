@@ -25,6 +25,7 @@ from typing import Any
 
 import numpy as np
 
+from .measurement_targets import measurement_target, observed_value, validate_stored_target
 from .process_models import get_model
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -83,6 +84,7 @@ def continual_fingerprint(model_id: str) -> dict[str, str]:
         "process_models_sha256": ROOT / "backend/process_models.py",
         "reactor_models_sha256": ROOT / "backend/reactor_models.py",
         "continual_learner_sha256": Path(__file__),
+        "measurement_targets_sha256": ROOT / "backend/measurement_targets.py",
     }
     fp = {"model_id": model_id}
     for key, path in files.items():
@@ -344,6 +346,7 @@ def _collect_process_measurements(
     library,
     product_id: str | None = None,
     model_id: str | None = None,
+    excluded: list[str] | None = None,
 ) -> list[dict[str, Any]]:
     """Return deduplicated, training-eligible multi-chemical measurements from DataLibrary."""
     records = library.list_records(kind="measured", limit=10000, product_id=product_id, model_id=model_id)
@@ -358,22 +361,14 @@ def _collect_process_measurements(
             continue
         seen.add(identity)
         if rec.get("training_eligible") is True and rec.get("compatible") is True:
+            try:
+                validate_stored_target(rec)
+            except ValueError as exc:
+                if excluded is not None:
+                    excluded.append(f"{rec['id']}: {exc}")
+                continue
             accepted.append(rec)
     return accepted
-
-
-def _resolve_observed_value(observed_yields: dict[str, Any], primary_key: str) -> float | None:
-    if primary_key in observed_yields and isinstance(observed_yields[primary_key], (int, float)):
-        return float(observed_yields[primary_key])
-    # Allow explicit generic aliases if only one yield metric was recorded
-    for alias in ("yield_pct", "primary_yield_pct", "target_yield_pct"):
-        if alias in observed_yields and isinstance(observed_yields[alias], (int, float)):
-            return float(observed_yields[alias])
-    if len(observed_yields) == 1:
-        val = next(iter(observed_yields.values()))
-        if isinstance(val, (int, float)):
-            return float(val)
-    return None
 
 
 def _pair_and_collapse_samples(
@@ -410,8 +405,8 @@ def _pair_and_collapse_samples(
 
     prepared = []
     excluded: list[str] = []
-    primary_key = ""
-    primary_unit = "wt%"
+    target = measurement_target(product_id, model_id)
+    primary_key, primary_unit = target.key, target.unit
 
     for rec in records:
         payload = rec.get("payload") or {}
@@ -439,11 +434,16 @@ def _pair_and_collapse_samples(
                 continue
 
         pm = baseline.get("primary_metric") or {}
-        primary_key = pm.get("key") or primary_key
-        primary_unit = pm.get("unit") or primary_unit
+        if (pm.get("key"), pm.get("unit")) != (primary_key, primary_unit):
+            excluded.append(f"{rec['id']}: target_metric_mismatch")
+            continue
         physics_val = pm.get("value")
-        obs_val = _resolve_observed_value(payload.get("observed_yields") or {}, primary_key)
-        if obs_val is None or not isinstance(physics_val, (int, float)) or not math.isfinite(physics_val):
+        try:
+            obs_val = observed_value(target, payload.get("observed_yields"), payload.get("yield_basis"))
+        except ValueError as exc:
+            excluded.append(f"{rec['id']}: {exc}")
+            continue
+        if not isinstance(physics_val, (int, float)) or not math.isfinite(physics_val):
             excluded.append(f"{rec['id']}: target_metric_mismatch")
             continue
         if not (0.0 <= obs_val <= 100.0 and 0.0 <= float(physics_val) <= 100.0):
@@ -565,15 +565,20 @@ def train_continual_model(library, product_id: str, model_id: str) -> dict[str, 
     """Run continual residual self-learning for (product_id, model_id) using all existing + new measurements."""
     key = _model_key(product_id, model_id)
     fp = continual_fingerprint(model_id)
-    records = _collect_process_measurements(library, product_id=product_id, model_id=model_id)
+    incompatible = []
+    records = _collect_process_measurements(library, product_id=product_id, model_id=model_id, excluded=incompatible)
     active_map: dict[str, Any] = dict(library.get_setting(SETTINGS_ACTIVE_KEY, {}) or {})
     reports_map: dict[str, Any] = dict(library.get_setting(SETTINGS_REPORTS_KEY, {}) or {})
     history_list: list[dict[str, Any]] = list(library.get_setting(SETTINGS_HISTORY_KEY, []) or [])
-    incumbent = active_map.get(key)
+    previous = active_map.get(key)
+    # Older calibrations may contain now-incompatible targets. Retain their
+    # version sequence, but never score against them or mark them active.
+    incumbent = previous if previous and previous.get("fingerprints") == fp else None
 
     samples, feature_names, domain_dim, required_reactor_basis, primary_key, primary_unit, excluded = _pair_and_collapse_samples(
         library, product_id, model_id, records, fp
     )
+    excluded = incompatible + excluded
     groups = sorted({s["component"] for s in samples})
     counts = {
         "eligible_rows": len(records),
@@ -688,7 +693,7 @@ def train_continual_model(library, product_id: str, model_id: str) -> dict[str, 
         feature_mode=final_fmode, domain_dim=domain_dim, sample_weights=w_all,
     )
 
-    prev_version = int(incumbent["version"]) if incumbent else 0
+    prev_version = int(previous["version"]) if previous else 0
     next_version = prev_version + 1
     record_ids = sorted({rid for s in samples for rid in s["record_ids"]})
     data_sig = _digest({"record_ids": record_ids, "fp": fp})
@@ -831,6 +836,7 @@ def train_continual_model(library, product_id: str, model_id: str) -> dict[str, 
     else:
         msg = "신규 후보 보정 모델이 독립 실험군 검증 기준을 통과하지 못해 기존 모델/물리 기준을 유지합니다. " + " ".join(reasons)
 
+    active = candidate_doc if approved else incumbent
     report = {
         "product_id": product_id,
         "model_id": model_id,
@@ -838,11 +844,12 @@ def train_continual_model(library, product_id: str, model_id: str) -> dict[str, 
         "decision": decision,
         "counts": counts,
         "minimum_data": MINIMUM_CONTINUAL_DATA,
-        "active_version": active_map[key]["version"] if key in active_map else None,
-        "active_model_id": active_map[key]["id"] if key in active_map else None,
+        "active_version": active["version"] if active else None,
+        "active_model_id": active["id"] if active else None,
         "compute_backend": compute_backend,
         "validation": candidate_doc["validation"],
         "reasons": reasons,
+        "excluded": excluded[:10],
         "message": msg,
         "updated_at": _now(),
     }
@@ -1010,6 +1017,8 @@ def continual_learning_status(library, *, product_id: str | None = None, model_i
         if model_id and m.get("model_id") != model_id:
             continue
         fp_valid = m.get("fingerprints") == continual_fingerprint(m["model_id"])
+        if not fp_valid:
+            continue
         active_models.append({
             "id": m["id"],
             "version": m["version"],

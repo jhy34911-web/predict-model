@@ -210,14 +210,28 @@ class NaphthaCrackingModel:
                         "mass_balance_error_pct": mass_error, "negative_trial_outlet_mass_fraction": negative_mass / wet_mass,
                         "element_errors_pct": element_errors, "passed": True}
 
-    def predict(self, parameters=None, composition=None, *, max_runtime_s=20.0):
+    def predict(self, parameters=None, composition=None, *, max_runtime_s=20.0, _stage=None):
         budget = _number(max_runtime_s, "max_runtime_s")
         if budget <= 0 or budget > 60:
             raise ValueError("max_runtime_s는 0초 초과, 60초 이하여야 합니다.")
         p, feed = validate_inputs(parameters, composition)
+        if _stage is not None:
+            # Slice the validated coil profile once. The ODE, profiles and
+            # enthalpy calculation all use the same local end conditions.
+            left, right = _stage.position(0.0), _stage.position(1.0)
+            start = p["inlet_temperature_c"]
+            delta = p["cot_c"] - start
+            p["inlet_temperature_c"] = start + left * delta
+            p["cot_c"] = start + right * delta
+            p["pressure_bar"] += (1.0 - right) * p["pressure_drop_bar"]
+            p["pressure_drop_bar"] *= _stage.fraction
+            axis = "coil_length_m" if p["reactor_basis"] == "fixed_geometry" else "residence_time_s"
+            p[axis] *= _stage.fraction
         with self._lock, threadpool_limits(limits=1, user_api="blas"):
             started = time.monotonic()
-            inlet = self._inlet(p, feed)
+            # Keep every species (including steam and radicals) in kmol/s.
+            # Fresh dry feed remains the yield denominator for every stage.
+            inlet = _stage.inlet if _stage is not None and _stage.inlet is not None else self._inlet(p, feed)
             rhs, jac, end = self._system(p, inlet, budget, started)
             n = self.gas.n_species
             attempts = []
@@ -239,7 +253,10 @@ class NaphthaCrackingModel:
                 raise ValueError("PFR 적분이 물리적 허용오차 내에서 완료되지 않았습니다.")
             if time.monotonic() - started > budget:
                 raise SimulationBudgetExceeded(budget, time.monotonic() - started)
-            return self._result(p, feed, inlet, outlet, balance, solution, attempts, time.monotonic() - started)
+            result = self._result(p, feed, inlet, outlet, balance, solution, attempts, time.monotonic() - started)
+            if _stage is not None:
+                _stage.outlet = outlet
+            return result
 
     simulate = predict
 

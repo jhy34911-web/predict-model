@@ -402,13 +402,6 @@ PRODUCTS_CATALOG: tuple[ProductSpec, ...] = (
                 "best_for": "사이클로알칸·C6/C7 나프타 크래킹의 상세 C₄H₆ 수율 예측",
                 "environment_tags": ("auto", "kinetics", "naphtha", "pfr"),
             },
-            {
-                "model_id": "ethane_steam_cracking_pfr",
-                "specificity_score": 22,
-                "fidelity_score": 36,
-                "best_for": "가스 크래킹(에탄/LPG) 대비 나프타 원료의 부타디엔 생성 차이 비교",
-                "environment_tags": ("gas_feed", "ethane", "comparison", "pfr"),
-            },
         ),
     ),
     ProductSpec(

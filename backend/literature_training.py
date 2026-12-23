@@ -89,14 +89,14 @@ def _build_interpretation(
             else ""
         )
         return (
-            f"승인됨 (도메인 제한 LOGO-CV 통과): {groups_count}개 독립 논문/캠페인 교차검증{cov}에서 "
+            f"{groups_count}개 실험군의 교차검증{cov} 결과, "
             f"물리 기준 오차(MAE {baseline_mae:.2f} wt%)를 보정 후 MAE {candidate_mae:.2f} wt%로 "
             f"{rel_pct:.1f}% 개선했습니다."
         )
     if decision == "keep_incumbent" and candidate_mae is not None and rel_pct is not None:
         if cv_in_domain_samples == 0 and cv_total_samples:
             return (
-                f"물리 기준 유지 (도메인 외 검증): 독립 논문 교차검증(LOGO-CV) {cv_total_samples}건 모두 "
+                f"실험군별 교차검증(LOGO-CV) {cv_total_samples}건 모두 "
                 f"학습 범위를 벗어나 실제 예측 시 보정이 적용되지 않으므로(개선율 0.0%) 물리 기준 모델을 유지합니다."
             )
         if (
@@ -116,9 +116,8 @@ def _build_interpretation(
                 f"승인 기준(>=5% 및 >=0.05)에 미달하여 물리 기준 모델을 유지합니다."
             )
         return (
-            f"물리 기준 유지 (촉매·공정 이질성): 물리 기준 자체가 이미 편향 없이 작동하거나(MAE {baseline_mae:.2f} wt%) "
-            f"독립 논문 간 촉매 활성 편차가 커서 보정 시 미관측 논문 오차가 증가(MAE {candidate_mae:.2f} wt%)하므로 "
-            f"검증 게이트가 자동으로 물리 기준 모델을 보호했습니다."
+            f"실험군별 교차검증에서 보정 후 MAE({candidate_mae:.2f} wt%)가 "
+            f"물리 모델의 MAE({baseline_mae:.2f} wt%)보다 낮아지지 않아 물리 모델을 유지합니다."
         )
     return (
         f"{product_name} ({model_short}) 문헌 데이터가 최소 학습 기준에 도달하지 않아 물리 기준을 유지합니다."
@@ -163,7 +162,9 @@ def evaluate_literature_dataset(*, save_report: bool = True) -> dict[str, Any]:
                 comp = entry.get("composition") or None
                 solve_key = _digest({"model_id": model_id, "parameters": entry["parameters"], "composition": comp or {}})
                 if solve_key not in solve_cache:
-                    solve_cache[solve_key] = model.predict(entry["parameters"], comp, product_id=product_id)
+                    # Offline evaluations can use the solver's full budget without changing interactive limits.
+                    options = {"max_runtime_s": 60.0} if model_id == "naphtha_steam_cracking_pfr" else {}
+                    solve_cache[solve_key] = model.predict(entry["parameters"], comp, product_id=product_id, **options)
                 cached_pred = solve_cache[solve_key]
 
                 # Derive product-specific primary metric cleanly even when reusing a shared multi-product solve
@@ -302,12 +303,12 @@ def evaluate_literature_dataset(*, save_report: bool = True) -> dict[str, Any]:
         "generated_at": _now(),
         "dataset_path": str(LITERATURE_DATASET_PATH.relative_to(ROOT)),
         "validation_method": (
-            "Domain-guarded Leave-One-Group-Out Cross-Validation (LOGO-CV) across independent peer-reviewed campaigns "
+            "Domain-guarded Leave-One-Group-Out Cross-Validation (LOGO-CV) across experimental campaign IDs, which may share a publication "
             "(matching live inference operating-domain bounds)"
         ),
         "policy": (
-            "100% 실제 공개 학술논문·산업 플랜트 실측 데이터만 사용하며, 실제 예측과 동일한 학습 도메인 제한을 적용한 "
-            "독립 논문 교차검증(LOGO-CV)에서 최소 도메인 내 검증(>=2조건 및 >=2독립 실험군)과 "
+            "같은 문헌의 자료도 실험군 ID가 다르면 서로 다른 군에 포함될 수 있습니다. 실제 예측과 같은 적용 범위로 "
+            "실험군별 교차검증(LOGO-CV)을 수행하고, 범위 안에서 최소 2개 조건과 2개 실험군을 검증한 모델 중 "
             "물리 기준 대비 MAE >=5% 및 >=0.05 개선을 모두 충족한 모델만 승인합니다."
         ),
         "summary": {

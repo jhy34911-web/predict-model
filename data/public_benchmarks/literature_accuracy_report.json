@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-17T04:57:25.416428+00:00",
+  "generated_at": "2026-12-23T23:23:29.279868+00:00",
   "dataset_path": "data/public_benchmarks/literature_experimental_dataset.json",
-  "validation_method": "Domain-guarded Leave-One-Group-Out Cross-Validation (LOGO-CV) across independent peer-reviewed campaigns (matching live inference operating-domain bounds)",
-  "policy": "100% 실제 공개 학술논문·산업 플랜트 실측 데이터만 사용하며, 실제 예측과 동일한 학습 도메인 제한을 적용한 독립 논문 교차검증(LOGO-CV)에서 최소 도메인 내 검증(>=2조건 및 >=2독립 실험군)과 물리 기준 대비 MAE >=5% 및 >=0.05 개선을 모두 충족한 모델만 승인합니다.",
+  "validation_method": "Domain-guarded Leave-One-Group-Out Cross-Validation (LOGO-CV) across experimental campaign IDs, which may share a publication (matching live inference operating-domain bounds)",
+  "policy": "같은 문헌의 자료도 실험군 ID가 다르면 서로 다른 군에 포함될 수 있습니다. 실제 예측과 같은 적용 범위로 실험군별 교차검증(LOGO-CV)을 수행하고, 범위 안에서 최소 2개 조건과 2개 실험군을 검증한 모델 중 물리 기준 대비 MAE >=5% 및 >=0.05 개선을 모두 충족한 모델만 승인합니다.",
   "summary": {
     "total_experimental_rows": 89,
     "unique_literature_sources": 26,
@@ -23,9 +23,10 @@
       "unit": "wt%",
       "fingerprints": {
         "model_id": "naphtha_steam_cracking_pfr",
-        "process_models_sha256": "96197cf9db6f6a8cf58c3b250a44ec4964d3f351f1ab72e51429a4798583c3d5",
-        "reactor_models_sha256": "9249022fe3d2e482f77d45efbfac0f0f3a88346bcf73080b54bfa597dd8992d4",
-        "continual_learner_sha256": "aaf95287b8c87c94653999a2f8a38591607283e9ac129a93c2a2fc8902df078e"
+        "process_models_sha256": "1534d8330a437c5db52d531e1252e9a8562193dfe744ed02041a5e1f2581b3d2",
+        "reactor_models_sha256": "a59f27a553a0cda89757e65f48297378dc60d5f09e2d6c9d0f2b1abd5ccac96a",
+        "continual_learner_sha256": "c37e5fba4e4cc78c77be8ae807f5392c36fd9e2ab4a2301f0ccdaa5dd18fc66d",
+        "measurement_targets_sha256": "db76731b76097d0bbb346c19388fe8e17deb84a7d7565884860067f65af210d2"
       },
       "row_count": 10,
       "distinct_conditions": 10,
@@ -55,7 +56,7 @@
       "state": "approved",
       "promoted": true,
       "reasons": [],
-      "interpretation_ko": "승인됨 (도메인 제한 LOGO-CV 통과): 4개 독립 논문/캠페인 교차검증 (도메인 내 검증 9/10건 · 3/4군)에서 물리 기준 오차(MAE 3.78 wt%)를 보정 후 MAE 1.72 wt%로 54.4% 개선했습니다.",
+      "interpretation_ko": "4개 실험군의 교차검증 (도메인 내 검증 9/10건 · 3/4군) 결과, 물리 기준 오차(MAE 3.78 wt%)를 보정 후 MAE 1.72 wt%로 54.4% 개선했습니다.",
       "sources": [
         "Abdulrahman et al. / Van Geem (2026), J. CO2 Util. 111, 103555, Table 2 (https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/)",
         "Zimmermann & Walzl, Ullmann's Encyclopedia of Industrial Chemistry — Pyrolysis Gasoline BTX Yield (https://doi.org/10.1002/14356007.a10_045.pub3)"
@@ -95,7 +96,7 @@
           "primary_metric": {
             "key": "benzene_yield_pct",
             "label": "벤젠 (C₆H₆) 수율",
-            "value": 0.8199910097171328,
+            "value": 0.8199910190231688,
             "unit": "wt%",
             "basis": "건조 원료 질량 기준"
           }
@@ -134,7 +135,7 @@
           "primary_metric": {
             "key": "benzene_yield_pct",
             "label": "벤젠 (C₆H₆) 수율",
-            "value": 1.3774033308460654,
+            "value": 1.377403410836655,
             "unit": "wt%",
             "basis": "건조 원료 질량 기준"
           }
@@ -173,7 +174,7 @@
           "primary_metric": {
             "key": "benzene_yield_pct",
             "label": "벤젠 (C₆H₆) 수율",
-            "value": 2.066230468247214,
+            "value": 2.0662304234330326,
             "unit": "wt%",
             "basis": "건조 원료 질량 기준"
           }
@@ -210,7 +211,7 @@
           "primary_metric": {
             "key": "benzene_yield_pct",
             "label": "벤젠 (C₆H₆) 수율",
-            "value": 0.11414788129608973,
+            "value": 0.11414809893497202,
             "unit": "wt%",
             "basis": "건조 원료 질량 기준"
           }
@@ -247,7 +248,7 @@
           "primary_metric": {
             "key": "benzene_yield_pct",
             "label": "벤젠 (C₆H₆) 수율",
-            "value": 0.2729751471947249,
+            "value": 0.2729750421002182,
             "unit": "wt%",
             "basis": "건조 원료 질량 기준"
           }
@@ -284,7 +285,7 @@
           "primary_metric": {
             "key": "benzene_yield_pct",
             "label": "벤젠 (C₆H₆) 수율",
-            "value": 0.534750752014926,
+            "value": 0.5347507506275752,
             "unit": "wt%",
             "basis": "건조 원료 질량 기준"
           }
@@ -322,7 +323,7 @@
           "primary_metric": {
             "key": "benzene_yield_pct",
             "label": "벤젠 (C₆H₆) 수율",
-            "value": 0.14496828319746213,
+            "value": 0.14496756238770503,
             "unit": "wt%",
             "basis": "건조 원료 질량 기준"
           }
@@ -360,7 +361,7 @@
           "primary_metric": {
             "key": "benzene_yield_pct",
             "label": "벤젠 (C₆H₆) 수율",
-            "value": 0.30843083006819955,
+            "value": 0.3084302281580274,
             "unit": "wt%",
             "basis": "건조 원료 질량 기준"
           }
@@ -398,7 +399,7 @@
           "primary_metric": {
             "key": "benzene_yield_pct",
             "label": "벤젠 (C₆H₆) 수율",
-            "value": 0.5481871171960591,
+            "value": 0.5481869170124332,
             "unit": "wt%",
             "basis": "건조 원료 질량 기준"
           }
@@ -438,7 +439,7 @@
           "primary_metric": {
             "key": "benzene_yield_pct",
             "label": "벤젠 (C₆H₆) 수율",
-            "value": 12.087782794287307,
+            "value": 12.087782689843342,
             "unit": "wt%",
             "basis": "건조 원료 질량 기준"
           }
@@ -455,9 +456,10 @@
       "unit": "wt%",
       "fingerprints": {
         "model_id": "naphtha_steam_cracking_pfr",
-        "process_models_sha256": "96197cf9db6f6a8cf58c3b250a44ec4964d3f351f1ab72e51429a4798583c3d5",
-        "reactor_models_sha256": "9249022fe3d2e482f77d45efbfac0f0f3a88346bcf73080b54bfa597dd8992d4",
-        "continual_learner_sha256": "aaf95287b8c87c94653999a2f8a38591607283e9ac129a93c2a2fc8902df078e"
+        "process_models_sha256": "1534d8330a437c5db52d531e1252e9a8562193dfe744ed02041a5e1f2581b3d2",
+        "reactor_models_sha256": "a59f27a553a0cda89757e65f48297378dc60d5f09e2d6c9d0f2b1abd5ccac96a",
+        "continual_learner_sha256": "c37e5fba4e4cc78c77be8ae807f5392c36fd9e2ab4a2301f0ccdaa5dd18fc66d",
+        "measurement_targets_sha256": "db76731b76097d0bbb346c19388fe8e17deb84a7d7565884860067f65af210d2"
       },
       "row_count": 12,
       "distinct_conditions": 12,
@@ -488,7 +490,7 @@
       "state": "approved",
       "promoted": true,
       "reasons": [],
-      "interpretation_ko": "승인됨 (도메인 제한 LOGO-CV 통과): 5개 독립 논문/캠페인 교차검증 (도메인 내 검증 11/12건 · 4/5군)에서 물리 기준 오차(MAE 2.29 wt%)를 보정 후 MAE 0.81 wt%로 64.8% 개선했습니다.",
+      "interpretation_ko": "5개 실험군의 교차검증 (도메인 내 검증 11/12건 · 4/5군) 결과, 물리 기준 오차(MAE 2.29 wt%)를 보정 후 MAE 0.81 wt%로 64.8% 개선했습니다.",
       "sources": [
         "Abdulrahman et al. / Van Geem (2026), J. CO2 Util. 111, 103555, Table 2 (https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/)",
         "Dijkmans et al., cited in Abdulrahman et al. (2026) PMC13525925 Sec. 2.2 (https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/)",
@@ -529,7 +531,7 @@
           "primary_metric": {
             "key": "butadiene_yield_pct",
             "label": "1,3-부타디엔 (C₄H₆) 수율",
-            "value": 6.375375050229838,
+            "value": 6.375374711391511,
             "unit": "wt%",
             "basis": "건조 원료 질량 기준"
           }
@@ -568,7 +570,7 @@
           "primary_metric": {
             "key": "butadiene_yield_pct",
             "label": "1,3-부타디엔 (C₄H₆) 수율",
-            "value": 7.286374756660047,
+            "value": 7.286374421987561,
             "unit": "wt%",
             "basis": "건조 원료 질량 기준"
           }
@@ -607,7 +609,7 @@
           "primary_metric": {
             "key": "butadiene_yield_pct",
             "label": "1,3-부타디엔 (C₄H₆) 수율",
-            "value": 7.183360435375878,
+            "value": 7.183360696509788,
             "unit": "wt%",
             "basis": "건조 원료 질량 기준"
           }
@@ -644,7 +646,7 @@
           "primary_metric": {
             "key": "butadiene_yield_pct",
             "label": "1,3-부타디엔 (C₄H₆) 수율",
-            "value": 2.74226044329552,
+            "value": 2.742259691004064,
             "unit": "wt%",
             "basis": "건조 원료 질량 기준"
           }
@@ -681,7 +683,7 @@
           "primary_metric": {
             "key": "butadiene_yield_pct",
             "label": "1,3-부타디엔 (C₄H₆) 수율",
-            "value": 3.6060990630423477,
+            "value": 3.606099095047151,
             "unit": "wt%",
             "basis": "건조 원료 질량 기준"
           }
@@ -718,7 +720,7 @@
           "primary_metric": {
             "key": "butadiene_yield_pct",
             "label": "1,3-부타디엔 (C₄H₆) 수율",
-            "value": 4.060964179603495,
+            "value": 4.060964164187309,
             "unit": "wt%",
             "basis": "건조 원료 질량 기준"
           }
@@ -756,7 +758,7 @@
           "primary_metric": {
             "key": "butadiene_yield_pct",
             "label": "1,3-부타디엔 (C₄H₆) 수율",
-            "value": 3.494353505342531,
+            "value": 3.494355386592491,
             "unit": "wt%",
             "basis": "건조 원료 질량 기준"
           }
@@ -794,7 +796,7 @@
           "primary_metric": {
             "key": "butadiene_yield_pct",
             "label": "1,3-부타디엔 (C₄H₆) 수율",
-            "value": 4.072496966284641,
+            "value": 4.072498331528968,
             "unit": "wt%",
             "basis": "건조 원료 질량 기준"
           }
@@ -832,7 +834,7 @@
           "primary_metric": {
             "key": "butadiene_yield_pct",
             "label": "1,3-부타디엔 (C₄H₆) 수율",
-            "value": 4.246836783344823,
+            "value": 4.246837115860472,
             "unit": "wt%",
             "basis": "건조 원료 질량 기준"
           }
@@ -871,7 +873,7 @@
           "primary_metric": {
             "key": "butadiene_yield_pct",
             "label": "1,3-부타디엔 (C₄H₆) 수율",
-            "value": 6.2826075502409395,
+            "value": 6.282607383304435,
             "unit": "wt%",
             "basis": "건조 원료 질량 기준"
           }
@@ -908,7 +910,7 @@
           "primary_metric": {
             "key": "butadiene_yield_pct",
             "label": "1,3-부타디엔 (C₄H₆) 수율",
-            "value": 3.230852777060257,
+            "value": 3.230852787899994,
             "unit": "wt%",
             "basis": "건조 원료 질량 기준"
           }
@@ -947,7 +949,7 @@
           "primary_metric": {
             "key": "butadiene_yield_pct",
             "label": "1,3-부타디엔 (C₄H₆) 수율",
-            "value": 8.49847387982577,
+            "value": 8.498473710260976,
             "unit": "wt%",
             "basis": "건조 원료 질량 기준"
           }
@@ -964,9 +966,10 @@
       "unit": "wt%",
       "fingerprints": {
         "model_id": "naphtha_steam_cracking_pfr",
-        "process_models_sha256": "96197cf9db6f6a8cf58c3b250a44ec4964d3f351f1ab72e51429a4798583c3d5",
-        "reactor_models_sha256": "9249022fe3d2e482f77d45efbfac0f0f3a88346bcf73080b54bfa597dd8992d4",
-        "continual_learner_sha256": "aaf95287b8c87c94653999a2f8a38591607283e9ac129a93c2a2fc8902df078e"
+        "process_models_sha256": "1534d8330a437c5db52d531e1252e9a8562193dfe744ed02041a5e1f2581b3d2",
+        "reactor_models_sha256": "a59f27a553a0cda89757e65f48297378dc60d5f09e2d6c9d0f2b1abd5ccac96a",
+        "continual_learner_sha256": "c37e5fba4e4cc78c77be8ae807f5392c36fd9e2ab4a2301f0ccdaa5dd18fc66d",
+        "measurement_targets_sha256": "db76731b76097d0bbb346c19388fe8e17deb84a7d7565884860067f65af210d2"
       },
       "row_count": 12,
       "distinct_conditions": 12,
@@ -989,7 +992,7 @@
       "baseline_bias_obs_minus_physics": -6.3145,
       "calibrated_logo_cv_mae": 3.2083,
       "in_domain_baseline_mae": 6.3166,
-      "in_domain_calibrated_mae": 2.928,
+      "in_domain_calibrated_mae": 2.9281,
       "in_domain_relative_improvement_pct": 53.64,
       "absolute_improvement": 3.1061,
       "relative_improvement_pct": 49.19,
@@ -997,7 +1000,7 @@
       "state": "approved",
       "promoted": true,
       "reasons": [],
-      "interpretation_ko": "승인됨 (도메인 제한 LOGO-CV 통과): 5개 독립 논문/캠페인 교차검증 (도메인 내 검증 11/12건 · 4/5군)에서 물리 기준 오차(MAE 6.31 wt%)를 보정 후 MAE 3.21 wt%로 49.2% 개선했습니다.",
+      "interpretation_ko": "5개 실험군의 교차검증 (도메인 내 검증 11/12건 · 4/5군) 결과, 물리 기준 오차(MAE 6.31 wt%)를 보정 후 MAE 3.21 wt%로 49.2% 개선했습니다.",
       "sources": [
         "Abdulrahman et al. / Van Geem (2026), J. CO2 Util. 111, 103555, Table 2 (https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/)",
         "Abdulrahman et al. / Van Geem (2026), J. CO2 Util. 111, 103555, Tables 1–2 (https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/)",
@@ -1039,7 +1042,7 @@
           "primary_metric": {
             "key": "ethylene_yield_pct",
             "label": "에틸렌 (C₂H₄) 수율",
-            "value": 30.046231342544374,
+            "value": 30.04623030837905,
             "unit": "wt%",
             "basis": "건조 원료 질량 기준"
           }
@@ -1078,7 +1081,7 @@
           "primary_metric": {
             "key": "ethylene_yield_pct",
             "label": "에틸렌 (C₂H₄) 수율",
-            "value": 36.407403624223676,
+            "value": 36.40740354926742,
             "unit": "wt%",
             "basis": "건조 원료 질량 기준"
           }
@@ -1117,7 +1120,7 @@
           "primary_metric": {
             "key": "ethylene_yield_pct",
             "label": "에틸렌 (C₂H₄) 수율",
-            "value": 39.88510872059738,
+            "value": 39.88510877234838,
             "unit": "wt%",
             "basis": "건조 원료 질량 기준"
           }
@@ -1154,7 +1157,7 @@
           "primary_metric": {
             "key": "ethylene_yield_pct",
             "label": "에틸렌 (C₂H₄) 수율",
-            "value": 38.24025753409207,
+            "value": 38.24024645933194,
             "unit": "wt%",
             "basis": "건조 원료 질량 기준"
           }
@@ -1191,7 +1194,7 @@
           "primary_metric": {
             "key": "ethylene_yield_pct",
             "label": "에틸렌 (C₂H₄) 수율",
-            "value": 44.20455433390777,
+            "value": 44.20455419966848,
             "unit": "wt%",
             "basis": "건조 원료 질량 기준"
           }
@@ -1228,7 +1231,7 @@
           "primary_metric": {
             "key": "ethylene_yield_pct",
             "label": "에틸렌 (C₂H₄) 수율",
-            "value": 46.93658828666792,
+            "value": 46.93658836390026,
             "unit": "wt%",
             "basis": "건조 원료 질량 기준"
           }
@@ -1267,7 +1270,7 @@
           "primary_metric": {
             "key": "ethylene_yield_pct",
             "label": "에틸렌 (C₂H₄) 수율",
-            "value": 34.676720506037576,
+            "value": 34.67671940755032,
             "unit": "wt%",
             "basis": "건조 원료 질량 기준"
           }
@@ -1304,7 +1307,7 @@
           "primary_metric": {
             "key": "ethylene_yield_pct",
             "label": "에틸렌 (C₂H₄) 수율",
-            "value": 41.58556652174052,
+            "value": 41.58556680753123,
             "unit": "wt%",
             "basis": "건조 원료 질량 기준"
           }
@@ -1343,7 +1346,7 @@
           "primary_metric": {
             "key": "ethylene_yield_pct",
             "label": "에틸렌 (C₂H₄) 수율",
-            "value": 38.791572837654336,
+            "value": 38.79157160342463,
             "unit": "wt%",
             "basis": "건조 원료 질량 기준"
           }
@@ -1381,7 +1384,7 @@
           "primary_metric": {
             "key": "ethylene_yield_pct",
             "label": "에틸렌 (C₂H₄) 수율",
-            "value": 41.51184687084629,
+            "value": 41.51185714927322,
             "unit": "wt%",
             "basis": "건조 원료 질량 기준"
           }
@@ -1419,7 +1422,7 @@
           "primary_metric": {
             "key": "ethylene_yield_pct",
             "label": "에틸렌 (C₂H₄) 수율",
-            "value": 46.40112299797837,
+            "value": 46.40112504741791,
             "unit": "wt%",
             "basis": "건조 원료 질량 기준"
           }
@@ -1457,7 +1460,7 @@
           "primary_metric": {
             "key": "ethylene_yield_pct",
             "label": "에틸렌 (C₂H₄) 수율",
-            "value": 48.226743038544186,
+            "value": 48.22674251659536,
             "unit": "wt%",
             "basis": "건조 원료 질량 기준"
           }
@@ -1474,9 +1477,10 @@
       "unit": "wt%",
       "fingerprints": {
         "model_id": "smr_kinetics_pfr",
-        "process_models_sha256": "96197cf9db6f6a8cf58c3b250a44ec4964d3f351f1ab72e51429a4798583c3d5",
-        "reactor_models_sha256": "9249022fe3d2e482f77d45efbfac0f0f3a88346bcf73080b54bfa597dd8992d4",
-        "continual_learner_sha256": "aaf95287b8c87c94653999a2f8a38591607283e9ac129a93c2a2fc8902df078e"
+        "process_models_sha256": "1534d8330a437c5db52d531e1252e9a8562193dfe744ed02041a5e1f2581b3d2",
+        "reactor_models_sha256": "a59f27a553a0cda89757e65f48297378dc60d5f09e2d6c9d0f2b1abd5ccac96a",
+        "continual_learner_sha256": "c37e5fba4e4cc78c77be8ae807f5392c36fd9e2ab4a2301f0ccdaa5dd18fc66d",
+        "measurement_targets_sha256": "db76731b76097d0bbb346c19388fe8e17deb84a7d7565884860067f65af210d2"
       },
       "row_count": 10,
       "distinct_conditions": 10,
@@ -1542,7 +1546,7 @@
           "primary_metric": {
             "key": "hydrogen_yield_pct",
             "label": "수소 (H₂) 질량 수율",
-            "value": 39.173514585775706,
+            "value": 39.173514585775685,
             "unit": "wt%",
             "basis": "유입 메탄 질량 기준 (이론 최대 50.3 wt%)"
           }
@@ -1600,7 +1604,7 @@
           "primary_metric": {
             "key": "hydrogen_yield_pct",
             "label": "수소 (H₂) 질량 수율",
-            "value": 36.777492854514065,
+            "value": 36.77749285451409,
             "unit": "wt%",
             "basis": "유입 메탄 질량 기준 (이론 최대 50.3 wt%)"
           }
@@ -1658,7 +1662,7 @@
           "primary_metric": {
             "key": "hydrogen_yield_pct",
             "label": "수소 (H₂) 질량 수율",
-            "value": 41.88823237053296,
+            "value": 41.88823237053289,
             "unit": "wt%",
             "basis": "유입 메탄 질량 기준 (이론 최대 50.3 wt%)"
           }
@@ -1687,7 +1691,7 @@
           "primary_metric": {
             "key": "hydrogen_yield_pct",
             "label": "수소 (H₂) 질량 수율",
-            "value": 41.15104678934557,
+            "value": 41.15104678934559,
             "unit": "wt%",
             "basis": "유입 메탄 질량 기준 (이론 최대 50.3 wt%)"
           }
@@ -1745,7 +1749,7 @@
           "primary_metric": {
             "key": "hydrogen_yield_pct",
             "label": "수소 (H₂) 질량 수율",
-            "value": 41.884508242367374,
+            "value": 41.8845082423674,
             "unit": "wt%",
             "basis": "유입 메탄 질량 기준 (이론 최대 50.3 wt%)"
           }
@@ -1774,7 +1778,7 @@
           "primary_metric": {
             "key": "hydrogen_yield_pct",
             "label": "수소 (H₂) 질량 수율",
-            "value": 34.81077444355956,
+            "value": 34.81077444355953,
             "unit": "wt%",
             "basis": "유입 메탄 질량 기준 (이론 최대 50.3 wt%)"
           }
@@ -1803,7 +1807,7 @@
           "primary_metric": {
             "key": "hydrogen_yield_pct",
             "label": "수소 (H₂) 질량 수율",
-            "value": 41.908126993539796,
+            "value": 41.90812699353987,
             "unit": "wt%",
             "basis": "유입 메탄 질량 기준 (이론 최대 50.3 wt%)"
           }
@@ -1820,9 +1824,10 @@
       "unit": "wt%",
       "fingerprints": {
         "model_id": "methanol_synthesis_pfr",
-        "process_models_sha256": "96197cf9db6f6a8cf58c3b250a44ec4964d3f351f1ab72e51429a4798583c3d5",
-        "reactor_models_sha256": "9249022fe3d2e482f77d45efbfac0f0f3a88346bcf73080b54bfa597dd8992d4",
-        "continual_learner_sha256": "aaf95287b8c87c94653999a2f8a38591607283e9ac129a93c2a2fc8902df078e"
+        "process_models_sha256": "1534d8330a437c5db52d531e1252e9a8562193dfe744ed02041a5e1f2581b3d2",
+        "reactor_models_sha256": "a59f27a553a0cda89757e65f48297378dc60d5f09e2d6c9d0f2b1abd5ccac96a",
+        "continual_learner_sha256": "c37e5fba4e4cc78c77be8ae807f5392c36fd9e2ab4a2301f0ccdaa5dd18fc66d",
+        "measurement_targets_sha256": "db76731b76097d0bbb346c19388fe8e17deb84a7d7565884860067f65af210d2"
       },
       "row_count": 18,
       "distinct_conditions": 18,
@@ -1859,7 +1864,7 @@
       "reasons": [
         "도메인 제한 독립 실험군 교차검증(LOGO-CV) 오차 개선(-0.190, -8.2%)이 승인 기준(>=5% 및 >=0.05)을 충족하지 못했습니다."
       ],
-      "interpretation_ko": "물리 기준 유지 (촉매·공정 이질성): 물리 기준 자체가 이미 편향 없이 작동하거나(MAE 2.32 wt%) 독립 논문 간 촉매 활성 편차가 커서 보정 시 미관측 논문 오차가 증가(MAE 2.51 wt%)하므로 검증 게이트가 자동으로 물리 기준 모델을 보호했습니다.",
+      "interpretation_ko": "실험군별 교차검증에서 보정 후 MAE(2.51 wt%)가 물리 모델의 MAE(2.32 wt%)보다 낮아지지 않아 물리 모델을 유지합니다.",
       "sources": [
         "Bahruji et al. (2018), Topics in Catalysis 61(3), 144–153, Table 4 (https://pmc.ncbi.nlm.nih.gov/articles/PMC6405179/)",
         "Berahim et al. (2023), Processes 11(3), 719, Sec. 3.2 (7-day steady state) (https://www.mdpi.com/2227-9717/11/3/719)",
@@ -1898,7 +1903,7 @@
           "primary_metric": {
             "key": "methanol_yield_pct",
             "label": "메탄올 (CH₃OH) 질량 수율",
-            "value": 3.918909378457374,
+            "value": 3.9189093784573807,
             "unit": "wt%",
             "basis": "유입 합성가스 질량 기준"
           }
@@ -1928,7 +1933,7 @@
           "primary_metric": {
             "key": "methanol_yield_pct",
             "label": "메탄올 (CH₃OH) 질량 수율",
-            "value": 8.09125199622432,
+            "value": 8.091251996224324,
             "unit": "wt%",
             "basis": "유입 합성가스 질량 기준"
           }
@@ -1958,7 +1963,7 @@
           "primary_metric": {
             "key": "methanol_yield_pct",
             "label": "메탄올 (CH₃OH) 질량 수율",
-            "value": 5.752065238250588,
+            "value": 5.7520652382505935,
             "unit": "wt%",
             "basis": "유입 합성가스 질량 기준"
           }
@@ -1988,7 +1993,7 @@
           "primary_metric": {
             "key": "methanol_yield_pct",
             "label": "메탄올 (CH₃OH) 질량 수율",
-            "value": 1.584872690482666,
+            "value": 1.5848726904826669,
             "unit": "wt%",
             "basis": "유입 합성가스 질량 기준"
           }
@@ -2018,7 +2023,7 @@
           "primary_metric": {
             "key": "methanol_yield_pct",
             "label": "메탄올 (CH₃OH) 질량 수율",
-            "value": 2.6711401587793846,
+            "value": 2.671140158779385,
             "unit": "wt%",
             "basis": "유입 합성가스 질량 기준"
           }
@@ -2048,7 +2053,7 @@
           "primary_metric": {
             "key": "methanol_yield_pct",
             "label": "메탄올 (CH₃OH) 질량 수율",
-            "value": 2.5839589059028203,
+            "value": 2.583958905902819,
             "unit": "wt%",
             "basis": "유입 합성가스 질량 기준"
           }
@@ -2078,7 +2083,7 @@
           "primary_metric": {
             "key": "methanol_yield_pct",
             "label": "메탄올 (CH₃OH) 질량 수율",
-            "value": 1.4345160890194433,
+            "value": 1.4345160890194413,
             "unit": "wt%",
             "basis": "유입 합성가스 질량 기준"
           }
@@ -2108,7 +2113,7 @@
           "primary_metric": {
             "key": "methanol_yield_pct",
             "label": "메탄올 (CH₃OH) 질량 수율",
-            "value": 3.233428182922682,
+            "value": 3.2334281829226788,
             "unit": "wt%",
             "basis": "유입 합성가스 질량 기준"
           }
@@ -2138,7 +2143,7 @@
           "primary_metric": {
             "key": "methanol_yield_pct",
             "label": "메탄올 (CH₃OH) 질량 수율",
-            "value": 2.8819959343730543,
+            "value": 2.8819959343730557,
             "unit": "wt%",
             "basis": "유입 합성가스 질량 기준"
           }
@@ -2168,7 +2173,7 @@
           "primary_metric": {
             "key": "methanol_yield_pct",
             "label": "메탄올 (CH₃OH) 질량 수율",
-            "value": 25.52446465882845,
+            "value": 25.52446465882846,
             "unit": "wt%",
             "basis": "유입 합성가스 질량 기준"
           }
@@ -2198,7 +2203,7 @@
           "primary_metric": {
             "key": "methanol_yield_pct",
             "label": "메탄올 (CH₃OH) 질량 수율",
-            "value": 3.1810370382317994,
+            "value": 3.181037038231798,
             "unit": "wt%",
             "basis": "유입 합성가스 질량 기준"
           }
@@ -2228,7 +2233,7 @@
           "primary_metric": {
             "key": "methanol_yield_pct",
             "label": "메탄올 (CH₃OH) 질량 수율",
-            "value": 3.996375669875671,
+            "value": 3.996375669875669,
             "unit": "wt%",
             "basis": "유입 합성가스 질량 기준"
           }
@@ -2258,7 +2263,7 @@
           "primary_metric": {
             "key": "methanol_yield_pct",
             "label": "메탄올 (CH₃OH) 질량 수율",
-            "value": 7.621178515837168,
+            "value": 7.621178515837176,
             "unit": "wt%",
             "basis": "유입 합성가스 질량 기준"
           }
@@ -2288,7 +2293,7 @@
           "primary_metric": {
             "key": "methanol_yield_pct",
             "label": "메탄올 (CH₃OH) 질량 수율",
-            "value": 6.391249651911652,
+            "value": 6.3912496519116395,
             "unit": "wt%",
             "basis": "유입 합성가스 질량 기준"
           }
@@ -2318,7 +2323,7 @@
           "primary_metric": {
             "key": "methanol_yield_pct",
             "label": "메탄올 (CH₃OH) 질량 수율",
-            "value": 6.275313994496734,
+            "value": 6.275313994497021,
             "unit": "wt%",
             "basis": "유입 합성가스 질량 기준"
           }
@@ -2348,7 +2353,7 @@
           "primary_metric": {
             "key": "methanol_yield_pct",
             "label": "메탄올 (CH₃OH) 질량 수율",
-            "value": 6.593980131315327,
+            "value": 6.593980131315321,
             "unit": "wt%",
             "basis": "유입 합성가스 질량 기준"
           }
@@ -2378,7 +2383,7 @@
           "primary_metric": {
             "key": "methanol_yield_pct",
             "label": "메탄올 (CH₃OH) 질량 수율",
-            "value": 10.881186208170822,
+            "value": 10.881186208170808,
             "unit": "wt%",
             "basis": "유입 합성가스 질량 기준"
           }
@@ -2408,7 +2413,7 @@
           "primary_metric": {
             "key": "methanol_yield_pct",
             "label": "메탄올 (CH₃OH) 질량 수율",
-            "value": 8.662620124006022,
+            "value": 8.662620124006002,
             "unit": "wt%",
             "basis": "유입 합성가스 질량 기준"
           }
@@ -2425,9 +2430,10 @@
       "unit": "wt%",
       "fingerprints": {
         "model_id": "naphtha_steam_cracking_pfr",
-        "process_models_sha256": "96197cf9db6f6a8cf58c3b250a44ec4964d3f351f1ab72e51429a4798583c3d5",
-        "reactor_models_sha256": "9249022fe3d2e482f77d45efbfac0f0f3a88346bcf73080b54bfa597dd8992d4",
-        "continual_learner_sha256": "aaf95287b8c87c94653999a2f8a38591607283e9ac129a93c2a2fc8902df078e"
+        "process_models_sha256": "1534d8330a437c5db52d531e1252e9a8562193dfe744ed02041a5e1f2581b3d2",
+        "reactor_models_sha256": "a59f27a553a0cda89757e65f48297378dc60d5f09e2d6c9d0f2b1abd5ccac96a",
+        "continual_learner_sha256": "c37e5fba4e4cc78c77be8ae807f5392c36fd9e2ab4a2301f0ccdaa5dd18fc66d",
+        "measurement_targets_sha256": "db76731b76097d0bbb346c19388fe8e17deb84a7d7565884860067f65af210d2"
       },
       "row_count": 12,
       "distinct_conditions": 12,
@@ -2458,7 +2464,7 @@
       "state": "approved",
       "promoted": true,
       "reasons": [],
-      "interpretation_ko": "승인됨 (도메인 제한 LOGO-CV 통과): 5개 독립 논문/캠페인 교차검증 (도메인 내 검증 11/12건 · 4/5군)에서 물리 기준 오차(MAE 3.96 wt%)를 보정 후 MAE 1.90 wt%로 52.0% 개선했습니다.",
+      "interpretation_ko": "5개 실험군의 교차검증 (도메인 내 검증 11/12건 · 4/5군) 결과, 물리 기준 오차(MAE 3.96 wt%)를 보정 후 MAE 1.90 wt%로 52.0% 개선했습니다.",
       "sources": [
         "Abdulrahman et al. / Van Geem (2026), J. CO2 Util. 111, 103555, Table 2 (https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/)",
         "Abdulrahman et al. / Van Geem (2026), J. CO2 Util. 111, 103555, Tables 1–2 (https://pmc.ncbi.nlm.nih.gov/articles/PMC13525925/)",
@@ -2500,7 +2506,7 @@
           "primary_metric": {
             "key": "propylene_yield_pct",
             "label": "프로필렌 (C₃H₆) 수율",
-            "value": 9.524490174945972,
+            "value": 9.524489917052144,
             "unit": "wt%",
             "basis": "건조 원료 질량 기준"
           }
@@ -2539,7 +2545,7 @@
           "primary_metric": {
             "key": "propylene_yield_pct",
             "label": "프로필렌 (C₃H₆) 수율",
-            "value": 9.831260294042059,
+            "value": 9.831260213753968,
             "unit": "wt%",
             "basis": "건조 원료 질량 기준"
           }
@@ -2578,7 +2584,7 @@
           "primary_metric": {
             "key": "propylene_yield_pct",
             "label": "프로필렌 (C₃H₆) 수율",
-            "value": 8.815907495712983,
+            "value": 8.81590743533363,
             "unit": "wt%",
             "basis": "건조 원료 질량 기준"
           }
@@ -2615,7 +2621,7 @@
           "primary_metric": {
             "key": "propylene_yield_pct",
             "label": "프로필렌 (C₃H₆) 수율",
-            "value": 13.369828157964358,
+            "value": 13.369819110421142,
             "unit": "wt%",
             "basis": "건조 원료 질량 기준"
           }
@@ -2652,7 +2658,7 @@
           "primary_metric": {
             "key": "propylene_yield_pct",
             "label": "프로필렌 (C₃H₆) 수율",
-            "value": 13.432288603112374,
+            "value": 13.432290133795815,
             "unit": "wt%",
             "basis": "건조 원료 질량 기준"
           }
@@ -2689,7 +2695,7 @@
           "primary_metric": {
             "key": "propylene_yield_pct",
             "label": "프로필렌 (C₃H₆) 수율",
-            "value": 11.914197972075202,
+            "value": 11.914197932635762,
             "unit": "wt%",
             "basis": "건조 원료 질량 기준"
           }
@@ -2728,7 +2734,7 @@
           "primary_metric": {
             "key": "propylene_yield_pct",
             "label": "프로필렌 (C₃H₆) 수율",
-            "value": 10.62405884781735,
+            "value": 10.624059853934348,
             "unit": "wt%",
             "basis": "건조 원료 질량 기준"
           }
@@ -2765,7 +2771,7 @@
           "primary_metric": {
             "key": "propylene_yield_pct",
             "label": "프로필렌 (C₃H₆) 수율",
-            "value": 14.22731603635453,
+            "value": 14.22731415896513,
             "unit": "wt%",
             "basis": "건조 원료 질량 기준"
           }
@@ -2804,7 +2810,7 @@
           "primary_metric": {
             "key": "propylene_yield_pct",
             "label": "프로필렌 (C₃H₆) 수율",
-            "value": 9.030223694762677,
+            "value": 9.030222479373188,
             "unit": "wt%",
             "basis": "건조 원료 질량 기준"
           }
@@ -2842,7 +2848,7 @@
           "primary_metric": {
             "key": "propylene_yield_pct",
             "label": "프로필렌 (C₃H₆) 수율",
-            "value": 14.752228132045804,
+            "value": 14.752237443446585,
             "unit": "wt%",
             "basis": "건조 원료 질량 기준"
           }
@@ -2880,7 +2886,7 @@
           "primary_metric": {
             "key": "propylene_yield_pct",
             "label": "프로필렌 (C₃H₆) 수율",
-            "value": 14.559474870111154,
+            "value": 14.559481512907507,
             "unit": "wt%",
             "basis": "건조 원료 질량 기준"
           }
@@ -2918,7 +2924,7 @@
           "primary_metric": {
             "key": "propylene_yield_pct",
             "label": "프로필렌 (C₃H₆) 수율",
-            "value": 12.93391587530395,
+            "value": 12.933917836198773,
             "unit": "wt%",
             "basis": "건조 원료 질량 기준"
           }
@@ -2935,9 +2941,10 @@
       "unit": "wt%",
       "fingerprints": {
         "model_id": "propane_dehydrogenation_pfr",
-        "process_models_sha256": "96197cf9db6f6a8cf58c3b250a44ec4964d3f351f1ab72e51429a4798583c3d5",
-        "reactor_models_sha256": "9249022fe3d2e482f77d45efbfac0f0f3a88346bcf73080b54bfa597dd8992d4",
-        "continual_learner_sha256": "aaf95287b8c87c94653999a2f8a38591607283e9ac129a93c2a2fc8902df078e"
+        "process_models_sha256": "1534d8330a437c5db52d531e1252e9a8562193dfe744ed02041a5e1f2581b3d2",
+        "reactor_models_sha256": "a59f27a553a0cda89757e65f48297378dc60d5f09e2d6c9d0f2b1abd5ccac96a",
+        "continual_learner_sha256": "c37e5fba4e4cc78c77be8ae807f5392c36fd9e2ab4a2301f0ccdaa5dd18fc66d",
+        "measurement_targets_sha256": "db76731b76097d0bbb346c19388fe8e17deb84a7d7565884860067f65af210d2"
       },
       "row_count": 8,
       "distinct_conditions": 8,
@@ -2969,7 +2976,7 @@
       "state": "approved",
       "promoted": true,
       "reasons": [],
-      "interpretation_ko": "승인됨 (도메인 제한 LOGO-CV 통과): 6개 독립 논문/캠페인 교차검증 (도메인 내 검증 2/8건 · 2/6군)에서 물리 기준 오차(MAE 5.38 wt%)를 보정 후 MAE 4.41 wt%로 18.0% 개선했습니다.",
+      "interpretation_ko": "6개 실험군의 교차검증 (도메인 내 검증 2/8건 · 2/6군) 결과, 물리 기준 오차(MAE 5.38 wt%)를 보정 후 MAE 4.41 wt%로 18.0% 개선했습니다.",
       "sources": [
         "Festa et al. (2024), Ind. Eng. Chem. Res. 63(38), 16269–16284, Sec. 3.1.1 (https://pmc.ncbi.nlm.nih.gov/articles/PMC11440506/)",
         "Festa et al. (2024), Ind. Eng. Chem. Res. 63(38), 16269–16284, Sec. 3.1.2 (https://pmc.ncbi.nlm.nih.gov/articles/PMC11440506/)",
@@ -3006,7 +3013,7 @@
           "primary_metric": {
             "key": "propylene_yield_pct",
             "label": "프로필렌 (C₃H₆) 질량 수율",
-            "value": 26.01618603354627,
+            "value": 26.016186033546244,
             "unit": "wt%",
             "basis": "유입 프로판 질량 기준"
           }
@@ -3036,7 +3043,7 @@
           "primary_metric": {
             "key": "propylene_yield_pct",
             "label": "프로필렌 (C₃H₆) 질량 수율",
-            "value": 35.06293495370743,
+            "value": 35.06293495370746,
             "unit": "wt%",
             "basis": "유입 프로판 질량 기준"
           }
@@ -3066,7 +3073,7 @@
           "primary_metric": {
             "key": "propylene_yield_pct",
             "label": "프로필렌 (C₃H₆) 질량 수율",
-            "value": 41.757144119074056,
+            "value": 41.757144119074034,
             "unit": "wt%",
             "basis": "유입 프로판 질량 기준"
           }
@@ -3126,7 +3133,7 @@
           "primary_metric": {
             "key": "propylene_yield_pct",
             "label": "프로필렌 (C₃H₆) 질량 수율",
-            "value": 53.40441988181348,
+            "value": 53.404419881813446,
             "unit": "wt%",
             "basis": "유입 프로판 질량 기준"
           }
@@ -3156,7 +3163,7 @@
           "primary_metric": {
             "key": "propylene_yield_pct",
             "label": "프로필렌 (C₃H₆) 질량 수율",
-            "value": 38.06963254609664,
+            "value": 38.06963254609649,
             "unit": "wt%",
             "basis": "유입 프로판 질량 기준"
           }
@@ -3186,7 +3193,7 @@
           "primary_metric": {
             "key": "propylene_yield_pct",
             "label": "프로필렌 (C₃H₆) 질량 수율",
-            "value": 30.15627371318881,
+            "value": 30.156273713188792,
             "unit": "wt%",
             "basis": "유입 프로판 질량 기준"
           }
@@ -3233,9 +3240,10 @@
       "unit": "wt%",
       "fingerprints": {
         "model_id": "ethylbenzene_dehydrogenation_pfr",
-        "process_models_sha256": "96197cf9db6f6a8cf58c3b250a44ec4964d3f351f1ab72e51429a4798583c3d5",
-        "reactor_models_sha256": "9249022fe3d2e482f77d45efbfac0f0f3a88346bcf73080b54bfa597dd8992d4",
-        "continual_learner_sha256": "aaf95287b8c87c94653999a2f8a38591607283e9ac129a93c2a2fc8902df078e"
+        "process_models_sha256": "1534d8330a437c5db52d531e1252e9a8562193dfe744ed02041a5e1f2581b3d2",
+        "reactor_models_sha256": "a59f27a553a0cda89757e65f48297378dc60d5f09e2d6c9d0f2b1abd5ccac96a",
+        "continual_learner_sha256": "c37e5fba4e4cc78c77be8ae807f5392c36fd9e2ab4a2301f0ccdaa5dd18fc66d",
+        "measurement_targets_sha256": "db76731b76097d0bbb346c19388fe8e17deb84a7d7565884860067f65af210d2"
       },
       "row_count": 7,
       "distinct_conditions": 7,
@@ -3267,7 +3275,7 @@
         "도메인 제한을 적용한 교차검증(LOGO-CV)에서 검증 조건 7건 모두 학습 범위를 벗어나 실제 예측 시 보정이 적용되지 않으므로(개선율 0.0%) 물리 기준 모델을 유지합니다.",
         "도메인 제한 독립 실험군 교차검증(LOGO-CV) 오차 개선(+0.000, +0.0%)이 승인 기준(>=5% 및 >=0.05)을 충족하지 못했습니다."
       ],
-      "interpretation_ko": "물리 기준 유지 (도메인 외 검증): 독립 논문 교차검증(LOGO-CV) 7건 모두 학습 범위를 벗어나 실제 예측 시 보정이 적용되지 않으므로(개선율 0.0%) 물리 기준 모델을 유지합니다.",
+      "interpretation_ko": "실험군별 교차검증(LOGO-CV) 7건 모두 학습 범위를 벗어나 실제 예측 시 보정이 적용되지 않으므로(개선율 0.0%) 물리 기준 모델을 유지합니다.",
       "sources": [
         "Liao et al. (2025), Catalysts 15(4), 308, Sec. 2.1 (https://www.mdpi.com/2073-4344/15/4/308)",
         "Liao et al. (2025), Catalysts 15(4), 308, Table 4 & Sec. 3.3 (https://www.mdpi.com/2073-4344/15/4/308)",
@@ -3299,7 +3307,7 @@
           "primary_metric": {
             "key": "styrene_yield_pct",
             "label": "스티렌 (C₈H₈) 질량 수율",
-            "value": 39.63900470697634,
+            "value": 39.63900470697633,
             "unit": "wt%",
             "basis": "유입 에틸벤젠 질량 기준"
           }
@@ -3327,7 +3335,7 @@
           "primary_metric": {
             "key": "styrene_yield_pct",
             "label": "스티렌 (C₈H₈) 질량 수율",
-            "value": 39.36194384751861,
+            "value": 39.36194384751856,
             "unit": "wt%",
             "basis": "유입 에틸벤젠 질량 기준"
           }
@@ -3383,7 +3391,7 @@
           "primary_metric": {
             "key": "styrene_yield_pct",
             "label": "스티렌 (C₈H₈) 질량 수율",
-            "value": 21.928218429484136,
+            "value": 21.92821842948414,
             "unit": "wt%",
             "basis": "유입 에틸벤젠 질량 기준"
           }
@@ -3411,7 +3419,7 @@
           "primary_metric": {
             "key": "styrene_yield_pct",
             "label": "스티렌 (C₈H₈) 질량 수율",
-            "value": 39.93275693762774,
+            "value": 39.93275693762776,
             "unit": "wt%",
             "basis": "유입 에틸벤젠 질량 기준"
           }
@@ -3439,7 +3447,7 @@
           "primary_metric": {
             "key": "styrene_yield_pct",
             "label": "스티렌 (C₈H₈) 질량 수율",
-            "value": 16.99658341438852,
+            "value": 16.996583414388528,
             "unit": "wt%",
             "basis": "유입 에틸벤젠 질량 기준"
           }

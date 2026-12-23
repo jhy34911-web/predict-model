@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import math
 import time
+from dataclasses import dataclass
 from numbers import Real
 from pathlib import Path
 from typing import Any
@@ -77,6 +78,26 @@ SPECIES_LABELS: dict[str, str] = {
     "C8H8": "스티렌 (C₈H₈)",
     "C8H10": "에틸벤젠 (C₈H₁₀)",
 }
+
+
+@dataclass
+class _TrainStage:
+    """A segment of one kinetic train. Never stored on the shared model instance.
+
+    The solver starts from the previous outlet in its native coordinates (flows,
+    amounts or concentrations). Fresh feed remains the basis for reported yields,
+    overall conservation, and sizing the full bed, residence or batch time.
+    """
+    start: float = 0.0
+    fraction: float = 1.0
+    inlet: np.ndarray | None = None
+    outlet: np.ndarray | None = None
+
+    def segment(self, fresh: np.ndarray, extent: float) -> tuple[np.ndarray, float]:
+        return fresh if self.inlet is None else self.inlet, extent * self.fraction
+
+    def position(self, local_fraction: float) -> float:
+        return min(1.0, self.start + self.fraction * local_fraction)
 
 
 def molecular_weight(species: str) -> float:
@@ -268,11 +289,12 @@ class NaphthaCrackingAdapter:
             "limitations": list(NAPHTHA_LIMITATIONS),
         }
 
-    def predict(self, parameters: dict[str, Any] | None = None, composition: Any = None, *, product_id: str = "ethylene") -> dict[str, Any]:
+    def predict(self, parameters: dict[str, Any] | None = None, composition: Any = None, *,
+                product_id: str = "ethylene", max_runtime_s: float = 20.0, _stage=None) -> dict[str, Any]:
         defaults, default_comp = self.defaults_for(product_id)
         merged_params = {**defaults, **(parameters or {})}
         comp = default_comp if composition is None else composition
-        raw = self._ensure_model().predict(merged_params, comp)
+        raw = self._ensure_model().predict(merged_params, comp, max_runtime_s=max_runtime_s, _stage=_stage)
 
         products_by_sp = {row["species"]: row["yield_pct"] for row in raw["products"]}
         # Extract toluene as well from raw products or metrics if needed
@@ -393,7 +415,7 @@ class EthaneCrackingPFRModel:
     name = "에탄/LPG 스팀 크래킹 상세 PFR (GRI-Mech 3.0)"
     short_name = "에탄 스팀 크래킹 PFR"
     category = "detailed_kinetics"
-    supported_products = ("ethylene", "butadiene")
+    supported_products = ("ethylene",)
     solver_summary = "Cantera 3.2 + SciPy BDF (GRI-Mech 3.0 · 53성분 · 325반응)"
     reference = "GRI-Mech 3.0 (Smith et al., UC Berkeley) — C1–C3 가스 크래킹 상세 PFR"
     equation_summary = "dF/dt = Q·ω, dz/dt = Q/A_c (C₂H₆ → C₂H₄ + H₂ 및 325개 연쇄 라디칼 반응)"
@@ -412,7 +434,12 @@ class EthaneCrackingPFRModel:
                 [[self.gas.n_atoms(i, el) for i in range(self.gas.n_species)] for el in self.gas.element_names]
             )
 
+    def _check_product(self, product_id: str) -> None:
+        if product_id not in self.supported_products:
+            raise ValueError("에탄 분해 모델은 에틸렌 수율을 계산합니다. 부타디엔은 C4 반응을 포함하는 나프타 분해 모델을 선택하세요.")
+
     def schema(self, product_id: str = "ethylene") -> dict[str, Any]:
+        self._check_product(product_id)
         return {
             "model_id": self.model_id,
             "name": self.name,
@@ -459,9 +486,11 @@ class EthaneCrackingPFRModel:
             raise ValueError("원료 질량% 합은 100%여야 합니다.")
         return p, {k: v for k, v in feed.items() if v > 0}
 
-    def predict(self, parameters=None, composition=None, *, product_id: str = "ethylene") -> dict[str, Any]:
+    def predict(self, parameters=None, composition=None, *, product_id: str = "ethylene", _stage: _TrainStage | None = None) -> dict[str, Any]:
+        self._check_product(product_id)
         p, feed = self.validate(parameters, composition)
         self._ensure_gas()
+        stage = _stage or _TrainStage()
         started = time.monotonic()
         gas, n = self.gas, self.gas.n_species
         dry_mass = p["feed_rate_kg_h"] / 3600.0
@@ -473,14 +502,14 @@ class EthaneCrackingPFRModel:
         inlet[h2o_idx] += dry_mass * p["steam_ratio"] / self._mw[h2o_idx]
 
         area = math.pi * p["tube_diameter_m"] ** 2 / 4.0
-        end = p["residence_time_s"]
+        stage_inlet, end = stage.segment(inlet, p["residence_time_s"])
 
         def state(t, flows):
             if time.monotonic() - started > 15.0:
                 raise SimulationBudgetExceeded(15.0, time.monotonic() - started)
             pos = np.maximum(flows, 0.0)
             tot = float(pos.sum())
-            frac = min(1.0, max(0.0, t / end))
+            frac = stage.position(min(1.0, max(0.0, t / end)))
             temp = p["inlet_temperature_c"] + 273.15 + frac * (p["cot_c"] - p["inlet_temperature_c"])
             pres = 1e5 * (p["pressure_bar"] + (1.0 - frac) * p["pressure_drop_bar"])
             gas.TPX = temp, pres, pos / tot
@@ -493,7 +522,7 @@ class EthaneCrackingPFRModel:
 
         with threadpool_limits(limits=1, user_api="blas"):
             sol = solve_ivp(
-                rhs, (0.0, end), np.r_[inlet, 0.0], method="BDF",
+                rhs, (0.0, end), np.r_[stage_inlet, 0.0], method="BDF",
                 rtol=1e-6, atol=np.r_[np.full(n, inlet.sum() * 1e-13), 1e-10],
                 dense_output=True, max_step=end / 30.0,
             )
@@ -510,6 +539,7 @@ class EthaneCrackingPFRModel:
         if abs(mass_err) > 1e-4 or any(abs(v) > 1e-4 for v in el_err.values()):
             raise ValueError("에탄 크래킹 질량·원소 수지가 허용오차를 벗어났습니다.")
 
+        stage.outlet = outlet
         mass_yields = 100.0 * outlet * self._mw / dry_mass
         c2h4_idx = gas.species_index("C2H4")
         h2_idx = gas.species_index("H2")
@@ -528,7 +558,7 @@ class EthaneCrackingPFRModel:
         points = []
         for idx_pt, t_val in enumerate(grid):
             f_pt = np.maximum(sampled[:n, idx_pt], 0.0)
-            frac = t_val / end
+            frac = stage.position(t_val / end)
             points.append({
                 "x": float(sampled[n, idx_pt]),
                 "time_s": float(t_val),
@@ -554,7 +584,6 @@ class EthaneCrackingPFRModel:
 
         metrics = {
             "ethylene_yield_pct": c2h4_y,
-            "butadiene_yield_pct": 0.0,
             "hydrogen_yield_pct": h2_y,
             "acetylene_yield_pct": c2h2_y,
             "ethane_conversion_pct": float(ethane_conv),
@@ -563,22 +592,13 @@ class EthaneCrackingPFRModel:
             "actual_residence_time_s": float(end),
         }
 
-        if product_id == "butadiene":
-            primary = {"key": "butadiene_yield_pct", "label": "1,3-부타디엔 (C₄H₆) 수율", "value": 0.0, "unit": "wt%", "basis": "GRI-Mech 3.0(C1–C3) 가스 원료는 C4 부생 미포함"}
-            kpis = [
-                {"title": "부타디엔 · C₄H₆", "value": 0.0, "unit": "wt%", "sub": "가스 크래킹은 C4 생성 미미", "key": "butadiene_yield_pct"},
-                {"title": "에틸렌 · C₂H₄", "value": c2h4_y, "unit": "wt%", "sub": "주생성물", "key": "ethylene_yield_pct"},
-                {"title": "에탄 전환율", "value": ethane_conv, "unit": "%", "sub": "몰 기준 전환율", "key": "ethane_conversion_pct"},
-                {"title": "수소 · H₂", "value": h2_y, "unit": "wt%", "sub": "탈수소 부생", "key": "hydrogen_yield_pct"},
-            ]
-        else:
-            primary = {"key": "ethylene_yield_pct", "label": "에틸렌 (C₂H₄) 수율", "value": c2h4_y, "unit": "wt%", "basis": "건조 원료 질량 기준"}
-            kpis = [
-                {"title": "에틸렌 · C₂H₄", "value": c2h4_y, "unit": "wt%", "sub": "건조 원료 기준", "key": "ethylene_yield_pct"},
-                {"title": "에탄 전환율", "value": ethane_conv, "unit": "%", "sub": "몰 기준 전환율", "key": "ethane_conversion_pct"},
-                {"title": "에틸렌 선택도", "value": metrics["ethylene_molar_selectivity_pct"], "unit": "%", "sub": "전환 에탄 대비 몰비", "key": "ethylene_molar_selectivity_pct"},
-                {"title": "수소 · H₂", "value": h2_y, "unit": "wt%", "sub": "탈수소 부생 수율", "key": "hydrogen_yield_pct"},
-            ]
+        primary = {"key": "ethylene_yield_pct", "label": "에틸렌 (C₂H₄) 수율", "value": c2h4_y, "unit": "wt%", "basis": "건조 원료 질량 기준"}
+        kpis = [
+            {"title": "에틸렌 · C₂H₄", "value": c2h4_y, "unit": "wt%", "sub": "건조 원료 기준", "key": "ethylene_yield_pct"},
+            {"title": "에탄 전환율", "value": ethane_conv, "unit": "%", "sub": "몰 기준 전환율", "key": "ethane_conversion_pct"},
+            {"title": "에틸렌 선택도", "value": metrics["ethylene_molar_selectivity_pct"], "unit": "%", "sub": "전환 에탄 대비 몰비", "key": "ethylene_molar_selectivity_pct"},
+            {"title": "수소 · H₂", "value": h2_y, "unit": "wt%", "sub": "탈수소 부생 수율", "key": "hydrogen_yield_pct"},
+        ]
 
         return {
             "status": "completed",
@@ -590,6 +610,15 @@ class EthaneCrackingPFRModel:
             "metrics": metrics,
             "primary_metric": primary,
             "kpis": kpis,
+            # Keep all species for balances. The product list below is a display subset.
+            "species": [
+                {
+                    "species": sp,
+                    "mass_flow_kg_h": float(outlet[i] * self._mw[i] * 3600.0),
+                    "molecular_weight": float(self._mw[i]),
+                }
+                for i, sp in enumerate(gas.species_names) if outlet[i] > 0
+            ],
             "products": products_list,
             "chart_profile": {
                 "title": "에탄 크래킹 코일 내부 수율 변화",
@@ -689,8 +718,9 @@ class PropaneDehydrogenationPFRModel:
             "limitations": list(PDH_LIMITATIONS),
         }
 
-    def predict(self, parameters=None, composition=None, *, product_id: str = "propylene") -> dict[str, Any]:
+    def predict(self, parameters=None, composition=None, *, product_id: str = "propylene", _stage: _TrainStage | None = None) -> dict[str, Any]:
         p = _validate_param_dict(parameters, PDH_DEFAULTS, PDH_BOUNDS)
+        stage = _stage or _TrainStage()
         started = time.monotonic()
         temp_k = p["temperature_c"] + 273.15
         pres = p["pressure_bar"]
@@ -724,11 +754,13 @@ class PropaneDehydrogenationPFRModel:
                 r2 + r3,         # CH4
             ], dtype=float)
 
-        sol = solve_ivp(rhs, (0.0, catalyst_mass_kg), inlet, method="BDF", rtol=1e-8, atol=1e-14, dense_output=True)
+        stage_inlet, catalyst_mass_kg = stage.segment(inlet, catalyst_mass_kg)
+        sol = solve_ivp(rhs, (0.0, catalyst_mass_kg), stage_inlet, method="BDF", rtol=1e-8, atol=1e-14, dense_output=True)
         if not sol.success or not np.isfinite(sol.y).all():
             raise ValueError("PDH 촉매층 PFR 적분에 실패했습니다.")
 
         outlet = np.maximum(sol.y[:, -1], 0.0)
+        stage.outlet = outlet
         balance = _check_balance(PDH_SPECIES, inlet, outlet)
         dry_feed_kg_s = p["feed_rate_kg_h"] / 3600.0
 
@@ -940,8 +972,9 @@ class HaberBoschKineticsPFRModel:
             ],
         }
 
-    def predict(self, parameters=None, composition=None, *, product_id: str = "ammonia") -> dict[str, Any]:
+    def predict(self, parameters=None, composition=None, *, product_id: str = "ammonia", _stage: _TrainStage | None = None) -> dict[str, Any]:
         p = _validate_param_dict(parameters, NH3_DEFAULTS, NH3_BOUNDS)
+        stage = _stage or _TrainStage()
         started = time.monotonic()
         inlet = _nh3_inlet_flows(p["feed_rate_kg_h"], p["h2_to_n2_ratio"], p["inert_mole_pct"])
         pres_atm = p["pressure_bar"] / 1.01325
@@ -953,7 +986,7 @@ class HaberBoschKineticsPFRModel:
         def rhs(v_cat, f):
             pos = np.maximum(f, 0.0)
             tot = float(pos.sum())
-            frac = min(1.0, max(0.0, v_cat / bed_volume_m3))
+            frac = stage.position(min(1.0, max(0.0, v_cat / bed_volume_m3)))
             temp_k = p["inlet_temperature_c"] + 273.15 + frac * (p["outlet_temperature_c"] - p["inlet_temperature_c"])
             kp = _nh3_kp_atm(temp_k)
             phi_n2, phi_h2, phi_nh3 = _nh3_fugacity_coeffs(temp_k, pres_atm)
@@ -968,11 +1001,13 @@ class HaberBoschKineticsPFRModel:
             )
             return np.array([-0.5 * r_nh3, -1.5 * r_nh3, r_nh3, 0.0], dtype=float)
 
-        sol = solve_ivp(rhs, (0.0, bed_volume_m3), inlet, method="BDF", rtol=1e-7, atol=1e-13, dense_output=True)
+        stage_inlet, bed_volume_m3 = stage.segment(inlet, bed_volume_m3)
+        sol = solve_ivp(rhs, (0.0, bed_volume_m3), stage_inlet, method="BDF", rtol=1e-7, atol=1e-13, dense_output=True)
         if not sol.success or not np.isfinite(sol.y).all():
             raise ValueError("암모니아 합성 PFR 적분에 실패했습니다.")
 
         outlet = np.maximum(sol.y[:, -1], 0.0)
+        stage.outlet = outlet
         balance = _check_balance(NH3_SPECIES, inlet, outlet)
         feed_kg_s = p["feed_rate_kg_h"] / 3600.0
         nh3_yield_wt = 100.0 * outlet[2] * molecular_weight("NH3") / feed_kg_s
@@ -1262,8 +1297,9 @@ class MethanolSynthesisPFRModel:
             ],
         }
 
-    def predict(self, parameters=None, composition=None, *, product_id: str = "methanol") -> dict[str, Any]:
+    def predict(self, parameters=None, composition=None, *, product_id: str = "methanol", _stage: _TrainStage | None = None) -> dict[str, Any]:
         p = _validate_param_dict(parameters, MEOH_DEFAULTS, MEOH_BOUNDS)
+        stage = _stage or _TrainStage()
         started = time.monotonic()
         inlet = _meoh_inlet(p)
         temp_k = p["temperature_c"] + 273.15
@@ -1288,11 +1324,13 @@ class MethanolSynthesisPFRModel:
             r2 = k_wgs * p_co2 * (1.0 - (p_h2o * p_co) / (max(p_h2_safe * p_co2, 1e-18) * k_rwgs)) / denom
             return np.array([-r1 - r2, r2, -3.0 * r1 - r2, r1, r1 + r2, 0.0], dtype=float)
 
-        sol = solve_ivp(rhs, (0.0, catalyst_mass_kg), inlet, method="BDF", rtol=1e-7, atol=1e-13, dense_output=True)
+        stage_inlet, catalyst_mass_kg = stage.segment(inlet, catalyst_mass_kg)
+        sol = solve_ivp(rhs, (0.0, catalyst_mass_kg), stage_inlet, method="BDF", rtol=1e-7, atol=1e-13, dense_output=True)
         if not sol.success or not np.isfinite(sol.y).all():
             raise ValueError("메탄올 합성 PFR 적분에 실패했습니다.")
 
         outlet = np.maximum(sol.y[:, -1], 0.0)
+        stage.outlet = outlet
         balance = _check_balance(MEOH_SPECIES, inlet, outlet)
         feed_kg_s = p["feed_rate_kg_h"] / 3600.0
         mw_meoh = molecular_weight("CH3OH")
@@ -1532,10 +1570,11 @@ class SMRKineticsPFRModel:
             ],
         }
 
-    def predict(self, parameters=None, composition=None, *, product_id: str = "hydrogen") -> dict[str, Any]:
+    def predict(self, parameters=None, composition=None, *, product_id: str = "hydrogen", _stage: _TrainStage | None = None) -> dict[str, Any]:
         p = _validate_param_dict(parameters, SMR_DEFAULTS, SMR_BOUNDS)
         if p["inlet_temperature_c"] > p["outlet_temperature_c"]:
             raise ValueError("입구 온도가 출구 온도보다 높을 수 없습니다.")
+        stage = _stage or _TrainStage()
         started = time.monotonic()
         mw_ch4 = molecular_weight("CH4")
         mw_h2 = molecular_weight("H2")
@@ -1550,7 +1589,7 @@ class SMRKineticsPFRModel:
         def rhs(w_cat, f):
             pos = np.maximum(f, 0.0)
             tot = float(pos.sum())
-            frac = min(1.0, max(0.0, w_cat / catalyst_mass_kg))
+            frac = stage.position(min(1.0, max(0.0, w_cat / catalyst_mass_kg)))
             t_k = p["inlet_temperature_c"] + 273.15 + frac * (p["outlet_temperature_c"] - p["inlet_temperature_c"])
             p_ch4, p_h2o, p_co, p_co2, p_h2 = (pres * pos[i] / tot for i in range(5))
             p_h2_safe = max(p_h2, 1e-6)
@@ -1581,11 +1620,13 @@ class SMRKineticsPFRModel:
                 3.0 * r1 + r2 + 4.0 * r3,  # H2
             ], dtype=float)
 
-        sol = solve_ivp(rhs, (0.0, catalyst_mass_kg), inlet, method="BDF", rtol=1e-7, atol=1e-13, dense_output=True)
+        stage_inlet, catalyst_mass_kg = stage.segment(inlet, catalyst_mass_kg)
+        sol = solve_ivp(rhs, (0.0, catalyst_mass_kg), stage_inlet, method="BDF", rtol=1e-7, atol=1e-13, dense_output=True)
         if not sol.success or not np.isfinite(sol.y).all():
             raise ValueError("SMR 촉매층 PFR 적분에 실패했습니다.")
 
         outlet = np.maximum(sol.y[:, -1], 0.0)
+        stage.outlet = outlet
         balance = _check_balance(SMR_SPECIES, inlet, outlet)
         feed_ch4_kg_s = p["feed_rate_kg_h"] / 3600.0
         net_h2_kmol_s = max(0.0, outlet[4] - f_h2_0)
@@ -1859,8 +1900,9 @@ class EthylbenzeneDehydrogenationPFRModel:
             ],
         }
 
-    def predict(self, parameters=None, composition=None, *, product_id: str = "styrene") -> dict[str, Any]:
+    def predict(self, parameters=None, composition=None, *, product_id: str = "styrene", _stage: _TrainStage | None = None) -> dict[str, Any]:
         p = _validate_param_dict(parameters, EBDH_DEFAULTS, EBDH_BOUNDS)
+        stage = _stage or _TrainStage()
         started = time.monotonic()
         temp_k = p["temperature_c"] + 273.15
         pres = p["pressure_bar"]
@@ -1900,11 +1942,13 @@ class EthylbenzeneDehydrogenationPFRModel:
                 0.0,            # H2O
             ], dtype=float)
 
-        sol = solve_ivp(rhs, (0.0, catalyst_mass_kg), inlet, method="BDF", rtol=1e-8, atol=1e-14, dense_output=True)
+        stage_inlet, catalyst_mass_kg = stage.segment(inlet, catalyst_mass_kg)
+        sol = solve_ivp(rhs, (0.0, catalyst_mass_kg), stage_inlet, method="BDF", rtol=1e-8, atol=1e-14, dense_output=True)
         if not sol.success or not np.isfinite(sol.y).all():
             raise ValueError("에틸벤젠 탈수소화 PFR 적분에 실패했습니다.")
 
         outlet = np.maximum(sol.y[:, -1], 0.0)
+        stage.outlet = outlet
         balance = _check_balance(EBDH_SPECIES, inlet, outlet)
         dry_feed_kg_s = p["feed_rate_kg_h"] / 3600.0
 

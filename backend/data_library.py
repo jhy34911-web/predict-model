@@ -16,6 +16,7 @@ from pathlib import Path
 import sqlite3
 import uuid
 
+from .measurement_targets import measurement_target, observed_value, validate_stored_target
 from .naphtha_model import DEFAULTS, validate_inputs
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -159,7 +160,6 @@ def validate_measurement(row):
 def validate_process_measurement(row):
     """Validate a measured observation for any registered chemical process/product."""
     from .model_selector import PRODUCTS_BY_ID
-    from .process_models import get_all_model_ids
 
     if not isinstance(row, dict):
         raise ValueError("실측 자료 행은 객체여야 합니다.")
@@ -174,8 +174,7 @@ def validate_process_measurement(row):
     if product_id not in PRODUCTS_BY_ID:
         raise ValueError(f"지원하지 않는 product_id입니다: {product_id}")
     model_id = _text(row.get("model_id"), "model_id", 128)
-    if model_id not in get_all_model_ids():
-        raise ValueError(f"지원하지 않는 model_id입니다: {model_id}")
+    target = measurement_target(product_id, model_id)
     parameters = row.get("parameters")
     if not isinstance(parameters, dict) or not parameters:
         raise ValueError("실제 운전 parameters를 명시해야 합니다.")
@@ -189,6 +188,7 @@ def validate_process_measurement(row):
         raise ValueError("관측 수율 observed_yields를 1개 이상 명시해야 합니다.")
     observed = {str(key): _finite(val, f"observed_yields.{key}", 0, 100) for key, val in observed.items()}
     yield_basis = _text(row.get("yield_basis", "feed_wt_pct"), "yield_basis", 64)
+    observed_value(target, observed, yield_basis)
     source = _text(row.get("source"), "source")
     group = _text(row.get("group_id"), "독립 실험 group_id", 256)
     observed_date = _text(row.get("observed_date"), "observed_date", 10)
@@ -418,21 +418,25 @@ class DataLibrary:
             elif kind == "measured":
                 measured_count += 1
                 if rec.get("training_eligible") and rec.get("compatible"):
+                    if rec.get("provenance", {}).get("origin") == "chemical_process_measurement":
+                        try:
+                            validate_stored_target(rec)
+                        except ValueError:
+                            continue
                     eligible_count += 1
 
-        if model_id == "naphtha_steam_cracking_pfr":
+        active = None
+        mae_key = "candidate_mae_pp"
+        if model_id == "naphtha_steam_cracking_pfr" and (not product_id or f"{product_id}_yield_pct" in YIELDS):
             active = self.active_model()
-            has_approved = bool(active and active.get("status") == "approved")
-            holdout_mae = None
-            if has_approved and isinstance(active.get("validation"), dict):
-                holdout_mae = active["validation"].get("candidate_mae_pp")
-        else:
+        if product_id and (not active or active.get("status") != "approved"):
             from .continual_learning import get_active_continual_model
-            active = get_active_continual_model(self, product_id, model_id) if product_id else None
-            has_approved = bool(active and active.get("status") == "approved")
-            holdout_mae = None
-            if has_approved and isinstance(active.get("validation"), dict):
-                holdout_mae = active["validation"].get("candidate_mae")
+            active = get_active_continual_model(self, product_id, model_id)
+            mae_key = "candidate_mae"
+        has_approved = bool(active and active.get("status") == "approved")
+        holdout_mae = None
+        if has_approved and isinstance(active.get("validation"), dict):
+            holdout_mae = active["validation"].get(mae_key)
         return {
             "simulation_count": sim_count,
             "measured_count": measured_count,
@@ -525,7 +529,12 @@ class DataLibrary:
     def import_process_measurements(self, rows):
         if not isinstance(rows, list) or not 1 <= len(rows) <= 1000:
             raise ValueError("실측 자료는 1~1000개 행의 배열이어야 합니다.")
-        records = [validate_process_measurement(row) for row in rows]
+        records = []
+        for index, row in enumerate(rows, 1):
+            try:
+                records.append(validate_process_measurement(row))
+            except ValueError as exc:
+                raise ValueError(f"실측 자료 {index}행 오류 · {exc}") from exc
         inserted = 0
         with self._connection() as connection:
             connection.execute("BEGIN IMMEDIATE")

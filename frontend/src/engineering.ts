@@ -335,7 +335,7 @@ export function renderDesignSpecPanel(opts: {
             </div>
             <div class="eng-btn-row">
               ${result.status === 'unattainable_target' && fin(result.suggested_target) ? `<button type="button" class="button sm" id="ds-use-suggested-btn">${tr(`권장값(${fmt(result.suggested_target, 2)})으로 재설정`, `Reset to ${fmt(result.suggested_target, 2)}`, lang)}</button>` : ''}
-              <button type="button" class="button sm primary" id="ds-apply-btn">${tr('이 조건을 R-101에 즉시 반영', 'Apply to R-101', lang)}</button>
+              <button type="button" class="button sm primary" id="ds-apply-btn" ${result.status === 'converged' ? '' : 'disabled'}>${tr('이 조건을 R-101에 즉시 반영', 'Apply to R-101', lang)}</button>
               <button type="button" class="button sm" id="ds-export-csv-btn">${tr('추적 CSV', 'Trace CSV', lang)}</button>
             </div>
           </div>
@@ -574,7 +574,7 @@ export function renderRecycleLoopPanel(opts: {
           <h2>${tr('재순환 · 퍼지 루프 수렴 스튜디오 (Recycle / Purge Loop)', 'Recycle & Purge Loop Studio', lang)}</h2>
           <small>${tr('TEAR-STREAM STEADY-STATE MASS BALANCE · 불활성 누적 및 R/F 트레이드오프 즉시 시각화', 'TEAR-STREAM STEADY-STATE MASS BALANCE · INERT BUILDUP & R/F TRADE-OFF', lang)}</small>
         </div>
-        <span class="panel-tag">${result ? `R/F ${fmt(result.recycle_to_fresh_ratio, 2)} · ${result.iterations} ITERS` : 'MIX-SEP-TEE'}</span>
+        <span class="panel-tag">${result ? `R/F ${fmt(result.recycle_to_fresh_ratio, 2)} · ${result.status === 'converged' ? 'BALANCED' : 'CHECK BALANCE'}` : 'MIX-SEP-TEE'}</span>
       </div>
       <div class="section-body">
         <div class="recycle-pfd">
@@ -610,7 +610,7 @@ export function renderRecycleLoopPanel(opts: {
         ${result ? `
           <div class="hmb-kpi-grid" style="margin-top:12px">
             <div class="hmb-kpi is-ok">
-              <span>${tr(`한계 반응물 (${result.limiting_reactant}) 전환율`, `Overall Conv. (${result.limiting_reactant})`, lang)}</span>
+              <span>${tr(`총괄 전환율 (${esc(result.limiting_reactant)} 기준)`, `Overall Conv. (${esc(result.limiting_reactant)})`, lang)}</span>
               <strong>${fmt(result.overall_conversion_pct, 1)}<small>%</small></strong>
               <small>${tr(`단일 통과 ${fmt(result.single_pass_conversion_pct, 1)}% → 총괄`, `Single-pass ${fmt(result.single_pass_conversion_pct, 1)}% → Overall`, lang)}</small>
             </div>
@@ -627,7 +627,7 @@ export function renderRecycleLoopPanel(opts: {
             <div class="hmb-kpi">
               <span>${tr('루프 질량수지 오차', 'Loop Mass Bal. Error', lang)}</span>
               <strong>${sci(result.loop_mass_balance_error_pct, 2)}<small>%</small></strong>
-              <small>${tr(`${result.iterations}회 반복 수렴`, `${result.iterations} iterations`, lang)}</small>
+              <small>${result.status === 'converged' ? tr('물질수지 검증 완료', 'Balance verified', lang) : tr('수지 확인 필요', 'Check balance', lang)}</small>
             </div>
           </div>
 
