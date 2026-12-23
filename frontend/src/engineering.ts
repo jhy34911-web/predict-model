@@ -8,6 +8,8 @@
  * - Ctrl+K / Cmd+K Quick Command Palette (replaces legacy 200-node simulation trees)
  */
 
+import { getPrefs, tr, translateExact, type Lang } from './i18n';
+
 export type Json = Record<string, any>;
 
 export type PinnedScenario = {
@@ -16,6 +18,7 @@ export type PinnedScenario = {
   pinned_at: string;
   product_id: string;
   product_name_ko: string;
+  product_name_en?: string;
   formula: string;
   model_id: string;
   model_short_name: string;
@@ -43,8 +46,10 @@ export type PinnedScenario = {
 const esc = (v: unknown) =>
   String(v ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]!));
 const fin = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
-const fmt = (v: unknown, d = 2) =>
-  fin(v) ? v.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }) : '—';
+const fmt = (v: unknown, d?: number) => {
+  const digits = d ?? getPrefs().decimals;
+  return fin(v) ? v.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits }) : '—';
+};
 const sci = (v: unknown, d = 2) => (fin(v) ? (v === 0 ? '0' : v.toExponential(d)) : '—');
 
 export function downloadCsv(
@@ -115,7 +120,7 @@ export function buildCurlSnippet(payload: Json): string {
 // 1. Enhanced HMB Energy / Carbon Utilities & Full Species Stream Table
 // ---------------------------------------------------------------------------
 
-export function renderHmbUtilities(hmb: Json | null | undefined, showAllSpecies: boolean): string {
+export function renderHmbUtilities(hmb: Json | null | undefined, showAllSpecies: boolean, lang: Lang = getPrefs().lang): string {
   if (!hmb) return '';
   const isBatch = Boolean(hmb.is_batch);
   const dutyVal = isBatch ? hmb.heat_duty_mj_batch : hmb.heat_duty_mw;
@@ -131,8 +136,8 @@ export function renderHmbUtilities(hmb: Json | null | undefined, showAllSpecies:
         : '';
   const methodBadge =
     hmb.heat_duty_method === 'exact_cantera_enthalpy'
-      ? '<span class="eng-chip ok">Cantera 정밀 ΔH</span>'
-      : '<span class="eng-chip warn">NIST ΔH_f,298° 추정</span>';
+      ? `<span class="eng-chip ok">${tr('Cantera 정밀 ΔH', 'Exact Cantera ΔH', lang)}</span>`
+      : `<span class="eng-chip warn">${tr('NIST ΔH_f,298° 추정', 'NIST ΔH_f,298° Est.', lang)}</span>`;
 
   const rows: Json[] = hmb.stream_table || [];
   const visibleRows = showAllSpecies ? rows : rows.slice(0, 6);
@@ -141,73 +146,73 @@ export function renderHmbUtilities(hmb: Json | null | undefined, showAllSpecies:
     <div class="hmb-utilities">
       <div class="hmb-head-row">
         <div>
-          <strong style="font-size:12px;color:var(--ink)">에너지 · 유틸리티 · 탄소 원단위 요약</strong>
+          <strong style="font-size:12px;color:var(--ink)">${tr('에너지 · 유틸리티 · 탄소 원단위 요약', 'Energy · Utilities · Carbon Intensity', lang)}</strong>
           <span class="hmb-method-wrap">${methodBadge}</span>
         </div>
         <div class="eng-btn-row">
-          <button type="button" class="button sm" id="toggle-all-species-btn">${showAllSpecies ? '주요 성분만 보기' : `전체 성분표 펼치기 (${rows.length}종)`}</button>
-          <button type="button" class="button sm" id="export-hmb-csv-btn">Excel CSV 내보내기</button>
+          <button type="button" class="button sm" id="toggle-all-species-btn">${showAllSpecies ? tr('주요 성분만 보기', 'Show Key Species', lang) : tr(`전체 성분표 펼치기 (${rows.length}종)`, `Expand All Species (${rows.length})`, lang)}</button>
+          <button type="button" class="button sm" id="export-hmb-csv-btn">${tr('Excel CSV 내보내기', 'Export Excel CSV', lang)}</button>
         </div>
       </div>
 
       <div class="hmb-kpi-grid">
         <div class="hmb-kpi ${regimeClass}">
-          <span>반응 열부하 (${esc(hmb.heat_duty_label_ko || '열부하')})</span>
+          <span>${tr('반응 열부하', 'Reaction Heat Duty', lang)} (${esc(translateExact(hmb.heat_duty_label_ko || '열부하', lang))})</span>
           <strong>${fin(dutyVal) ? `${dutyVal >= 0 ? '+' : ''}${fmt(dutyVal, isBatch ? 1 : 3)}` : '—'}<small>${dutyUnit}</small></strong>
-          <small>${esc(dutySub || '미산출')}</small>
+          <small>${esc(dutySub || tr('미산출', 'N/A', lang))}</small>
         </div>
         <div class="hmb-kpi">
-          <span>원단위 에너지 요구량</span>
-          <strong>${fin(hmb.specific_heat_duty_gj_per_t) ? fmt(hmb.specific_heat_duty_gj_per_t, 2) : '—'}<small>GJ/t-제품</small></strong>
-          <small>${hmb.heat_duty_regime === 'exothermic' ? '열회수 가능 크기' : '가열 공급 크기'}</small>
+          <span>${tr('원단위 에너지 요구량', 'Specific Energy Duty', lang)}</span>
+          <strong>${fin(hmb.specific_heat_duty_gj_per_t) ? fmt(hmb.specific_heat_duty_gj_per_t) : '—'}<small>${tr('GJ/t-제품', 'GJ/t-prod', lang)}</small></strong>
+          <small>${hmb.heat_duty_regime === 'exothermic' ? tr('열회수 가능 크기', 'Recoverable Heat Magnitude', lang) : tr('가열 공급 크기', 'Required Heating Magnitude', lang)}</small>
         </div>
         <div class="hmb-kpi">
-          <span>원료 원단위 (Feed Intensity)</span>
-          <strong>${fin(hmb.feed_to_product_t_per_t) ? fmt(hmb.feed_to_product_t_per_t, 2) : '—'}<small>t/t-제품</small></strong>
-          <small>${esc(hmb.product_label || hmb.product_species || '')}</small>
+          <span>${tr('원료 원단위 (Feed Intensity)', 'Feed Intensity', lang)}</span>
+          <strong>${fin(hmb.feed_to_product_t_per_t) ? fmt(hmb.feed_to_product_t_per_t) : '—'}<small>${tr('t/t-제품', 't/t-prod', lang)}</small></strong>
+          <small>${esc(hmb.product_species || hmb.product_label || '')}</small>
         </div>
         <div class="hmb-kpi">
-          <span>${isBatch ? '배치당 제품 생산량' : '연간 환산 생산량 (8,000 h/yr)'}</span>
-          <strong>${isBatch ? fmt(hmb.product_rate_kg_h, 1) : (fin(hmb.product_capacity_kt_yr) ? fmt(hmb.product_capacity_kt_yr, 2) : '—')}<small>${isBatch ? 'kg/batch' : 'kt/yr'}</small></strong>
-          <small>${isBatch ? '회분 기준' : `${fmt(hmb.product_rate_kg_h, 1)} kg/h`}</small>
+          <span>${isBatch ? tr('배치당 제품 생산량', 'Product per Batch', lang) : tr('연간 환산 생산량 (8,000 h/yr)', 'Annual Capacity (8,000 h/yr)', lang)}</span>
+          <strong>${isBatch ? fmt(hmb.product_rate_kg_h, 1) : (fin(hmb.product_capacity_kt_yr) ? fmt(hmb.product_capacity_kt_yr) : '—')}<small>${isBatch ? 'kg/batch' : 'kt/yr'}</small></strong>
+          <small>${isBatch ? tr('회분 기준', 'Batch basis', lang) : `${fmt(hmb.product_rate_kg_h, 1)} kg/h`}</small>
         </div>
         ${fin(hmb.direct_co2_kg_per_t_product) ? `
           <div class="hmb-kpi is-co2">
-            <span>직접 공정 CO₂ 원단위</span>
-            <strong>${fmt(hmb.direct_co2_kg_per_t_product, 0)}<small>kg/t-제품</small></strong>
-            <small>반응 순생성 CO₂ 기준</small>
+            <span>${tr('직접 공정 CO₂ 원단위', 'Direct Process CO₂ Intensity', lang)}</span>
+            <strong>${fmt(hmb.direct_co2_kg_per_t_product, 0)}<small>${tr('kg/t-제품', 'kg/t-prod', lang)}</small></strong>
+            <small>${tr('반응 순생성 CO₂ 기준', 'Net generated CO₂', lang)}</small>
           </div>` : ''}
       </div>
-      <p class="eng-micro-note"><strong>열부하 근거:</strong> ${esc(hmb.heat_duty_basis_ko || '')}</p>
+      <p class="eng-micro-note"><strong>${tr('열부하 근거:', 'Duty basis:', lang)}</strong> ${esc(translateExact(hmb.heat_duty_basis_ko || '', lang))}</p>
 
       ${rows.length ? `
         <div class="table-wrap" style="margin-top:10px">
           <table class="stream-table">
             <thead>
               <tr>
-                <th>화학종 (Species)</th>
+                <th>${tr('화학종 (Species)', 'Species', lang)}</th>
                 <th class="num-col">MW (g/mol)</th>
-                <th class="num-col">유입 (${esc(hmb.mass_unit || 'kg/h')})</th>
-                <th class="num-col">출구 (${esc(hmb.mass_unit || 'kg/h')})</th>
-                <th class="num-col">변화량 (Δ)</th>
-                <th class="num-col">출구 wt%</th>
-                <th class="num-col">출구 mol%</th>
+                <th class="num-col">${tr('유입', 'Inlet', lang)} (${esc(hmb.mass_unit || 'kg/h')})</th>
+                <th class="num-col">${tr('출구', 'Outlet', lang)} (${esc(hmb.mass_unit || 'kg/h')})</th>
+                <th class="num-col">${tr('변화량 (Δ)', 'Delta (Δ)', lang)}</th>
+                <th class="num-col">${tr('출구 wt%', 'Outlet wt%', lang)}</th>
+                <th class="num-col">${tr('출구 mol%', 'Outlet mol%', lang)}</th>
               </tr>
             </thead>
             <tbody>
               ${visibleRows.map(r => `
                 <tr>
-                  <td><strong>${esc(r.label)}</strong> <code class="sp-code">${esc(r.species)}</code></td>
+                  <td><strong>${esc(lang === 'en' ? r.species : r.label)}</strong> <code class="sp-code">${esc(r.species)}</code></td>
                   <td class="num-col">${fin(r.mw_g_mol) ? fmt(r.mw_g_mol, 2) : '—'}</td>
-                  <td class="num-col">${fmt(r.inlet_kg_h, 2)}</td>
-                  <td class="num-col"><strong>${fmt(r.outlet_kg_h, 2)}</strong></td>
-                  <td class="num-col ${r.delta_kg_h > 0.01 ? 'delta-pos' : r.delta_kg_h < -0.01 ? 'delta-neg' : ''}">${r.delta_kg_h >= 0 ? '+' : ''}${fmt(r.delta_kg_h, 2)}</td>
-                  <td class="num-col">${fmt(r.outlet_wt_pct, 2)}</td>
-                  <td class="num-col">${fin(r.outlet_mol_pct) ? fmt(r.outlet_mol_pct, 2) : '—'}</td>
+                  <td class="num-col">${fmt(r.inlet_kg_h)}</td>
+                  <td class="num-col"><strong>${fmt(r.outlet_kg_h)}</strong></td>
+                  <td class="num-col ${r.delta_kg_h > 0.01 ? 'delta-pos' : r.delta_kg_h < -0.01 ? 'delta-neg' : ''}">${r.delta_kg_h >= 0 ? '+' : ''}${fmt(r.delta_kg_h)}</td>
+                  <td class="num-col">${fmt(r.outlet_wt_pct)}</td>
+                  <td class="num-col">${fin(r.outlet_mol_pct) ? fmt(r.outlet_mol_pct) : '—'}</td>
                 </tr>`).join('')}
             </tbody>
           </table>
-          ${!showAllSpecies && rows.length > 6 ? `<div class="eng-table-more">외 ${rows.length - 6}개 성분 숨김 · 「전체 성분표 펼치기」 클릭${hmb.truncated_species_count ? ` (미량 라디칼 ${hmb.truncated_species_count}종 생략)` : ''}</div>` : ''}
+          ${!showAllSpecies && rows.length > 6 ? `<div class="eng-table-more">${tr(`외 ${rows.length - 6}개 성분 숨김 · 「전체 성분표 펼치기」 클릭`, `${rows.length - 6} more species hidden · click "Expand All Species"`, lang)}${hmb.truncated_species_count ? ` (${tr(`미량 라디칼 ${hmb.truncated_species_count}종 생략`, `${hmb.truncated_species_count} trace radicals omitted`, lang)})` : ''}</div>` : ''}
         </div>` : ''}
     </div>`;
 }
@@ -216,7 +221,7 @@ export function renderHmbUtilities(hmb: Json | null | undefined, showAllSpecies:
 // 2. Design Spec / ADJUST Reverse Solver + Feasibility Envelope
 // ---------------------------------------------------------------------------
 
-function renderResidualSparkline(trace: Json[]): string {
+function renderResidualSparkline(trace: Json[], lang: Lang = getPrefs().lang): string {
   if (!trace || trace.length < 2) return '';
   const w = 340, h = 74, pad = 10;
   const maxAbs = Math.max(...trace.map(t => Math.abs(Number(t.residual || 0))), 1e-6);
@@ -227,15 +232,15 @@ function renderResidualSparkline(trace: Json[]): string {
   }).join(' ');
   return `
     <div class="eng-spark-box">
-      <div class="eng-spark-title">수렴 잔차 |예측값 − 목표값| 추이 (${trace.length}회 평가)</div>
-      <svg viewBox="0 0 ${w} ${h}" class="eng-spark-svg" aria-label="Design Spec 수렴 잔차 그래프">
+      <div class="eng-spark-title">${tr(`수렴 잔차 |예측값 − 목표값| 추이 (${trace.length}회 평가)`, `Residual |Predicted − Target| Trace (${trace.length} evals)`, lang)}</div>
+      <svg viewBox="0 0 ${w} ${h}" class="eng-spark-svg" aria-label="Design Spec residual plot">
         <line x1="${pad}" y1="${h - pad}" x2="${w - pad}" y2="${h - pad}" stroke="#cbd5e1" stroke-dasharray="3 3"/>
         <polyline fill="none" stroke="#1b5e43" stroke-width="2" points="${pts}"/>
         ${trace.map((t, i) => {
           const x = pad + (i / (trace.length - 1)) * (w - pad * 2);
           const y = h - pad - (Math.abs(Number(t.residual || 0)) / maxAbs) * (h - pad * 2);
           const fill = t.phase === 'solution' ? '#16a34a' : t.phase === 'brentq' ? '#2563eb' : '#64748b';
-          return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3.2" fill="${fill}"><title>Step ${t.step} (${t.phase}): x=${fmt(t.x_value, 3)}, 잔차=${fmt(t.residual, 4)}</title></circle>`;
+          return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3.2" fill="${fill}"><title>Step ${t.step} (${t.phase}): x=${fmt(t.x_value, 3)}, err=${fmt(t.residual, 4)}</title></circle>`;
         }).join('')}
       </svg>
     </div>`;
@@ -254,8 +259,10 @@ export function renderDesignSpecPanel(opts: {
   error: string;
   result: Json | null;
   disabled: boolean;
+  lang?: Lang;
 }): string {
   const { schema, availableMetrics, busy, error, result, disabled } = opts;
+  const lang = opts.lang ?? getPrefs().lang;
   if (!schema) return '';
   const numFields = (schema.parameter_fields || []).filter((f: Json) => f.type === 'number' && schema.bounds?.[f.key]);
   const env = result?.achievable_range;
@@ -273,80 +280,83 @@ export function renderDesignSpecPanel(opts: {
     <section class="panel section" id="design-spec">
       <div class="panel-head">
         <div>
-          <h2>목표 수율·전환율 역산기 (Design Spec / ADJUST)</h2>
-          <small>BRACKETED ROOT-FINDING + FEASIBILITY ENVELOPE DIAGNOSTICS · 레거시 아스펜 불수렴 원인 즉시 진단</small>
+          <h2>${tr('목표 수율·전환율 역산기 (Design Spec / ADJUST)', 'Design Spec / ADJUST Goal-Seek Solver', lang)}</h2>
+          <small>${tr('BRACKETED ROOT-FINDING + FEASIBILITY ENVELOPE DIAGNOSTICS · 레거시 아스펜 불수렴 원인 즉시 진단', 'BRACKETED ROOT-FINDING + FEASIBILITY ENVELOPE DIAGNOSTICS', lang)}</small>
         </div>
         <span class="panel-tag">${result ? (result.status === 'converged' ? 'CONVERGED' : result.status === 'unattainable_target' ? 'OUT OF ENVELOPE' : 'PARTIAL') : 'BRENTQ SOLVER'}</span>
       </div>
       <div class="section-body">
         <p class="eng-lead">
-          원하는 목표 수율·전환율을 입력하면 전체 탐색 범위의 <strong>달성 가능 구간 [min, max]</strong>을 먼저 스캔한 뒤
-          발산 없는 <code>brentq</code> 해법으로 최적 운전 조건을 역산합니다. 목표가 물리적으로 불가능하면 원인과 권장 대안값을 즉시 안내합니다.
+          ${tr(
+            '원하는 목표 수율·전환율을 입력하면 전체 탐색 범위의 <strong>달성 가능 구간 [min, max]</strong>을 먼저 스캔한 뒤 발산 없는 <code>brentq</code> 해법으로 최적 운전 조건을 역산합니다. 목표가 물리적으로 불가능하면 원인과 권장 대안값을 즉시 안내합니다.',
+            'Scans the feasible operating envelope <strong>[min, max]</strong> upfront before running bracketed <code>brentq</code> root-finding. If a target exceeds equilibrium or bound limits, the solver diagnoses why and offers a one-click attainable reset.',
+            lang,
+          )}
         </p>
         <form id="design-spec-form" class="eng-form-grid">
           <div class="field">
-            <label class="field-label" for="ds-target-metric">목표 지표 (Spec)</label>
+            <label class="field-label" for="ds-target-metric">${tr('목표 지표 (Spec)', 'Target Spec', lang)}</label>
             <select id="ds-target-metric" ${disabled ? 'disabled' : ''}>
               ${availableMetrics.map(m => `<option value="${esc(m.key)}" ${m.key === opts.targetMetric ? 'selected' : ''}>${esc(m.label)} (${esc(m.unit)})</option>`).join('')}
             </select>
           </div>
           <div class="field">
-            <label class="field-label" for="ds-target-value">목표값 (Target)</label>
+            <label class="field-label" for="ds-target-value">${tr('목표값 (Target)', 'Target Value', lang)}</label>
             <input id="ds-target-value" type="number" step="any" value="${esc(opts.targetValue)}" ${disabled ? 'disabled' : ''} required />
           </div>
           <div class="field">
-            <label class="field-label" for="ds-manip-var">조작 변수 (Adjust)</label>
+            <label class="field-label" for="ds-manip-var">${tr('조작 변수 (Adjust)', 'Manipulated Variable', lang)}</label>
             <select id="ds-manip-var" ${disabled ? 'disabled' : ''}>
               ${numFields.map((f: Json) => `<option value="${esc(f.key)}" ${f.key === opts.manipVar ? 'selected' : ''}>${esc(f.label)} (${esc(f.unit)})</option>`).join('')}
             </select>
           </div>
           <div class="field">
-            <label class="field-label" for="ds-min-bound">탐색 하한</label>
+            <label class="field-label" for="ds-min-bound">${tr('탐색 하한', 'Min Bound', lang)}</label>
             <input id="ds-min-bound" type="number" step="any" value="${esc(opts.minBound)}" ${disabled ? 'disabled' : ''} />
           </div>
           <div class="field">
-            <label class="field-label" for="ds-max-bound">탐색 상한</label>
+            <label class="field-label" for="ds-max-bound">${tr('탐색 상한', 'Max Bound', lang)}</label>
             <input id="ds-max-bound" type="number" step="any" value="${esc(opts.maxBound)}" ${disabled ? 'disabled' : ''} />
           </div>
           <div class="field">
-            <label class="field-label" for="ds-tolerance">허용 오차</label>
+            <label class="field-label" for="ds-tolerance">${tr('허용 오차', 'Tolerance', lang)}</label>
             <input id="ds-tolerance" type="number" step="any" min="0.001" value="${esc(opts.tolerance)}" ${disabled ? 'disabled' : ''} />
           </div>
           <div class="eng-form-action">
-            <button type="submit" class="button primary" ${disabled ? 'disabled' : ''}>${busy ? '<span class="spin"></span>역산 중…' : '목표 역산 실행'}</button>
+            <button type="submit" class="button primary" ${disabled ? 'disabled' : ''}>${busy ? `<span class="spin"></span>${tr('역산 중…', 'Solving…', lang)}` : tr('목표 역산 실행', 'Solve Design Spec', lang)}</button>
           </div>
         </form>
         ${error ? `<div class="error" role="alert" style="margin-top:10px">${esc(error)}</div>` : ''}
         ${result ? `
           <div class="eng-result-banner ${result.status === 'converged' ? 'ok' : 'warn'}">
             <div>
-              <strong>${result.status === 'converged' ? '✓ 수렴 완료' : result.status === 'unattainable_target' ? '⚠ 달성 불가 (물리·범위 한계)' : '△ 부분 수렴'}</strong>
-              <p>${esc(result.summary_ko)}</p>
+              <strong>${result.status === 'converged' ? tr('✓ 수렴 완료', '✓ Converged', lang) : result.status === 'unattainable_target' ? tr('⚠ 달성 불가 (물리·범위 한계)', '⚠ Unattainable (Physical / Bound Limit)', lang) : tr('△ 부분 수렴', '△ Partially Converged', lang)}</strong>
+              <p>${esc(lang === 'en' ? `${result.manipulated_variable} = ${fmt(result.solution_value, 3)} ${result.manipulated_unit} → ${result.target_metric} = ${fmt(result.achieved_value)} ${result.target_unit} (target ${fmt(result.target_value)}, residual ${result.residual_error >= 0 ? '+' : ''}${fmt(result.residual_error, 4)})` : result.summary_ko)}</p>
             </div>
             <div class="eng-btn-row">
-              ${result.status === 'unattainable_target' && fin(result.suggested_target) ? `<button type="button" class="button sm" id="ds-use-suggested-btn">권장값(${fmt(result.suggested_target, 2)})으로 재설정</button>` : ''}
-              <button type="button" class="button sm primary" id="ds-apply-btn">이 조건을 R-101에 즉시 반영</button>
-              <button type="button" class="button sm" id="ds-export-csv-btn">추적 CSV</button>
+              ${result.status === 'unattainable_target' && fin(result.suggested_target) ? `<button type="button" class="button sm" id="ds-use-suggested-btn">${tr(`권장값(${fmt(result.suggested_target, 2)})으로 재설정`, `Reset to ${fmt(result.suggested_target, 2)}`, lang)}</button>` : ''}
+              <button type="button" class="button sm primary" id="ds-apply-btn">${tr('이 조건을 R-101에 즉시 반영', 'Apply to R-101', lang)}</button>
+              <button type="button" class="button sm" id="ds-export-csv-btn">${tr('추적 CSV', 'Trace CSV', lang)}</button>
             </div>
           </div>
 
           <div class="eng-envelope-box">
             <div class="eng-envelope-labels">
-              <span>최소 달성값: <strong>${fmt(env?.min_value, 2)} ${esc(result.target_unit)}</strong> (${esc(result.manipulated_label)}=${fmt(env?.min_at, 2)})</span>
-              <span>목표값: <strong class="${markerOutClass}">${fmt(result.target_value, 2)} ${esc(result.target_unit)}</strong></span>
-              <span>최대 달성값: <strong>${fmt(env?.max_value, 2)} ${esc(result.target_unit)}</strong> (${esc(result.manipulated_label)}=${fmt(env?.max_at, 2)})</span>
+              <span>${tr('최소 달성값:', 'Min achievable:', lang)} <strong>${fmt(env?.min_value)} ${esc(result.target_unit)}</strong> (${esc(result.manipulated_variable)}=${fmt(env?.min_at, 2)})</span>
+              <span>${tr('목표값:', 'Target:', lang)} <strong class="${markerOutClass}">${fmt(result.target_value)} ${esc(result.target_unit)}</strong></span>
+              <span>${tr('최대 달성값:', 'Max achievable:', lang)} <strong>${fmt(env?.max_value)} ${esc(result.target_unit)}</strong> (${esc(result.manipulated_variable)}=${fmt(env?.max_at, 2)})</span>
             </div>
             <div class="eng-envelope-track">
               <div class="eng-envelope-fill"></div>
-              <div class="eng-envelope-marker ${markerOutClass}" style="left:${markerPct.toFixed(1)}%" title="목표값 ${fmt(result.target_value, 2)}"></div>
+              <div class="eng-envelope-marker ${markerOutClass}" style="left:${markerPct.toFixed(1)}%" title="Target ${fmt(result.target_value)}"></div>
             </div>
           </div>
 
           <div class="eng-ds-split">
-            ${renderResidualSparkline(result.trace || [])}
+            ${renderResidualSparkline(result.trace || [], lang)}
             <div class="table-wrap">
               <table class="stream-table">
-                <thead><tr><th>#</th><th>단계</th><th class="num-col">${esc(result.manipulated_label)} (${esc(result.manipulated_unit)})</th><th class="num-col">계산값 (${esc(result.target_unit)})</th><th class="num-col">잔차</th></tr></thead>
+                <thead><tr><th>#</th><th>${tr('단계', 'Phase', lang)}</th><th class="num-col">${esc(result.manipulated_variable)} (${esc(result.manipulated_unit)})</th><th class="num-col">${tr('계산값', 'Value', lang)} (${esc(result.target_unit)})</th><th class="num-col">${tr('잔차', 'Residual', lang)}</th></tr></thead>
                 <tbody>
                   ${(result.trace || []).slice(0, 14).map((t: Json) => `
                     <tr>
@@ -392,8 +402,10 @@ export function renderCaseStudyPanel(opts: {
   error: string;
   result: Json | null;
   disabled: boolean;
+  lang?: Lang;
 }): string {
   const { schema, availableMetrics, busy, error, result, disabled } = opts;
+  const lang = opts.lang ?? getPrefs().lang;
   if (!schema) return '';
   const numFields = (schema.parameter_fields || []).filter((f: Json) => f.type === 'number' && schema.bounds?.[f.key]);
   if (numFields.length < 2) return '';
@@ -406,63 +418,66 @@ export function renderCaseStudyPanel(opts: {
     <section class="panel section" id="case-study">
       <div class="panel-head">
         <div>
-          <h2>2D 운전 창 히트맵 · 최적점 탐색 (Case Study 2D)</h2>
-          <small>CONSTRAINT-SAFE OPERATING WINDOW MATRIX · 셀 클릭 시 해당 조건을 R-101에 즉시 반영</small>
+          <h2>${tr('2D 운전 창 히트맵 · 최적점 탐색 (Case Study 2D)', '2D Operating Window Heatmap (Case Study)', lang)}</h2>
+          <small>${tr('CONSTRAINT-SAFE OPERATING WINDOW MATRIX · 셀 클릭 시 해당 조건을 R-101에 즉시 반영', 'CONSTRAINT-SAFE MATRIX · CLICK ANY CELL TO LOAD INTO R-101', lang)}</small>
         </div>
         <span class="panel-tag">${result ? `${stats?.completed_cells ?? 0}/${stats?.total_cells ?? 0} CELLS` : 'INTERACTIVE HEATMAP'}</span>
       </div>
       <div class="section-body">
         <p class="eng-lead">
-          레거시 Sensitivity 폼의 복잡한 스프레드시트 대신 두 운전 변수를 동시에 변화시켜 <strong>색상 히트맵과 최적 운전점(★)</strong>을 바로 확인합니다.
-          <strong>히트맵의 아무 셀이나 클릭</strong>하면 해당 조건이 R-101에 즉시 적용됩니다.
+          ${tr(
+            '레거시 Sensitivity 폼의 복잡한 스프레드시트 대신 두 운전 변수를 동시에 변화시켜 <strong>색상 히트맵과 최적 운전점(★)</strong>을 바로 확인합니다. <strong>히트맵의 아무 셀이나 클릭</strong>하면 해당 조건이 R-101에 즉시 적용됩니다.',
+            'Sweep two variables simultaneously into an interactive <strong>color-coded heatmap</strong> with optimal marker (★). <strong>Click any cell</strong> to immediately load those conditions into R-101.',
+            lang,
+          )}
         </p>
         <form id="case-study-form" class="eng-form-grid">
           <div class="field">
-            <label class="field-label" for="cs-var-x">X축 변수</label>
+            <label class="field-label" for="cs-var-x">${tr('X축 변수', 'X-Axis Variable', lang)}</label>
             <select id="cs-var-x" ${disabled ? 'disabled' : ''}>
               ${numFields.map((f: Json) => `<option value="${esc(f.key)}" ${f.key === opts.varX ? 'selected' : ''}>${esc(f.label)} (${esc(f.unit)})</option>`).join('')}
             </select>
           </div>
           <div class="field">
-            <label class="field-label" for="cs-values-x">X축 값 (쉼표, 2~5개)</label>
+            <label class="field-label" for="cs-values-x">${tr('X축 값 (쉼표, 2~5개)', 'X Values (2–5 comma-sep)', lang)}</label>
             <input id="cs-values-x" type="text" value="${esc(opts.valuesX)}" ${disabled ? 'disabled' : ''} required />
           </div>
           <div class="field">
-            <label class="field-label" for="cs-var-y">Y축 변수</label>
+            <label class="field-label" for="cs-var-y">${tr('Y축 변수', 'Y-Axis Variable', lang)}</label>
             <select id="cs-var-y" ${disabled ? 'disabled' : ''}>
               ${numFields.map((f: Json) => `<option value="${esc(f.key)}" ${f.key === opts.varY ? 'selected' : ''}>${esc(f.label)} (${esc(f.unit)})</option>`).join('')}
             </select>
           </div>
           <div class="field">
-            <label class="field-label" for="cs-values-y">Y축 값 (쉼표, 2~5개)</label>
+            <label class="field-label" for="cs-values-y">${tr('Y축 값 (쉼표, 2~5개)', 'Y Values (2–5 comma-sep)', lang)}</label>
             <input id="cs-values-y" type="text" value="${esc(opts.valuesY)}" ${disabled ? 'disabled' : ''} required />
           </div>
           <div class="field">
-            <label class="field-label" for="cs-target-metric">평가 지표</label>
+            <label class="field-label" for="cs-target-metric">${tr('평가 지표', 'Metric', lang)}</label>
             <select id="cs-target-metric" ${disabled ? 'disabled' : ''}>
               ${availableMetrics.map(m => `<option value="${esc(m.key)}" ${m.key === opts.targetMetric ? 'selected' : ''}>${esc(m.label)} (${esc(m.unit)})</option>`).join('')}
             </select>
           </div>
           <div class="field">
-            <label class="field-label" for="cs-objective">최적화 방향</label>
+            <label class="field-label" for="cs-objective">${tr('최적화 방향', 'Objective', lang)}</label>
             <select id="cs-objective" ${disabled ? 'disabled' : ''}>
-              <option value="maximize" ${opts.objective === 'maximize' ? 'selected' : ''}>최대화 (Maximize)</option>
-              <option value="minimize" ${opts.objective === 'minimize' ? 'selected' : ''}>최소화 (Minimize)</option>
+              <option value="maximize" ${opts.objective === 'maximize' ? 'selected' : ''}>${tr('최대화 (Maximize)', 'Maximize', lang)}</option>
+              <option value="minimize" ${opts.objective === 'minimize' ? 'selected' : ''}>${tr('최소화 (Minimize)', 'Minimize', lang)}</option>
             </select>
           </div>
           <div class="eng-form-action">
-            <button type="submit" class="button primary" ${disabled ? 'disabled' : ''}>${busy ? '<span class="spin"></span>계산 중…' : '2D 맵 계산'}</button>
+            <button type="submit" class="button primary" ${disabled ? 'disabled' : ''}>${busy ? `<span class="spin"></span>${tr('계산 중…', 'Running…', lang)}` : tr('2D 맵 계산', 'Run 2D Map', lang)}</button>
           </div>
         </form>
         ${error ? `<div class="error" role="alert" style="margin-top:10px">${esc(error)}</div>` : ''}
         ${result ? `
           <div class="eng-result-banner ok">
             <div>
-              <strong>★ ${esc(result.summary_ko)}</strong>
-              <p>범위: ${fmt(stats?.min, 2)} ~ ${fmt(stats?.max, 2)} ${esc(result.target_unit)} · 평균 ${fmt(stats?.mean, 2)} ${stats?.invalid_cells ? `· 제약 위반 ${stats.invalid_cells}셀` : ''} · 소요 ${fmt(result.elapsed_s, 2)}s</p>
+              <strong>★ ${esc(lang === 'en' && opt ? `Optimal (${stats?.completed_cells}/${stats?.total_cells} cells): ${result.target_metric} = ${fmt(opt.value)} ${result.target_unit} at ${result.var_x}=${opt.x_value}, ${result.var_y}=${opt.y_value}` : result.summary_ko)}</strong>
+              <p>${tr('범위:', 'Range:', lang)} ${fmt(stats?.min)} ~ ${fmt(stats?.max)} ${esc(result.target_unit)} · ${tr('평균', 'Mean', lang)} ${fmt(stats?.mean)} ${stats?.invalid_cells ? `· ${tr(`제약 위반 ${stats.invalid_cells}셀`, `${stats.invalid_cells} infeasible`, lang)}` : ''} · ${fmt(result.elapsed_s, 2)}s</p>
             </div>
             <div class="eng-btn-row">
-              ${opt ? `<button type="button" class="button sm primary" id="cs-apply-opt-btn">최적점(★) R-101 적용</button>` : ''}
+              ${opt ? `<button type="button" class="button sm primary" id="cs-apply-opt-btn">${tr('최적점(★) R-101 적용', 'Apply ★ Optimum to R-101', lang)}</button>` : ''}
               <button type="button" class="button sm" id="cs-export-csv-btn">Excel CSV</button>
             </div>
           </div>
@@ -470,7 +485,7 @@ export function renderCaseStudyPanel(opts: {
             <table class="heatmap-table">
               <thead>
                 <tr>
-                  <th class="hm-corner">${esc(result.var_y_label)} \\ ${esc(result.var_x_label)}</th>
+                  <th class="hm-corner">${esc(lang === 'en' ? result.var_y : result.var_y_label)} \\ ${esc(lang === 'en' ? result.var_x : result.var_x_label)}</th>
                   ${(result.values_x || []).map((vx: number) => `<th class="num-col">${fmt(vx, 2)} <small>${esc(result.var_x_unit)}</small></th>`).join('')}
                 </tr>
               </thead>
@@ -481,10 +496,10 @@ export function renderCaseStudyPanel(opts: {
                     ${row.map((cell, xi) => {
                       const isOpt = opt && opt.xi === xi && opt.yi === yi;
                       if (cell.status !== 'completed' || !fin(cell.value)) {
-                        return `<td class="hm-cell is-invalid" title="${esc(cell.message || '제약 위반')}">제약 위반</td>`;
+                        return `<td class="hm-cell is-invalid" title="${esc(cell.message || tr('제약 위반', 'Infeasible', lang))}">${tr('제약 위반', 'Infeasible', lang)}</td>`;
                       }
                       const c = heatColor(cell.value, stats.min, stats.max, result.objective);
-                      return `<td class="hm-cell ${isOpt ? 'is-opt' : ''}" style="background:${c.bg};color:${c.fg}" data-cs-xi="${xi}" data-cs-yi="${yi}" title="클릭하여 R-101에 적용 (${esc(result.var_x)}=${cell.x_value}, ${esc(result.var_y)}=${cell.y_value})">${isOpt ? '★ ' : ''}${fmt(cell.value, 2)}</td>`;
+                      return `<td class="hm-cell ${isOpt ? 'is-opt' : ''}" style="background:${c.bg};color:${c.fg}" data-cs-xi="${xi}" data-cs-yi="${yi}" title="${tr('클릭하여 R-101에 적용', 'Click to apply to R-101', lang)} (${esc(result.var_x)}=${cell.x_value}, ${esc(result.var_y)}=${cell.y_value})">${isOpt ? '★ ' : ''}${fmt(cell.value)}</td>`;
                     }).join('')}
                   </tr>`).join('')}
               </tbody>
@@ -498,7 +513,7 @@ export function renderCaseStudyPanel(opts: {
 // 4. Recycle + Purge Loop Studio + Purge Trade-off Chart
 // ---------------------------------------------------------------------------
 
-function renderPurgeTradeoffSvg(curve: Json[], currentPurge: number): string {
+function renderPurgeTradeoffSvg(curve: Json[], currentPurge: number, lang: Lang = getPrefs().lang): string {
   if (!curve || curve.length < 2) return '';
   const w = 440, h = 148, padL = 42, padR = 44, padT = 18, padB = 28;
   const iw = w - padL - padR, ih = h - padT - padB;
@@ -513,13 +528,13 @@ function renderPurgeTradeoffSvg(curve: Json[], currentPurge: number): string {
   return `
     <div class="eng-spark-box">
       <div class="eng-spark-title" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-        <span>퍼지율(%) vs 총괄 전환율(%) · 재순환비(R/F) 트레이드오프</span>
+        <span>${tr('퍼지율(%) vs 총괄 전환율(%) · 재순환비(R/F) 트레이드오프', 'Purge % vs Overall Conv. % · Recycle Ratio (R/F)', lang)}</span>
         <span style="display:inline-flex;gap:10px;font-size:10px;font-weight:600">
-          <span style="color:#15803d">━ 총괄 전환율 (%)</span>
-          <span style="color:#b45309">┄ 재순환비 (R/F)</span>
+          <span style="color:#15803d">━ ${tr('총괄 전환율 (%)', 'Overall Conv. (%)', lang)}</span>
+          <span style="color:#b45309">┄ ${tr('재순환비 (R/F)', 'Recycle Ratio (R/F)', lang)}</span>
         </span>
       </div>
-      <svg viewBox="0 0 ${w} ${h}" class="eng-purge-svg" aria-label="퍼지율 트레이드오프 곡선">
+      <svg viewBox="0 0 ${w} ${h}" class="eng-purge-svg" aria-label="Purge trade-off curve">
         <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${h - padB}" stroke="#cbd5e1"/>
         <line x1="${padL}" y1="${h - padB}" x2="${w - padR}" y2="${h - padB}" stroke="#cbd5e1"/>
         <line x1="${w - padR}" y1="${padT}" x2="${w - padR}" y2="${h - padB}" stroke="#cbd5e1"/>
@@ -534,8 +549,8 @@ function renderPurgeTradeoffSvg(curve: Json[], currentPurge: number): string {
           const x = xMap(i);
           return `
             <text x="${x.toFixed(1)}" y="${h - padB + 13}" text-anchor="middle" font-size="8.5" font-weight="${isCur ? '700' : '400'}" fill="${isCur ? '#0f172a' : '#64748b'}">${c.purge_fraction_pct}%</text>
-            <circle cx="${x.toFixed(1)}" cy="${yConv(c.overall_conversion_pct).toFixed(1)}" r="${isCur ? 4.5 : 2.8}" fill="#15803d"><title>퍼지 ${c.purge_fraction_pct}%: 총괄전환율 ${fmt(c.overall_conversion_pct, 1)}%, R/F=${fmt(c.recycle_to_fresh_ratio, 2)}</title></circle>
-            <circle cx="${x.toFixed(1)}" cy="${yRf(c.recycle_to_fresh_ratio).toFixed(1)}" r="${isCur ? 4.5 : 2.6}" fill="#d97706"><title>퍼지 ${c.purge_fraction_pct}%: R/F=${fmt(c.recycle_to_fresh_ratio, 2)}</title></circle>`;
+            <circle cx="${x.toFixed(1)}" cy="${yConv(c.overall_conversion_pct).toFixed(1)}" r="${isCur ? 4.5 : 2.8}" fill="#15803d"><title>Purge ${c.purge_fraction_pct}%: ${fmt(c.overall_conversion_pct, 1)}%, R/F=${fmt(c.recycle_to_fresh_ratio, 2)}</title></circle>
+            <circle cx="${x.toFixed(1)}" cy="${yRf(c.recycle_to_fresh_ratio).toFixed(1)}" r="${isCur ? 4.5 : 2.6}" fill="#d97706"><title>Purge ${c.purge_fraction_pct}%: R/F=${fmt(c.recycle_to_fresh_ratio, 2)}</title></circle>`;
         }).join('')}
       </svg>
     </div>`;
@@ -548,14 +563,16 @@ export function renderRecycleLoopPanel(opts: {
   error: string;
   result: Json | null;
   disabled: boolean;
+  lang?: Lang;
 }): string {
   const { busy, error, result, disabled } = opts;
+  const lang = opts.lang ?? getPrefs().lang;
   return `
     <section class="panel section" id="recycle-loop">
       <div class="panel-head">
         <div>
-          <h2>재순환 · 퍼지 루프 수렴 스튜디오 (Recycle / Purge Loop)</h2>
-          <small>TEAR-STREAM STEADY-STATE MASS BALANCE · 불활성 누적 및 R/F 트레이드오프 즉시 시각화</small>
+          <h2>${tr('재순환 · 퍼지 루프 수렴 스튜디오 (Recycle / Purge Loop)', 'Recycle & Purge Loop Studio', lang)}</h2>
+          <small>${tr('TEAR-STREAM STEADY-STATE MASS BALANCE · 불활성 누적 및 R/F 트레이드오프 즉시 시각화', 'TEAR-STREAM STEADY-STATE MASS BALANCE · INERT BUILDUP & R/F TRADE-OFF', lang)}</small>
         </div>
         <span class="panel-tag">${result ? `R/F ${fmt(result.recycle_to_fresh_ratio, 2)} · ${result.iterations} ITERS` : 'MIX-SEP-TEE'}</span>
       </div>
@@ -570,62 +587,62 @@ export function renderRecycleLoopPanel(opts: {
           <div class="rp-unit">SEP-101</div>
           <span class="rp-arrow">→</span>
           <div class="rp-branch">
-            <div class="rp-node is-prod"><strong>S-104 Product</strong><span>회수 ${esc(opts.sepEff)}%</span></div>
+            <div class="rp-node is-prod"><strong>S-104 Product</strong><span>${tr('회수', 'Rec.', lang)} ${esc(opts.sepEff)}%</span></div>
             <div class="rp-node is-tee"><strong>TEE-101</strong><span>S-106 Purge ${esc(opts.purgeFrac)}% · S-107 Recycle</span></div>
           </div>
         </div>
 
         <form id="recycle-loop-form" class="eng-form-grid compact">
           <div class="field">
-            <label class="field-label" for="rc-sep-eff">목적 생성물 분리 효율 (%)</label>
+            <label class="field-label" for="rc-sep-eff">${tr('목적 생성물 분리 효율 (%)', 'Product Separation Eff. (%)', lang)}</label>
             <input id="rc-sep-eff" type="number" step="0.1" min="50" max="99.9" value="${esc(opts.sepEff)}" ${disabled ? 'disabled' : ''} required />
           </div>
           <div class="field">
-            <label class="field-label" for="rc-purge-frac">퍼지율 / Purge Fraction (%)</label>
+            <label class="field-label" for="rc-purge-frac">${tr('퍼지율 / Purge Fraction (%)', 'Purge Fraction (%)', lang)}</label>
             <input id="rc-purge-frac" type="number" step="0.1" min="0.1" max="100" value="${esc(opts.purgeFrac)}" ${disabled ? 'disabled' : ''} required />
           </div>
           <div class="eng-form-action">
-            <button type="submit" class="button primary" ${disabled ? 'disabled' : ''}>${busy ? '<span class="spin"></span>수렴 계산 중…' : '재순환 루프 계산'}</button>
-            ${result ? '<button type="button" class="button" id="rc-export-csv-btn">스트림 CSV</button>' : ''}
+            <button type="submit" class="button primary" ${disabled ? 'disabled' : ''}>${busy ? `<span class="spin"></span>${tr('수렴 계산 중…', 'Converging…', lang)}` : tr('재순환 루프 계산', 'Solve Recycle Loop', lang)}</button>
+            ${result ? `<button type="button" class="button" id="rc-export-csv-btn">${tr('스트림 CSV', 'Streams CSV', lang)}</button>` : ''}
           </div>
         </form>
         ${error ? `<div class="error" role="alert" style="margin-top:10px">${esc(error)}</div>` : ''}
         ${result ? `
           <div class="hmb-kpi-grid" style="margin-top:12px">
             <div class="hmb-kpi is-ok">
-              <span>한계 반응물 (${esc(result.limiting_reactant)}) 전환율</span>
+              <span>${tr(`한계 반응물 (${result.limiting_reactant}) 전환율`, `Overall Conv. (${result.limiting_reactant})`, lang)}</span>
               <strong>${fmt(result.overall_conversion_pct, 1)}<small>%</small></strong>
-              <small>단일 통과 ${fmt(result.single_pass_conversion_pct, 1)}% → 총괄</small>
+              <small>${tr(`단일 통과 ${fmt(result.single_pass_conversion_pct, 1)}% → 총괄`, `Single-pass ${fmt(result.single_pass_conversion_pct, 1)}% → Overall`, lang)}</small>
             </div>
             <div class="hmb-kpi">
-              <span>재순환비 (Recycle / Fresh)</span>
+              <span>${tr('재순환비 (Recycle / Fresh)', 'Recycle / Fresh Ratio', lang)}</span>
               <strong>${fmt(result.recycle_to_fresh_ratio, 2)}<small>kg/kg</small></strong>
-              <small>퍼지 손실 ${fmt(result.purge_loss_kg_h, 1)} kg/h</small>
+              <small>${tr(`퍼지 손실 ${fmt(result.purge_loss_kg_h, 1)} kg/h`, `Purge loss ${fmt(result.purge_loss_kg_h, 1)} kg/h`, lang)}</small>
             </div>
             <div class="hmb-kpi ${fin(result.inert_buildup_factor) && result.inert_buildup_factor >= 3 ? 'is-endo' : ''}">
-              <span>불활성 누적 배수</span>
+              <span>${tr('불활성 누적 배수', 'Inert Buildup Factor', lang)}</span>
               <strong>${fin(result.inert_buildup_factor) ? `${fmt(result.inert_buildup_factor, 2)}×` : '—'}</strong>
-              <small>${result.inert_species ? `${esc(result.inert_species)} 기준` : '불활성 성분 없음'}</small>
+              <small>${result.inert_species ? `${esc(result.inert_species)} ${tr('기준', 'basis', lang)}` : tr('불활성 성분 없음', 'No inert feed', lang)}</small>
             </div>
             <div class="hmb-kpi">
-              <span>루프 질량수지 오차</span>
+              <span>${tr('루프 질량수지 오차', 'Loop Mass Bal. Error', lang)}</span>
               <strong>${sci(result.loop_mass_balance_error_pct, 2)}<small>%</small></strong>
-              <small>${result.iterations}회 반복 수렴</small>
+              <small>${tr(`${result.iterations}회 반복 수렴`, `${result.iterations} iterations`, lang)}</small>
             </div>
           </div>
 
           ${(result.warnings || []).map((w: string) => `<div class="eng-inline-warn">⚠ ${esc(w)}</div>`).join('')}
 
           <div class="eng-rc-split">
-            ${renderPurgeTradeoffSvg(result.purge_curve || [], Number(result.purge_fraction_pct || 5))}
+            ${renderPurgeTradeoffSvg(result.purge_curve || [], Number(result.purge_fraction_pct || 5), lang)}
             <div class="table-wrap">
               <table class="stream-table">
-                <thead><tr><th>스트림</th><th>설명</th><th class="num-col">총 유량 (kg/h)</th><th class="num-col">${esc(result.limiting_reactant)}</th><th class="num-col">${esc(result.product_species)}</th></tr></thead>
+                <thead><tr><th>${tr('스트림', 'Stream', lang)}</th><th>${tr('설명', 'Description', lang)}</th><th class="num-col">${tr('총 유량 (kg/h)', 'Total (kg/h)', lang)}</th><th class="num-col">${esc(result.limiting_reactant)}</th><th class="num-col">${esc(result.product_species)}</th></tr></thead>
                 <tbody>
                   ${(result.streams || []).map((st: Json) => `
                     <tr>
                       <td><code class="sp-code">${esc(st.stream_id)}</code></td>
-                      <td><strong>${esc(st.name_ko)}</strong></td>
+                      <td><strong>${esc(translateExact(st.name_ko, lang))}</strong></td>
                       <td class="num-col">${fmt(st.total_mass_kg_h, 1)}</td>
                       <td class="num-col">${fmt(st.limiting_kg_h, 1)}</td>
                       <td class="num-col">${fmt(st.product_kg_h, 1)}</td>
@@ -634,7 +651,7 @@ export function renderRecycleLoopPanel(opts: {
               </table>
             </div>
           </div>
-          <p class="eng-micro-note"><strong>가정 및 한계:</strong> ${esc(result.modeling_note || '')}</p>` : ''}
+          <p class="eng-micro-note"><strong>${tr('가정 및 한계:', 'Modeling note:', lang)}</strong> ${esc(translateExact(result.modeling_note || '', lang))}</p>` : ''}
       </div>
     </section>`;
 }
@@ -649,10 +666,12 @@ export function renderScenarioBoard(opts: {
   showCode: 'none' | 'python' | 'curl';
   snippetPayload: Json | null;
   notice: string;
+  lang?: Lang;
 }): string {
   const { scenarios, canPin, showCode, snippetPayload, notice } = opts;
+  const lang = opts.lang ?? getPrefs().lang;
   const base = scenarios[0] || null;
-  const deltaStr = (cur: number | null, ref: number | null, digits = 2, unit = '') => {
+  const deltaStr = (cur: number | null, ref: number | null, digits?: number, unit = '') => {
     if (!fin(cur) || !fin(ref)) return '';
     const d = cur - ref;
     if (Math.abs(d) < 1e-6) return '<small class="sc-delta">±0</small>';
@@ -664,21 +683,21 @@ export function renderScenarioBoard(opts: {
     <section class="panel section" id="scenario-board">
       <div class="panel-head">
         <div>
-          <h2>시나리오 스냅샷 A/B 비교 · Python/API 연동 보드</h2>
-          <small>GIT-LIKE CASE COMPARISON · 레거시 바이너리 .bkp · 엑셀 복붙 탈피 (브라우저 자동 보존)</small>
+          <h2>${tr('시나리오 스냅샷 A/B 비교 · Python/API 연동 보드', 'Scenario Snapshot A/B Diff · Python/API Bridge', lang)}</h2>
+          <small>${tr('GIT-LIKE CASE COMPARISON · 레거시 바이너리 .bkp · 엑셀 복붙 탈피 (브라우저 자동 보존)', 'GIT-LIKE CASE COMPARISON · SAVED LOCALLY IN BROWSER', lang)}</small>
         </div>
         <span class="panel-tag">${scenarios.length}/4 PINNED</span>
       </div>
       <div class="section-body">
         <div class="eng-head-actions">
           <div class="eng-btn-row">
-            <button type="button" class="button primary sm" id="pin-scenario-btn" ${canPin ? '' : 'disabled'}>📌 현재 조건 시나리오 고정</button>
-            ${scenarios.length ? '<button type="button" class="button sm" id="export-scenarios-json-btn">비교 JSON 내보내기</button>' : ''}
-            ${scenarios.length ? '<button type="button" class="button sm" id="clear-scenarios-btn">목록 비우기</button>' : ''}
+            <button type="button" class="button primary sm" id="pin-scenario-btn" ${canPin ? '' : 'disabled'}>${tr('📌 현재 조건 시나리오 고정', '📌 Pin Current Scenario', lang)}</button>
+            ${scenarios.length ? `<button type="button" class="button sm" id="export-scenarios-json-btn">${tr('비교 JSON 내보내기', 'Export JSON', lang)}</button>` : ''}
+            ${scenarios.length ? `<button type="button" class="button sm" id="clear-scenarios-btn">${tr('목록 비우기', 'Clear All', lang)}</button>` : ''}
           </div>
           <div class="eng-btn-row">
-            <button type="button" class="button sm ${showCode === 'python' ? 'primary' : ''}" id="toggle-python-snippet-btn" ${snippetPayload ? '' : 'disabled'}>Python API 코드</button>
-            <button type="button" class="button sm ${showCode === 'curl' ? 'primary' : ''}" id="toggle-curl-snippet-btn" ${snippetPayload ? '' : 'disabled'}>cURL 명령</button>
+            <button type="button" class="button sm ${showCode === 'python' ? 'primary' : ''}" id="toggle-python-snippet-btn" ${snippetPayload ? '' : 'disabled'}>${tr('Python API 코드', 'Python Snippet', lang)}</button>
+            <button type="button" class="button sm ${showCode === 'curl' ? 'primary' : ''}" id="toggle-curl-snippet-btn" ${snippetPayload ? '' : 'disabled'}>${tr('cURL 명령', 'cURL Command', lang)}</button>
           </div>
         </div>
         ${notice ? `<p class="library-notice" role="status" style="margin-top:8px">${esc(notice)}</p>` : ''}
@@ -686,8 +705,8 @@ export function renderScenarioBoard(opts: {
         ${showCode !== 'none' && snippetPayload ? `
           <div class="code-bridge-box">
             <div class="code-bridge-head">
-              <strong>${showCode === 'python' ? 'Jupyter / Python 재현 코드' : '터미널 cURL 재현 명령'}</strong>
-              <button type="button" class="button sm" id="copy-snippet-btn">복사</button>
+              <strong>${showCode === 'python' ? tr('Jupyter / Python 재현 코드', 'Jupyter / Python Repro Code', lang) : tr('터미널 cURL 재현 명령', 'Terminal cURL Command', lang)}</strong>
+              <button type="button" class="button sm" id="copy-snippet-btn">${tr('복사', 'Copy', lang)}</button>
             </div>
             <pre><code>${esc(showCode === 'python' ? buildPythonSnippet(snippetPayload) : buildCurlSnippet(snippetPayload))}</code></pre>
           </div>` : ''}
@@ -697,31 +716,31 @@ export function renderScenarioBoard(opts: {
             <table class="stream-table">
               <thead>
                 <tr>
-                  <th>지표</th>
+                  <th>${tr('지표', 'Metric', lang)}</th>
                   ${scenarios.map((s, i) => `
                     <th class="num-col">
                       <div class="sc-col-head">
-                        <span>${i === 0 ? '★ 기준 · ' : ''}${esc(s.label)}</span>
-                        <span class="sc-col-sub">${esc(s.product_name_ko)} · ${esc(s.reactor_type)}</span>
+                        <span>${i === 0 ? tr('★ 기준 · ', '★ Base · ', lang) : ''}${esc(s.label)}</span>
+                        <span class="sc-col-sub">${esc(lang === 'en' ? (s.product_name_en || s.product_id) : s.product_name_ko)} · ${esc(s.reactor_type)}</span>
                       </div>
                     </th>`).join('')}
                 </tr>
               </thead>
               <tbody>
                 <tr>
-                  <td><strong>주 생성물 수율</strong></td>
-                  ${scenarios.map((s, i) => `<td class="num-col"><strong>${fmt(s.primary_value, 2)}</strong> ${esc(s.primary_unit)} ${i > 0 && base && s.primary_unit === base.primary_unit ? deltaStr(s.primary_value, base.primary_value, 2) : ''}</td>`).join('')}
+                  <td><strong>${tr('주 생성물 수율', 'Primary Yield', lang)}</strong></td>
+                  ${scenarios.map((s, i) => `<td class="num-col"><strong>${fmt(s.primary_value)}</strong> ${esc(s.primary_unit)} ${i > 0 && base && s.primary_unit === base.primary_unit ? deltaStr(s.primary_value, base.primary_value) : ''}</td>`).join('')}
                 </tr>
                 <tr>
-                  <td><strong>지속 학습 보정값</strong></td>
-                  ${scenarios.map(s => `<td class="num-col">${fin(s.calibrated_value) ? `<span style="color:var(--ok);font-weight:600">${fmt(s.calibrated_value, 2)} ${esc(s.primary_unit)}</span> <small>(v${s.calibrated_version})</small>` : '<small style="color:var(--muted)">물리 기본값</small>'}</td>`).join('')}
+                  <td><strong>${tr('지속 학습 보정값', 'Calibrated Estimate', lang)}</strong></td>
+                  ${scenarios.map(s => `<td class="num-col">${fin(s.calibrated_value) ? `<span style="color:var(--ok);font-weight:600">${fmt(s.calibrated_value)} ${esc(s.primary_unit)}</span> <small>(v${s.calibrated_version})</small>` : `<small style="color:var(--muted)">${tr('물리 기본값', 'Physics baseline', lang)}</small>`}</td>`).join('')}
                 </tr>
                 <tr>
-                  <td><strong>전환율</strong></td>
+                  <td><strong>${tr('전환율', 'Conversion', lang)}</strong></td>
                   ${scenarios.map((s, i) => `<td class="num-col">${fin(s.conversion_value) ? `${fmt(s.conversion_value, 1)}%` : '—'} ${i > 0 && base ? deltaStr(s.conversion_value, base.conversion_value, 1, '%') : ''}</td>`).join('')}
                 </tr>
                 <tr>
-                  <td><strong>반응 열부하</strong></td>
+                  <td><strong>${tr('반응 열부하', 'Reaction Heat Duty', lang)}</strong></td>
                   ${scenarios.map((s, i) => {
                     const val = s.is_batch ? s.heat_duty_mj_batch : s.heat_duty_mw;
                     const ref = base ? (base.is_batch ? base.heat_duty_mj_batch : base.heat_duty_mw) : null;
@@ -730,27 +749,30 @@ export function renderScenarioBoard(opts: {
                   }).join('')}
                 </tr>
                 <tr>
-                  <td><strong>원단위 에너지 (GJ/t)</strong></td>
-                  ${scenarios.map((s, i) => `<td class="num-col">${fin(s.specific_gj_per_t) ? fmt(s.specific_gj_per_t, 2) : '—'} ${i > 0 && base ? deltaStr(s.specific_gj_per_t, base.specific_gj_per_t, 2) : ''}</td>`).join('')}
+                  <td><strong>${tr('원단위 에너지 (GJ/t)', 'Energy Duty (GJ/t)', lang)}</strong></td>
+                  ${scenarios.map((s, i) => `<td class="num-col">${fin(s.specific_gj_per_t) ? fmt(s.specific_gj_per_t) : '—'} ${i > 0 && base ? deltaStr(s.specific_gj_per_t, base.specific_gj_per_t) : ''}</td>`).join('')}
                 </tr>
                 <tr>
-                  <td><strong>원료 원단위 (t/t-제품)</strong></td>
-                  ${scenarios.map((s, i) => `<td class="num-col">${fin(s.feed_to_product_t_per_t) ? fmt(s.feed_to_product_t_per_t, 2) : '—'} ${i > 0 && base ? deltaStr(s.feed_to_product_t_per_t, base.feed_to_product_t_per_t, 2) : ''}</td>`).join('')}
+                  <td><strong>${tr('원료 원단위 (t/t-제품)', 'Feed Intensity (t/t)', lang)}</strong></td>
+                  ${scenarios.map((s, i) => `<td class="num-col">${fin(s.feed_to_product_t_per_t) ? fmt(s.feed_to_product_t_per_t) : '—'} ${i > 0 && base ? deltaStr(s.feed_to_product_t_per_t, base.feed_to_product_t_per_t) : ''}</td>`).join('')}
                 </tr>
                 <tr>
-                  <td><strong>작업</strong></td>
+                  <td><strong>${tr('작업', 'Actions', lang)}</strong></td>
                   ${scenarios.map((s, i) => `
                     <td class="num-col">
-                      <button type="button" class="button sm" data-sc-load="${esc(s.id)}">복원</button>
-                      <button type="button" class="button sm" data-sc-del="${esc(s.id)}" title="${i === 0 ? '기준 삭제' : '삭제'}">×</button>
+                      <button type="button" class="button sm" data-sc-load="${esc(s.id)}">${tr('복원', 'Restore', lang)}</button>
+                      <button type="button" class="button sm" data-sc-del="${esc(s.id)}" title="${i === 0 ? tr('기준 삭제', 'Remove base', lang) : tr('삭제', 'Remove', lang)}">×</button>
                     </td>`).join('')}
                 </tr>
               </tbody>
             </table>
           </div>` : `
           <p class="eng-micro-note" style="margin-top:8px">
-            현재 계산 결과를 <strong>📌 시나리오 고정</strong> 버튼으로 최대 4개까지 저장하면, 기준(Base) 대비 수율·전환율·에너지(GJ/t)·원료 원단위(t/t) 차이를 자동으로 비교할 수 있습니다.
-            <strong>Python API 코드</strong>를 열어 Jupyter 노트북으로 즉시 연결할 수도 있습니다.
+            ${tr(
+              '현재 계산 결과를 <strong>📌 시나리오 고정</strong> 버튼으로 최대 4개까지 저장하면, 기준(Base) 대비 수율·전환율·에너지(GJ/t)·원료 원단위(t/t) 차이를 자동으로 비교할 수 있습니다. <strong>Python API 코드</strong>를 열어 Jupyter 노트북으로 즉시 연결할 수도 있습니다.',
+              'Pin up to 4 scenarios using <strong>📌 Pin Current Scenario</strong> to compare yield, conversion, GJ/t energy, and t/t feed deltas against the base case. Toggle <strong>Python Snippet</strong> to reproduce runs in Jupyter.',
+              lang,
+            )}
           </p>`}
       </div>
     </section>`;
@@ -768,7 +790,7 @@ export type PaletteItem = {
   keywords: string;
 };
 
-export function renderCommandPalette(open: boolean, query: string, items: PaletteItem[]): string {
+export function renderCommandPalette(open: boolean, query: string, items: PaletteItem[], lang: Lang = getPrefs().lang): string {
   if (!open) return '';
   const q = query.trim().toLowerCase();
   const filtered = q
@@ -776,12 +798,12 @@ export function renderCommandPalette(open: boolean, query: string, items: Palett
     : items;
 
   return `
-    <div class="cmd-backdrop" id="cmd-backdrop" role="dialog" aria-modal="true" aria-label="빠른 명령 팔레트">
+    <div class="cmd-backdrop" id="cmd-backdrop" role="dialog" aria-modal="true" aria-label="${tr('빠른 명령 팔레트', 'Command Palette', lang)}">
       <div class="cmd-modal">
         <div class="cmd-input-wrap">
           <span class="cmd-kbd">⌘K</span>
-          <input id="cmd-search-input" type="text" value="${esc(query)}" placeholder="물질·반응기·분석 도구·빠른 작업 검색 (예: 암모니아, Design Spec, CSV, 재순환)" autofocus />
-          <button type="button" class="cmd-close" id="cmd-close-btn" aria-label="닫기">ESC</button>
+          <input id="cmd-search-input" type="text" value="${esc(query)}" placeholder="${tr('물질·반응기·분석 도구·빠른 작업 검색 (예: 암모니아, Design Spec, CSV, 재순환)', 'Search products, tools, actions (e.g., Ammonia, Design Spec, CSV, Recycle)', lang)}" autofocus />
+          <button type="button" class="cmd-close" id="cmd-close-btn" aria-label="${tr('닫기', 'Close', lang)}">ESC</button>
         </div>
         <div class="cmd-list">
           ${filtered.length
@@ -791,7 +813,7 @@ export function renderCommandPalette(open: boolean, query: string, items: Palett
                   <strong>${esc(it.label)}</strong>
                   <small>${esc(it.hint)}</small>
                 </button>`).join('')
-            : '<div class="cmd-empty">일치하는 명령이나 물질이 없습니다.</div>'}
+            : `<div class="cmd-empty">${tr('일치하는 명령이나 물질이 없습니다.', 'No matching commands or products.', lang)}</div>`}
         </div>
       </div>
     </div>`;

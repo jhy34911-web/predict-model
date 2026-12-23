@@ -2,6 +2,21 @@ import './styles.css';
 import './platform.css';
 import { renderLibrarySection, bindLibrarySection, refreshLibrary } from './library';
 import {
+  applyPrefsToDom,
+  DEFAULT_PREFS,
+  loadPrefs,
+  productName,
+  renderSettingsModal,
+  setPrefs,
+  tr,
+  translateFieldLabel,
+  type Decimals,
+  type Density,
+  type Lang,
+  type Theme,
+  type UserPrefs,
+} from './i18n';
+import {
   buildCurlSnippet,
   buildPythonSnippet,
   copyToClipboard,
@@ -191,6 +206,8 @@ const state = {
 
   paletteOpen: false,
   paletteQuery: '',
+  settingsOpen: false,
+  prefs: { ...DEFAULT_PREFS } as UserPrefs,
 
   // Naphtha-specific verification & experimental diagnostic
   firstCatalog: null as Json | null,
@@ -205,7 +222,10 @@ const state = {
 const app = document.querySelector<HTMLDivElement>('#app')!;
 const escape = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]!));
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
-const fixed = (value: unknown, digits = 2) => finite(value) ? value.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits }) : '—';
+const fixed = (value: unknown, digits?: number) => {
+  const d = digits ?? state.prefs.decimals;
+  return finite(value) ? value.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }) : '—';
+};
 const scientific = (value: unknown, digits = 3) => finite(value) ? (value === 0 ? '0' : value.toExponential(digits)) : '—';
 function equipmentImageFor(rt: string): string {
   const code = (rt || 'PFR').toUpperCase();
@@ -227,6 +247,7 @@ const icon = (name: string) => {
     spark: '<path d="m12 3 2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2z"/>',
     sliders: '<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M2 14h4M10 8h4M18 16h4"/>',
     cpu: '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4m6-4v4M9 18v4m6-4v4M2 9h4m-4 6h4m12-6h4m-4 6h4"/>',
+    settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
   };
   return `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] || paths.info}</svg>`;
 };
@@ -342,12 +363,12 @@ function renderStepBar() {
   const s2 = state.view === 'environment' ? 'active' : state.view === 'workbench' ? 'done' : '';
   const s3 = state.view === 'workbench' ? 'active' : '';
   return `
-    <div class="step-bar" aria-label="예측 진행 단계">
-      <span class="step-pill ${s1}"><b>1</b>예측 물질 선택</span>
+    <div class="step-bar" aria-label="${tr('예측 진행 단계', 'Workflow Steps')}">
+      <span class="step-pill ${s1}"><b>1</b>${tr('예측 물질 선택', 'Select Component')}</span>
       <span class="step-arrow">→</span>
-      <span class="step-pill ${s2}"><b>2</b>생산 환경 (PFR · CSTR · BR) 선택</span>
+      <span class="step-pill ${s2}"><b>2</b>${tr('생산 환경 (PFR · CSTR · BR) 선택', 'Select Reactor Environment')}</span>
       <span class="step-arrow">→</span>
-      <span class="step-pill ${s3}"><b>3</b>최적 모델 수율 예측 · 문헌 대조</span>
+      <span class="step-pill ${s3}"><b>3</b>${tr('최적 모델 수율 예측 · 문헌 대조', 'Predict Yield & Validate')}</span>
     </div>`;
 }
 
@@ -357,17 +378,17 @@ function renderPromptConsole() {
     <section class="prompt-console" id="prompt-console">
       <div class="prompt-console-head">
         <div>
-          <h2>${icon('spark')} 자연어 프롬프트 명령 실행기</h2>
-          <small>채팅하듯 자연어로 명령하면 예측·반응기 비교·민감도 스윕·실측 등록 및 지속 학습·공개 문헌 조회를 자동 실행합니다${ctxProd ? ` (현재 컨텍스트: ${escape(ctxProd.name_ko)})` : ''}.</small>
+          <h2>${icon('spark')} ${tr('자연어 프롬프트 명령 실행기', 'Natural-Language Command Console')}</h2>
+          <small>${tr('채팅하듯 자연어로 명령하면 예측·반응기 비교·민감도 스윕·실측 등록 및 지속 학습·공개 문헌 조회를 자동 실행합니다', 'Run predictions, reactor comparisons, sensitivity sweeps, Design Spec goal-seek, and recycle loops via Korean or English prompts')}${ctxProd ? ` (${tr('현재 컨텍스트:', 'Context:')} ${escape(productName(ctxProd))})` : ''}.</small>
         </div>
         <span class="panel-tag">NATURAL-LANGUAGE AGENT</span>
       </div>
       <form id="prompt-command-form" class="prompt-form">
-        <input id="prompt-command-input" type="text" value="${escape(state.promptInput)}" placeholder="예: 암모니아 200bar 450도에서 수율 예측해줘 / MEG PFR이랑 CSTR 비교해줘 / 초산에틸 BR 75도 실측 <실측값>% 그룹 <실험군ID> 등록하고 재학습해줘" aria-label="자연어 명령 프롬프트 입력" ${calculationBusy() ? 'disabled' : ''} />
-        <button class="button primary" type="submit" ${calculationBusy() ? 'disabled' : ''}>${state.promptBusy ? '<span class="spin"></span>프롬프트 수행 중…' : icon('play') + '명령 실행'}</button>
+        <input id="prompt-command-input" type="text" value="${escape(state.promptInput)}" placeholder="${tr('예: 암모니아 200bar 450도에서 수율 예측해줘 / MEG PFR이랑 CSTR 비교해줘', 'e.g., Ammonia 200bar 450C yield / Compare MEG PFR vs CSTR / Recycle purge 5%')}" aria-label="${tr('자연어 명령 프롬프트 입력', 'Natural language command input')}" ${calculationBusy() ? 'disabled' : ''} />
+        <button class="button primary" type="submit" ${calculationBusy() ? 'disabled' : ''}>${state.promptBusy ? `<span class="spin"></span>${tr('프롬프트 수행 중…', 'Running…')}` : icon('play') + tr('명령 실행', 'Execute')}</button>
       </form>
       <div class="prompt-examples">
-        ${state.promptExamples.map((ex, idx) => `<button type="button" class="prompt-chip${ex.fillOnly ? ' is-template' : ''}" data-prompt-example-idx="${idx}" title="${escape(ex.fillOnly ? '클릭 시 실행하지 않고 입력창에만 양식을 채웁니다' : '클릭 시 즉시 조회/예측을 실행합니다')}" ${calculationBusy() ? 'disabled' : ''}>${escape(ex.label)}</button>`).join('')}
+        ${state.promptExamples.map((ex, idx) => `<button type="button" class="prompt-chip${ex.fillOnly ? ' is-template' : ''}" data-prompt-example-idx="${idx}" title="${escape(ex.fillOnly ? tr('클릭 시 실행하지 않고 입력창에만 양식을 채웁니다', 'Fills template without mutating DB') : tr('클릭 시 즉시 조회/예측을 실행합니다', 'Runs read-only query/prediction immediately'))}" ${calculationBusy() ? 'disabled' : ''}>${escape(ex.label)}</button>`).join('')}
       </div>
       ${state.promptNotice ? `<p class="library-notice" role="status" style="margin-top:10px">${escape(state.promptNotice)}</p>` : ''}
       ${state.promptError ? `<div class="error" role="alert" style="margin-top:10px">${escape(state.promptError)}</div>` : ''}
@@ -384,7 +405,7 @@ function renderPromptConsole() {
                 ${cmpRows.length ? `
                   <div class="table-wrap" style="margin-top:8px">
                     <table>
-                      <thead><tr><th>반응기</th><th>모델</th><th>주 수율</th><th>질량수지 오차</th></tr></thead>
+                      <thead><tr><th>${tr('반응기', 'Reactor')}</th><th>${tr('모델', 'Model')}</th><th>${tr('주 수율', 'Primary Yield')}</th><th>${tr('질량수지 오차', 'Mass Bal. Err')}</th></tr></thead>
                       <tbody>
                         ${cmpRows.map(c => `<tr><td>${reactorBadge(c.reactor_type)}</td><td>${escape(c.model_name)}</td><td><strong>${fixed(c.primary_metric?.value, 2)} ${escape(c.primary_metric?.unit || '')}</strong></td><td>${scientific(c.mass_balance_error_pct, 2)}%</td></tr>`).join('')}
                       </tbody>
@@ -393,7 +414,7 @@ function renderPromptConsole() {
                 ${sweepRows.length ? `
                   <div class="table-wrap" style="margin-top:8px">
                     <table>
-                      <thead><tr><th>${escape(item.data?.variable || '변수')}</th><th>${escape(sweepRows[0]?.primary_metric?.label || '수율')}</th><th>단위</th></tr></thead>
+                      <thead><tr><th>${escape(item.data?.variable || tr('변수', 'Var'))}</th><th>${escape(sweepRows[0]?.primary_metric?.label || tr('수율', 'Yield'))}</th><th>${tr('단위', 'Unit')}</th></tr></thead>
                       <tbody>
                         ${sweepRows.map(r => `<tr><td>${fixed(r.value, 3)}</td><td><strong>${fixed(r.primary_metric?.value, 2)}</strong></td><td>${escape(r.primary_metric?.unit || '')}</td></tr>`).join('')}
                       </tbody>
@@ -406,7 +427,7 @@ function renderPromptConsole() {
                 ${uiAct ? `
                   <div class="prompt-entry-actions">
                     <button type="button" class="button" data-prompt-open-idx="${idx}" ${calculationBusy() ? 'disabled' : ''}>
-                      ${uiAct.type === 'open_environment' ? '2단계 생산 환경 화면으로 이동' : '이 조건으로 워크벤치 열기'}
+                      ${uiAct.type === 'open_environment' ? tr('2단계 생산 환경 화면으로 이동', 'Open Step 2 Environments') : tr('이 조건으로 워크벤치 열기', 'Open in Workbench')}
                     </button>
                   </div>` : ''}
               </div>`;
@@ -420,29 +441,41 @@ function renderPromptConsole() {
 // ---------------------------------------------------------------------------
 
 function renderLauncher() {
-  const quickChips = ['초산에틸', 'MEG', '메탄올', '프로필렌', '암모니아', '수소', '스티렌', '에틸렌', '1,3-부타디엔', 'BTX'];
+  const quickChips = state.prefs.lang === 'en'
+    ? ['Ethyl Acetate', 'MEG', 'Methanol', 'Propylene', 'Ammonia', 'Hydrogen', 'Styrene', 'Ethylene', 'Butadiene', 'BTX']
+    : ['초산에틸', 'MEG', '메탄올', '프로필렌', '암모니아', '수소', '스티렌', '에틸렌', '1,3-부타디엔', 'BTX'];
+  const prefLabels: Record<string, string> = {
+    auto: tr('자동 최적 추천 (권장)', 'Auto Best Match (Recommended)'),
+    kinetics: tr('상세·촉매·액상 속도론 우선', 'Prefer Detailed Kinetics'),
+    equilibrium: tr('열역학 평형 상한 빠른 탐색', 'Thermodynamic Equilibrium Limit'),
+    naphtha: tr('나프타 크래킹 원료 환경', 'Naphtha Cracking Feed'),
+    gas_feed: tr('에탄/LPG 가스 원료 환경', 'Ethane / LPG Gas Feed'),
+  };
   return `
     ${renderStepBar()}
     <section class="launcher-hero" id="substance-launcher">
       <span class="eyebrow">STEP 1 · MULTI-CHEMICAL PROCESS YIELD PLATFORM</span>
-      <h1>어떤 화학 물질의 수율을 예측할까요?</h1>
-      <p>예측하고 싶은 화학 물질을 자연어·물질명·화학식으로 입력하거나 아래에서 선택하세요. 먼저 해당 물질이 생산되는 <strong>최적 반응기 환경(PFR · CSTR · BR · 열역학 평형)을 추천 순위로 제시</strong>하고, 공개 문헌 벤치마크와 내부 데이터 라이브러리를 반영한 최적 모델을 불러옵니다.</p>
+      <h1>${tr('어떤 화학 물질의 수율을 예측할까요?', 'Which chemical process yield would you like to simulate?')}</h1>
+      <p>${tr(
+        '예측하고 싶은 화학 물질을 자연어·물질명·화학식으로 입력하거나 아래에서 선택하세요. 먼저 해당 물질이 생산되는 <strong>최적 반응기 환경(PFR · CSTR · BR · 열역학 평형)을 추천 순위로 제시</strong>하고, 공개 문헌 벤치마크와 내부 데이터 라이브러리를 반영한 최적 모델을 불러옵니다.',
+        'Search by chemical name or formula, or pick a card below. FLOWLAB ranks the best <strong>reactor environments (PFR · CSTR · BR · Equilibrium)</strong> with literature benchmarks before loading the optimal kinetics solver.',
+      )}</p>
       <form id="launcher-form" class="launcher-search-form">
-        <input id="product-query-input" type="text" value="${escape(state.queryInput)}" placeholder="예: 초산에틸, MEG, 암모니아, NH3, 메탄올, 수소, 스티렌, 프로필렌, 에틸렌..." aria-label="예측할 화학 물질 입력" ${calculationBusy() ? 'disabled' : ''} />
-        <select id="launcher-preference" aria-label="선호 모델 환경" ${calculationBusy() ? 'disabled' : ''}>
-          ${PREFERENCE_OPTIONS.map(opt => `<option value="${opt.value}" ${state.preference === opt.value ? 'selected' : ''}>${escape(opt.label)}</option>`).join('')}
+        <input id="product-query-input" type="text" value="${escape(state.queryInput)}" placeholder="${tr('예: 초산에틸, MEG, 암모니아, NH3, 메탄올, 수소, 스티렌, 프로필렌, 에틸렌...', 'e.g., Ammonia, NH3, Methanol, Ethylene, MEG, Ethyl Acetate...')}" aria-label="${tr('예측할 화학 물질 입력', 'Search chemical product')}" ${calculationBusy() ? 'disabled' : ''} />
+        <select id="launcher-preference" aria-label="${tr('선호 모델 환경', 'Model preference')}" ${calculationBusy() ? 'disabled' : ''}>
+          ${PREFERENCE_OPTIONS.map(opt => `<option value="${opt.value}" ${state.preference === opt.value ? 'selected' : ''}>${escape(prefLabels[opt.value] || opt.label)}</option>`).join('')}
         </select>
-        <button class="button" type="submit" ${calculationBusy() ? 'disabled' : ''}>${state.launcherBusy ? '<span class="spin"></span>생산 환경 분석 중…' : icon('search') + '생산 환경 추천 보기'}</button>
+        <button class="button" type="submit" ${calculationBusy() ? 'disabled' : ''}>${state.launcherBusy ? `<span class="spin"></span>${tr('생산 환경 분석 중…', 'Analyzing…')}` : icon('search') + tr('생산 환경 추천 보기', 'Explore Reactors')}</button>
       </form>
       <div class="quick-chips">
-        <span>빠른 선택:</span>
+        <span>${tr('빠른 선택:', 'Quick pick:')}</span>
         ${quickChips.map(label => `<button type="button" class="chip-btn" data-quick-query="${escape(label)}" ${calculationBusy() ? 'disabled' : ''}>${escape(label)}</button>`).join('')}
       </div>
     </section>
     ${state.launcherError ? `<div class="error" role="alert" style="margin-top:16px">${escape(state.launcherError)}</div>` : ''}
     ${renderPromptConsole()}
     <div class="product-grid-head">
-      <div><h2>지원 화학 제품 · 상용 공정 카탈로그</h2><small>물질을 클릭하면 2단계에서 PFR·CSTR·BR 생산 환경 추천과 공개 문헌 데이터를 먼저 확인한 뒤 최적 모델을 불러옵니다.</small></div>
+      <div><h2>${tr('지원 화학 제품 · 상용 공정 카탈로그', 'Supported Chemicals & Commercial Process Catalog')}</h2><small>${tr('물질을 클릭하면 2단계에서 PFR·CSTR·BR 생산 환경 추천과 공개 문헌 데이터를 먼저 확인한 뒤 최적 모델을 불러옵니다.', 'Click any product to review ranked PFR/CSTR/BR environments and public literature benchmarks.')}</small></div>
       <span class="panel-tag">${state.products.length} PRODUCTS · 24 MODELS · PFR / CSTR / BR</span>
     </div>
     <div class="product-grid" id="product-cards">
@@ -452,24 +485,24 @@ function renderLauncher() {
             <span class="product-group">${escape(p.group)}</span>
             <span class="product-formula">${escape(p.formula)}</span>
           </div>
-          <h3>${escape(p.name_ko)}<small>${escape(p.name_en)}</small></h3>
+          <h3>${escape(productName(p))}<small>${escape(state.prefs.lang === 'en' ? p.name_ko : p.name_en)}</small></h3>
           <p>${escape(p.summary)}</p>
           <div class="reactor-pills">
             ${(p.reactor_types || [p.recommended_reactor]).map(rt => reactorBadge(rt, rt === p.recommended_reactor)).join('')}
           </div>
           <div class="product-card-meta">
-            <span>1순위 추천 모델</span>
+            <span>${tr('1순위 추천 모델', 'Top Recommended Model')}</span>
             <strong>${escape(p.recommended_model_name)}</strong>
           </div>
           <div class="product-card-foot">
-            <span>공개 문헌 ${p.benchmark_count ?? 0}건 · 라이브러리 ${p.library_records}건</span>
-            <span class="score-pill">${fixed(p.recommended_score, 1)}점</span>
+            <span>${tr(`공개 문헌 ${p.benchmark_count ?? 0}건 · 라이브러리 ${p.library_records}건`, `${p.benchmark_count ?? 0} benchmarks · ${p.library_records} records`)}</span>
+            <span class="score-pill">${fixed(p.recommended_score, 1)}${tr('점', ' pts')}</span>
           </div>
         </button>
       `).join('')}
     </div>
     <div class="cli-hint">
-      <span><strong>터미널 대화형 CLI 실행기</strong>로도 1단계 물질 선택 → 2단계 생산 환경(PFR/CSTR/BR) 추천 선택 → 3단계 계산·문헌 대조·저장을 바로 실행할 수 있습니다.</span>
+      <span>${tr('<strong>터미널 대화형 CLI 실행기</strong>로도 1단계 물질 선택 → 2단계 생산 환경(PFR/CSTR/BR) 추천 선택 → 3단계 계산·문헌 대조·저장을 바로 실행할 수 있습니다.', 'Run the same 3-step workflow and natural-language commands from the <strong>interactive CLI</strong>.')}</span>
       <code>bash scripts/cli.sh</code>
     </div>
     ${renderComputeSection()}
@@ -493,24 +526,24 @@ function renderEnvironmentStep() {
       <div class="env-hero-head">
         <div>
           <span class="eyebrow" style="color:#7dd3fc">STEP 2 · PRODUCTION ENVIRONMENT SELECTION · ${escape(prod.formula)}</span>
-          <h1>${escape(prod.name_ko)} 생산 환경(반응기 유형) 선택</h1>
+          <h1>${escape(productName(prod))} ${tr('생산 환경(반응기 유형) 선택', 'Reactor Environment Selection')}</h1>
           <p>${escape(env.recommendation_summary)}</p>
         </div>
         <div class="env-hero-actions">
           <button type="button" class="button primary-light" data-choose-env="${escape(recEnv.reactor_type)}" ${calculationBusy() ? 'disabled' : ''}>
-            ${state.launcherBusy ? '<span class="spin"></span>최적 모델 불러오는 중…' : icon('play') + `추천 환경(${escape(recEnv.reactor_type)})으로 바로 시작`}
+            ${state.launcherBusy ? `<span class="spin"></span>${tr('최적 모델 불러오는 중…', 'Loading…')}` : icon('play') + tr(`추천 환경(${recEnv.reactor_type})으로 바로 시작`, `Start with ${recEnv.reactor_type}`)}
           </button>
-          <button type="button" class="button ghost-light" id="back-to-launcher-btn" ${calculationBusy() ? 'disabled' : ''}>${icon('back')}다른 물질 선택</button>
+          <button type="button" class="button ghost-light" id="back-to-launcher-btn" ${calculationBusy() ? 'disabled' : ''}>${icon('back')}${tr('다른 물질 선택', 'Change Product')}</button>
         </div>
       </div>
     </section>
     ${state.launcherError ? `<div class="error" role="alert" style="margin-top:16px">${escape(state.launcherError)}</div>` : ''}
     <div class="product-grid-head">
       <div>
-        <h2>지원 생산 환경 (${env.environments.length}개) · 추천 순위 우선 제시</h2>
-        <small>각 반응기의 지배 방정식, 공정 장단점, 그리고 해당 환경에서 측정된 공개 문헌 벤치마크 데이터를 확인하고 환경을 선택하세요.</small>
+        <h2>${tr(`지원 생산 환경 (${env.environments.length}개) · 추천 순위 우선 제시`, `Available Environments (${env.environments.length}) · Ranked`)}</h2>
+        <small>${tr('각 반응기의 지배 방정식, 공정 장단점, 그리고 해당 환경에서 측정된 공개 문헌 벤치마크 데이터를 확인하고 환경을 선택하세요.', 'Review governing equations, process trade-offs, and literature benchmarks for each reactor type.')}</small>
       </div>
-      <span class="panel-tag">PUBLIC BENCHMARKS: ${env.total_benchmarks}건</span>
+      <span class="panel-tag">PUBLIC BENCHMARKS: ${env.total_benchmarks}</span>
     </div>
     <div class="env-grid" id="environment-cards">
       ${env.environments.map(item => `
@@ -518,34 +551,34 @@ function renderEnvironmentStep() {
           <div class="env-card-top">
             <div>${reactorBadge(item.reactor_type, item.is_recommended)}</div>
             ${item.is_recommended
-              ? '<span class="env-rec-badge">★ 1순위 추천 생산 환경</span>'
-              : `<span class="score-pill" style="background:var(--primary-soft);color:var(--primary)">적합도 ${fixed(item.best_score, 1)}점</span>`}
+              ? `<span class="env-rec-badge">${tr('★ 1순위 추천 생산 환경', '★ #1 Recommended')}</span>`
+              : `<span class="score-pill" style="background:var(--primary-soft);color:var(--primary)">${tr(`적합도 ${fixed(item.best_score, 1)}점`, `Score ${fixed(item.best_score, 1)}`)}</span>`}
           </div>
           <div style="display:flex;align-items:center;gap:12px">
-            <img class="env-equip-thumb" src="${equipmentImageFor(item.reactor_type)}" alt="${escape(item.reactor_type)} 설비 일러스트" />
-            <h3>${escape(item.name_ko)}<small>${escape(item.name_en)}</small></h3>
+            <img class="env-equip-thumb" src="${equipmentImageFor(item.reactor_type)}" alt="${escape(item.reactor_type)} equipment illustration" />
+            <h3>${escape(state.prefs.lang === 'en' ? item.name_en : item.name_ko)}<small>${escape(state.prefs.lang === 'en' ? item.name_ko : item.name_en)}</small></h3>
           </div>
           <div class="env-equation">${escape(item.equation_form)}</div>
-          <p class="env-rationale"><strong>선정 근거 · 적용 공정:</strong> ${escape(item.why_choose)}</p>
-          ${item.tradeoffs ? `<div class="env-tradeoff"><strong>공정 트레이드오프:</strong> ${escape(item.tradeoffs)}</div>` : ''}
-          <div class="env-rationale" style="font-size:11px;color:var(--muted)"><strong>대표 공정:</strong> ${escape(item.typical_processes)}</div>
+          <p class="env-rationale"><strong>${tr('선정 근거 · 적용 공정:', 'Selection rationale:')}</strong> ${escape(item.why_choose)}</p>
+          ${item.tradeoffs ? `<div class="env-tradeoff"><strong>${tr('공정 트레이드오프:', 'Trade-offs:')}</strong> ${escape(item.tradeoffs)}</div>` : ''}
+          <div class="env-rationale" style="font-size:11px;color:var(--muted)"><strong>${tr('대표 공정:', 'Typical processes:')}</strong> ${escape(item.typical_processes)}</div>
           <div class="env-bench-box">
-            <span class="env-bench-title">이 환경의 공개 문헌 벤치마크 (${item.benchmark_count}건)</span>
+            <span class="env-bench-title">${tr(`이 환경의 공개 문헌 벤치마크 (${item.benchmark_count}건)`, `Literature Benchmarks (${item.benchmark_count})`)}</span>
             ${item.public_benchmarks.length ? item.public_benchmarks.map(b => `
               <div class="env-bench-item">
-                <strong>${escape(b.title)} · ${escape(b.observed_label)} ${fixed(b.observed_value, 1)} ${escape(b.unit)}${b.observed_range.length === 2 ? ` (범위 ${b.observed_range[0]}~${b.observed_range[1]})` : ''}</strong>
+                <strong>${escape(b.title)} · ${escape(b.observed_label)} ${fixed(b.observed_value, 1)} ${escape(b.unit)}${b.observed_range.length === 2 ? ` (${b.observed_range[0]}~${b.observed_range[1]})` : ''}</strong>
                 <span>${escape(b.environment_summary)}</span>
-                <small>출처: ${escape(b.citation)}</small>
+                <small>${tr('출처:', 'Source:')} ${escape(b.citation)}</small>
               </div>
-            `).join('') : '<div class="env-bench-item"><small>이 반응기 유형에 직접 매칭된 공개 벤치마크가 없어 예측 시 동일 물질의 대표 문헌과 반응기 차이를 함께 안내합니다.</small></div>'}
+            `).join('') : `<div class="env-bench-item"><small>${tr('이 반응기 유형에 직접 매칭된 공개 벤치마크가 없어 예측 시 동일 물질의 대표 문헌과 반응기 차이를 함께 안내합니다.', 'No direct benchmark for this reactor type; representative product literature will be shown during prediction.')}</small></div>`}
           </div>
           <div class="env-card-footer">
             <div class="env-model-info">
-              <span>자동 연동 모델 · 적합도 ${fixed(item.best_score, 1)}점</span>
+              <span>${tr(`자동 연동 모델 · 적합도 ${fixed(item.best_score, 1)}점`, `Matched Model · Score ${fixed(item.best_score, 1)}`)}</span>
               <strong>${escape(item.best_model_name)}</strong>
             </div>
             <button type="button" class="button ${item.is_recommended ? 'primary' : ''}" data-choose-env="${escape(item.reactor_type)}" ${calculationBusy() ? 'disabled' : ''}>
-              ${icon('play')}이 환경으로 모델 열기
+              ${icon('play')}${tr('이 환경으로 모델 열기', 'Open Workbench')}
             </button>
           </div>
         </article>
@@ -620,7 +653,7 @@ function renderDynamicControls() {
     if (field.type === 'select' && field.options) {
       return `
         <div class="field">
-          <label class="field-label" for="${field.key}">${escape(field.label)}</label>
+          <label class="field-label" for="${field.key}">${escape(translateFieldLabel(field.label))}</label>
           <select id="${field.key}" data-param="${field.key}" ${calculationBusy() ? 'disabled' : ''}>
             ${field.options.map(opt => `<option value="${escape(opt.value)}" ${state.params[field.key] === opt.value ? 'selected' : ''}>${escape(opt.label)}</option>`).join('')}
           </select>
@@ -632,7 +665,7 @@ function renderDynamicControls() {
       || (isNaphtha && field.key === 'coil_length_m' && state.params.reactor_basis !== 'fixed_geometry');
     return `
       <div class="field">
-        <label class="field-label" for="${field.key}">${escape(field.label)}<small>${escape(field.unit)}</small></label>
+        <label class="field-label" for="${field.key}">${escape(translateFieldLabel(field.label))}<small>${escape(field.unit)}</small></label>
         <input id="${field.key}" name="${field.key}" data-param="${field.key}" type="number" value="${escape(state.params[field.key])}" step="any" ${range ? `min="${range.min}" max="${range.max}"` : ''} ${disabled ? 'disabled' : ''} required />
       </div>`;
   }).join('');
@@ -1061,7 +1094,7 @@ function renderStreamSummaryTable() {
     <section class="panel" id="stream-results">
       <div class="panel-head">
         <div>
-          <h2>스트림 물성 · 물질수지 요약 (Stream Results)</h2>
+          <h2>${tr('스트림 물성 · 물질수지 요약 (Stream Results)', 'Stream Results & Material Balance')}</h2>
           <small>MATERIAL STREAM SUMMARY · S-101 FEED VS S-102 EFFLUENT</small>
         </div>
         <span class="panel-tag">${escape(rt)} · MASS BAL ${finite(massErr) && Math.abs(massErr) < 1e-4 ? 'PASS' : 'CHECK'}</span>
@@ -1071,46 +1104,46 @@ function renderStreamSummaryTable() {
           <table class="stream-table">
             <thead>
               <tr>
-                <th>항목 (Property)</th>
-                <th class="num-col"><span class="stream-tag feed">S-101</span> 유입 (Feed)</th>
-                <th class="num-col"><span class="stream-tag effluent">S-102</span> 출구 (Effluent)</th>
-                <th>단위 (Unit)</th>
+                <th>${tr('항목 (Property)', 'Property')}</th>
+                <th class="num-col"><span class="stream-tag feed">S-101</span> ${tr('유입 (Feed)', 'Feed')}</th>
+                <th class="num-col"><span class="stream-tag effluent">S-102</span> ${tr('출구 (Effluent)', 'Effluent')}</th>
+                <th>${tr('단위 (Unit)', 'Unit')}</th>
               </tr>
             </thead>
             <tbody>
               <tr>
-                <td><strong>온도 (Temperature)</strong></td>
+                <td><strong>${tr('온도 (Temperature)', 'Temperature')}</strong></td>
                 <td class="num-col">${snap.tIn !== null ? fixed(snap.tIn, 2) : '—'}</td>
                 <td class="num-col">${snap.tOut !== null ? fixed(snap.tOut, 2) : '—'}</td>
                 <td>°C</td>
               </tr>
               <tr>
-                <td><strong>압력 (Pressure)</strong></td>
+                <td><strong>${tr('압력 (Pressure)', 'Pressure')}</strong></td>
                 <td class="num-col">${snap.press !== null ? fixed(snap.press, 3) : '1.013'}</td>
                 <td class="num-col">${snap.press !== null ? fixed(Math.max(0.01, snap.press - Number(state.result.parameters?.pressure_drop_bar || 0)), 3) : '1.013'}</td>
                 <td>bar(a)</td>
               </tr>
               <tr>
-                <td><strong>총 질량유량 (Total Mass Flow)</strong></td>
+                <td><strong>${tr('총 질량유량 (Total Mass Flow)', 'Total Mass Flow')}</strong></td>
                 <td class="num-col">${fixed(inMass, 2)}</td>
                 <td class="num-col">${fixed(outMass, 2)}</td>
                 <td>kg/h</td>
               </tr>
               <tr>
-                <td><strong>${escape(pm.label || '주 생성물 수율')} (원본 물리)</strong></td>
+                <td><strong>${escape(pm.label || tr('주 생성물 수율', 'Primary Yield'))} (${tr('원본 물리', 'Physics')})</strong></td>
                 <td class="num-col">0.00</td>
-                <td class="num-col"><strong>${fixed(pm.value, 2)}</strong></td>
+                <td class="num-col"><strong>${fixed(pm.value)}</strong></td>
                 <td>${escape(pm.unit || 'wt%')}</td>
               </tr>
               ${est?.status === 'applied' && finite(est.calibrated_value) ? `
                 <tr>
-                  <td><strong>지속 학습 보정 추정 (v${escape(est.version)})</strong></td>
+                  <td><strong>${tr('지속 학습 보정 추정', 'Calibrated Estimate')} (v${escape(est.version)})</strong></td>
                   <td class="num-col">—</td>
-                  <td class="num-col"><strong style="color:var(--ok)">${fixed(est.calibrated_value, 2)}</strong></td>
+                  <td class="num-col"><strong style="color:var(--ok)">${fixed(est.calibrated_value)}</strong></td>
                   <td>${escape(est.unit || pm.unit || 'wt%')}</td>
                 </tr>` : ''}
               <tr>
-                <td><strong>질량수지 상대 오차 (Mass Balance Error)</strong></td>
+                <td><strong>${tr('질량수지 상대 오차 (Mass Balance Error)', 'Mass Balance Error')}</strong></td>
                 <td class="num-col">—</td>
                 <td class="num-col">${scientific(massErr, 2)}</td>
                 <td>%</td>
@@ -1395,14 +1428,14 @@ function renderNaphthaExtraSections() {
 
 function renderComputePill() {
   const st = state.computeStatus;
-  if (!st) return '<a class="compute-pill" href="#compute-settings" id="topbar-compute-pill"><span class="compute-pill-dot"></span>연산장치 확인 중…</a>';
+  if (!st) return `<a class="compute-pill" href="#compute-settings" id="topbar-compute-pill"><span class="compute-pill-dot"></span>${tr('연산장치 확인 중…', 'Checking Device…')}</a>`;
   const hw = st.hardware || {};
   const cls = st.using_gpu ? 'gpu-active' : (hw.gpu_detected ? 'gpu-warn' : '');
   const shortLabel = st.using_gpu
-    ? `GPU 활성 · ${hw.primary_gpu?.name || st.active_device}`
+    ? `GPU · ${hw.primary_gpu?.name || st.active_device}`
     : hw.gpu_detected
-      ? `GPU 감지됨 (${hw.primary_gpu?.name || 'GPU'}) · 런타임 확인`
-      : `CPU 모드 (${hw.cpu?.logical_cores ?? '?'}스레드)`;
+      ? tr(`GPU 감지됨 (${hw.primary_gpu?.name || 'GPU'})`, `GPU (${hw.primary_gpu?.name || 'GPU'})`)
+      : tr(`CPU 모드 (${hw.cpu?.logical_cores ?? '?'}스레드)`, `CPU (${hw.cpu?.logical_cores ?? '?'}t)`);
   return `<a class="compute-pill ${cls}" href="#compute-settings" id="topbar-compute-pill" title="${escape(st.status_note || '')}"><span class="compute-pill-dot"></span>${escape(shortLabel)}</a>`;
 }
 
@@ -1520,27 +1553,29 @@ function _currentPredictPayload(): Json | null {
 
 function _buildPaletteItems(): PaletteItem[] {
   const items: PaletteItem[] = [
-    { id: 'action:run', group: '빠른 실행', label: '현재 조건 시뮬레이션 실행 (Run)', hint: 'R-101 재계산', keywords: 'run 실행 계산 solve' },
-    { id: 'action:pin', group: '빠른 실행', label: '현재 결과 시나리오 고정 (📌)', hint: 'A/B 비교 보드 추가', keywords: 'pin snapshot scenario 비교 고정' },
-    { id: 'action:hmb_csv', group: '내보내기', label: 'HMB 전체 성분표 Excel CSV 다운로드', hint: 'UTF-8 BOM 한글 호환', keywords: 'csv excel hmb export 다운로드' },
-    { id: 'action:python', group: '내보내기', label: 'Python API 재현 코드 보기', hint: 'Jupyter 연동', keywords: 'python api code jupyter' },
-    { id: 'nav:#process-flowsheet', group: '이동', label: 'PFD 공정 흐름도 · 멀티 리액터', hint: '#process-flowsheet', keywords: 'pfd 흐름도 반응기' },
-    { id: 'nav:#stream-results', group: '이동', label: 'HMB 스트림 · 에너지 · 탄소 원단위', hint: '#stream-results', keywords: 'stream hmb 열부하 에너지 co2' },
-    { id: 'nav:#scenario-board', group: '이동', label: '시나리오 스냅샷 A/B 비교 보드', hint: '#scenario-board', keywords: 'scenario diff compare 비교' },
-    { id: 'nav:#design-spec', group: '이동', label: '목표 수율 역산기 (Design Spec / ADJUST)', hint: '#design-spec', keywords: 'design spec adjust 역산 목표' },
-    { id: 'nav:#case-study', group: '이동', label: '2D 운전 창 히트맵 (Case Study 2D)', hint: '#case-study', keywords: 'case study 2d heatmap 히트맵 최적' },
-    { id: 'nav:#recycle-loop', group: '이동', label: '재순환 · 퍼지 루프 스튜디오', hint: '#recycle-loop', keywords: 'recycle purge 재순환 퍼지' },
-    { id: 'nav:#prompt-console', group: '이동', label: 'AI 자연어 프롬프트 콘솔', hint: '#prompt-console', keywords: 'ai prompt 자연어' },
-    { id: 'nav:#continual-learning', group: '이동', label: '지속 학습 · LOGO-CV 검증', hint: '#continual-learning', keywords: 'learning cv 학습' },
-    { id: 'nav:#data-library', group: '이동', label: '내부 데이터 라이브러리 (SQLite)', hint: '#data-library', keywords: 'library db 데이터' },
+    { id: 'action:settings', group: tr('설정', 'Prefs'), label: tr('언어 · 테마 · 화면 밀도 설정 열기', 'Open Preferences (Language / Theme)'), hint: '⚙', keywords: 'settings prefs language english korean dark theme 설정 언어 영어 다크' },
+    { id: 'action:lang_toggle', group: tr('설정', 'Prefs'), label: state.prefs.lang === 'en' ? 'Switch Language to 한국어' : 'Switch Language to English', hint: state.prefs.lang === 'en' ? 'KO' : 'EN', keywords: 'language english korean 한글 영어' },
+    { id: 'action:run', group: tr('빠른 실행', 'Run'), label: tr('현재 조건 시뮬레이션 실행 (Run)', 'Run Current Simulation'), hint: 'R-101', keywords: 'run 실행 계산 solve' },
+    { id: 'action:pin', group: tr('빠른 실행', 'Run'), label: tr('현재 결과 시나리오 고정 (📌)', 'Pin Current Scenario (📌)'), hint: 'A/B Diff', keywords: 'pin snapshot scenario 비교 고정' },
+    { id: 'action:hmb_csv', group: tr('내보내기', 'Export'), label: tr('HMB 전체 성분표 Excel CSV 다운로드', 'Download HMB Stream Table CSV'), hint: 'UTF-8 BOM', keywords: 'csv excel hmb export 다운로드' },
+    { id: 'action:python', group: tr('내보내기', 'Export'), label: tr('Python API 재현 코드 보기', 'Show Python API Snippet'), hint: 'Jupyter', keywords: 'python api code jupyter' },
+    { id: 'nav:#process-flowsheet', group: tr('이동', 'Jump'), label: tr('PFD 공정 흐름도 · 멀티 리액터', 'PFD Flowsheet & Multi-Reactor Train'), hint: '#process-flowsheet', keywords: 'pfd 흐름도 반응기' },
+    { id: 'nav:#stream-results', group: tr('이동', 'Jump'), label: tr('HMB 스트림 · 에너지 · 탄소 원단위', 'HMB Stream · Energy · CO₂'), hint: '#stream-results', keywords: 'stream hmb 열부하 에너지 co2' },
+    { id: 'nav:#scenario-board', group: tr('이동', 'Jump'), label: tr('시나리오 스냅샷 A/B 비교 보드', 'Scenario Snapshot A/B Diff Board'), hint: '#scenario-board', keywords: 'scenario diff compare 비교' },
+    { id: 'nav:#design-spec', group: tr('이동', 'Jump'), label: tr('목표 수율 역산기 (Design Spec / ADJUST)', 'Design Spec / ADJUST Solver'), hint: '#design-spec', keywords: 'design spec adjust 역산 목표' },
+    { id: 'nav:#case-study', group: tr('이동', 'Jump'), label: tr('2D 운전 창 히트맵 (Case Study 2D)', 'Case Study 2D Heatmap'), hint: '#case-study', keywords: 'case study 2d heatmap 히트맵 최적' },
+    { id: 'nav:#recycle-loop', group: tr('이동', 'Jump'), label: tr('재순환 · 퍼지 루프 스튜디오', 'Recycle & Purge Loop Studio'), hint: '#recycle-loop', keywords: 'recycle purge 재순환 퍼지' },
+    { id: 'nav:#prompt-console', group: tr('이동', 'Jump'), label: tr('AI 자연어 프롬프트 콘솔', 'Natural-Language Prompt Console'), hint: '#prompt-console', keywords: 'ai prompt 자연어' },
+    { id: 'nav:#continual-learning', group: tr('이동', 'Jump'), label: tr('지속 학습 · LOGO-CV 검증', 'Continual Learning & LOGO-CV'), hint: '#continual-learning', keywords: 'learning cv 학습' },
+    { id: 'nav:#data-library', group: tr('이동', 'Jump'), label: tr('내부 데이터 라이브러리 (SQLite)', 'Internal Data Library (SQLite)'), hint: '#data-library', keywords: 'library db 데이터' },
   ];
   for (const p of state.products) {
     items.push({
       id: `product:${p.id}`,
-      group: '화학 물질 전환',
-      label: `${p.name_ko} (${p.formula})`,
-      hint: `권장: ${p.recommended_reactor}`,
-      keywords: `${p.name_en} ${p.id} ${(p.aliases || []).join(' ')}`,
+      group: tr('화학 물질', 'Product'),
+      label: `${productName(p)} (${p.formula})`,
+      hint: `${tr('권장:', 'Rec:')} ${p.recommended_reactor}`,
+      keywords: `${p.name_ko} ${p.name_en} ${p.id} ${(p.aliases || []).join(' ')}`,
     });
   }
   return items;
@@ -1554,13 +1589,13 @@ function renderWorkbench() {
     <header class="heading">
       <div>
         <span class="eyebrow">${escape(prod?.group || 'CHEMICAL PROCESS')} · ${escape(prod?.formula || '')} · ${escape(state.activeSchema?.reactor_type || 'PFR')}</span>
-        <h1>${escape(prod?.name_ko || '수율 예측')} 공정 시뮬레이션 워크벤치</h1>
+        <h1>${escape(productName(prod) || tr('수율 예측', 'Yield Prediction'))} ${tr('공정 시뮬레이션 워크벤치', 'Process Workbench')}</h1>
         <p>${escape(prod?.summary || '')}</p>
       </div>
       <div class="heading-actions">
-        <button class="button primary" id="heading-pin-scenario" ${!state.result || calculationBusy() ? 'disabled' : ''}>📌 시나리오 고정</button>
-        <button class="button" id="set-baseline" ${!state.result || calculationBusy() ? 'disabled' : ''}>${icon('compare')}${state.baseline ? '기준 결과 다시 저장' : '현재 결과를 기준으로'}</button>
-        <button class="button" id="export-result" ${!state.result ? 'disabled' : ''}>${icon('download')}결과 JSON 내보내기</button>
+        <button class="button primary" id="heading-pin-scenario" ${!state.result || calculationBusy() ? 'disabled' : ''}>${tr('📌 시나리오 고정', '📌 Pin Scenario')}</button>
+        <button class="button" id="set-baseline" ${!state.result || calculationBusy() ? 'disabled' : ''}>${icon('compare')}${state.baseline ? tr('기준 결과 다시 저장', 'Update Baseline') : tr('현재 결과를 기준으로', 'Set as Baseline')}</button>
+        <button class="button" id="export-result" ${!state.result ? 'disabled' : ''}>${icon('download')}${tr('결과 JSON 내보내기', 'Export JSON')}</button>
       </div>
     </header>
     ${renderProcessFlowsheet()}
@@ -1640,29 +1675,29 @@ function render() {
         </a>
         <div class="nav-label">SIMULATION TREE</div>
         <nav>
-          <a class="nav-link ${state.view === 'launcher' ? 'active' : ''}" href="#substance-launcher" id="nav-launcher"><span class="nav-dot ${state.view !== 'launcher' ? 'is-ok' : ''}"></span>1. Components (물질)</a>
-          ${state.envData ? `<a class="nav-link ${state.view === 'environment' ? 'active' : ''}" href="#environment-selector" id="nav-environment"><span class="nav-dot ${state.view === 'workbench' ? 'is-ok' : ''}"></span>2. Flowsheet (${escape(state.envData.product.name_ko)})</a>` : ''}
+          <a class="nav-link ${state.view === 'launcher' ? 'active' : ''}" href="#substance-launcher" id="nav-launcher"><span class="nav-dot ${state.view !== 'launcher' ? 'is-ok' : ''}"></span>${tr('1. Components (물질)', '1. Components')}</a>
+          ${state.envData ? `<a class="nav-link ${state.view === 'environment' ? 'active' : ''}" href="#environment-selector" id="nav-environment"><span class="nav-dot ${state.view === 'workbench' ? 'is-ok' : ''}"></span>${tr(`2. Flowsheet (${productName(state.envData.product)})`, `2. Flowsheet (${productName(state.envData.product)})`)}</a>` : ''}
           ${state.view === 'workbench' ? `
-            <a class="nav-link active" href="#process-flowsheet"><span class="nav-dot ${isSolved ? 'is-ok' : ''}"></span>3. PFD 공정 흐름도</a>
-            <a class="nav-link" href="#conditions"><span class="nav-dot"></span>R-101 운전 조건 스펙</a>
-            <a class="nav-link" href="#stream-results"><span class="nav-dot ${isSolved ? 'is-ok' : ''}"></span>HMB · 열부하 · 원단위</a>
-            <a class="nav-link" href="#scenario-board"><span class="nav-dot ${state.scenarios.length ? 'is-ok' : ''}"></span>시나리오 A/B 비교 (${state.scenarios.length})</a>
-            <a class="nav-link" href="#design-spec"><span class="nav-dot ${state.designSpecResult ? 'is-ok' : ''}"></span>Design Spec (역산)</a>
-            <a class="nav-link" href="#case-study"><span class="nav-dot ${state.caseStudyResult ? 'is-ok' : ''}"></span>Case Study 2D (히트맵)</a>
-            <a class="nav-link" href="#recycle-loop"><span class="nav-dot ${state.recycleResult ? 'is-ok' : ''}"></span>Recycle · Purge 루프</a>
-            <a class="nav-link" href="#sensitivity"><span class="nav-dot"></span>Sensitivity (1D 민감도)</a>
-            <a class="nav-link" href="#public-benchmarks"><span class="nav-dot"></span>공개 문헌 벤치마크</a>
-            <a class="nav-link" href="#continual-learning"><span class="nav-dot"></span>지속 학습 · LOGO-CV</a>
+            <a class="nav-link active" href="#process-flowsheet"><span class="nav-dot ${isSolved ? 'is-ok' : ''}"></span>${tr('3. PFD 공정 흐름도', '3. PFD Flowsheet')}</a>
+            <a class="nav-link" href="#conditions"><span class="nav-dot"></span>${tr('R-101 운전 조건 스펙', 'R-101 Specs')}</a>
+            <a class="nav-link" href="#stream-results"><span class="nav-dot ${isSolved ? 'is-ok' : ''}"></span>${tr('HMB · 열부하 · 원단위', 'HMB & Utilities')}</a>
+            <a class="nav-link" href="#scenario-board"><span class="nav-dot ${state.scenarios.length ? 'is-ok' : ''}"></span>${tr(`시나리오 A/B 비교 (${state.scenarios.length})`, `Scenario Diff (${state.scenarios.length})`)}</a>
+            <a class="nav-link" href="#design-spec"><span class="nav-dot ${state.designSpecResult ? 'is-ok' : ''}"></span>${tr('Design Spec (역산)', 'Design Spec')}</a>
+            <a class="nav-link" href="#case-study"><span class="nav-dot ${state.caseStudyResult ? 'is-ok' : ''}"></span>${tr('Case Study 2D (히트맵)', 'Case Study 2D')}</a>
+            <a class="nav-link" href="#recycle-loop"><span class="nav-dot ${state.recycleResult ? 'is-ok' : ''}"></span>${tr('Recycle · Purge 루프', 'Recycle & Purge')}</a>
+            <a class="nav-link" href="#sensitivity"><span class="nav-dot"></span>${tr('Sensitivity (1D 민감도)', 'Sensitivity (1D)')}</a>
+            <a class="nav-link" href="#public-benchmarks"><span class="nav-dot"></span>${tr('공개 문헌 벤치마크', 'Benchmarks')}</a>
+            <a class="nav-link" href="#continual-learning"><span class="nav-dot"></span>${tr('지속 학습 · LOGO-CV', 'Continual Learning')}</a>
           ` : ''}
-          <a class="nav-link" href="#prompt-console"><span class="nav-dot"></span>AI 프롬프트 콘솔</a>
-          <a class="nav-link" href="#compute-settings"><span class="nav-dot"></span>연산장치 (GPU/CPU)</a>
-          <a class="nav-link" href="#data-library"><span class="nav-dot"></span>데이터 라이브러리</a>
+          <a class="nav-link" href="#prompt-console"><span class="nav-dot"></span>${tr('AI 프롬프트 콘솔', 'Prompt Console')}</a>
+          <a class="nav-link" href="#compute-settings"><span class="nav-dot"></span>${tr('연산장치 (GPU/CPU)', 'Compute (GPU/CPU)')}</a>
+          <a class="nav-link" href="#data-library"><span class="nav-dot"></span>${tr('데이터 라이브러리', 'Data Library')}</a>
         </nav>
         <div class="nav-label" style="margin-top:16px">COMPONENTS (${state.products.length})</div>
         <div class="sidebar-product-list">
           ${state.products.map(p => `
             <button type="button" class="sidebar-product-btn ${activeProd?.id === p.id ? 'active' : ''}" data-select-product="${escape(p.id)}" ${calculationBusy() ? 'disabled' : ''}>
-              <span>${escape(p.name_ko)}</span><small>${escape(p.formula)} · ${escape(p.recommended_reactor)}</small>
+              <span>${escape(productName(p))}</span><small>${escape(p.formula)} · ${escape(p.recommended_reactor)}</small>
             </button>
           `).join('')}
         </div>
@@ -1677,23 +1712,24 @@ function render() {
           <div class="breadcrumb">
             <span>FLOWLAB Simulator</span><span>/</span>
             ${state.view === 'workbench' && activeProd
-              ? `<span>${escape(activeProd.name_ko)}</span><span>/</span><span>${escape(activeRt)}</span><span>/</span><strong>${escape(state.activeSchema?.short_name || '')}</strong>`
+              ? `<span>${escape(productName(activeProd))}</span><span>/</span><span>${escape(activeRt)}</span><span>/</span><strong>${escape(state.activeSchema?.short_name || '')}</strong>`
               : state.view === 'environment' && activeProd
-                ? `<span>${escape(activeProd.name_ko)}</span><span>/</span><strong>2단계 · 반응기 환경 선택</strong>`
-                : '<strong>1단계 · 성분 · 물질 선택</strong>'}
+                ? `<span>${escape(productName(activeProd))}</span><span>/</span><strong>${tr('2단계 · 반응기 환경 선택', 'Step 2 · Reactor Selection')}</strong>`
+                : `<strong>${tr('1단계 · 성분 · 물질 선택', 'Step 1 · Select Component')}</strong>`}
           </div>
           <div class="sim-ribbon-actions">
-            <button type="button" class="cmd-trigger-btn" id="open-palette-btn" title="빠른 명령 팔레트 (Ctrl+K / ⌘K)">${icon('search')}<span>빠른 이동</span><kbd>Ctrl+K</kbd></button>
+            <button type="button" class="cmd-trigger-btn" id="open-palette-btn" title="${tr('빠른 명령 팔레트 (Ctrl+K / ⌘K)', 'Quick Command Palette (Ctrl+K / ⌘K)')}">${icon('search')}<span>${tr('빠른 이동', 'Quick Jump')}</span><kbd>Ctrl+K</kbd></button>
             ${state.view === 'workbench' ? `
               <span class="sim-led ${ledClass}" id="ribbon-sim-led"><i></i>${ledText}</span>
-              <button type="button" class="button primary sim-run-btn" id="ribbon-run-btn" ${calculationBusy() ? 'disabled' : ''}>${state.busy ? '<span class="spin"></span>계산 중' : icon('play') + 'Run'}</button>
+              <button type="button" class="button primary sim-run-btn" id="ribbon-run-btn" ${calculationBusy() ? 'disabled' : ''}>${state.busy ? `<span class="spin"></span>${tr('계산 중', 'Solving')}` : icon('play') + 'Run'}</button>
             ` : ''}
             ${renderComputePill()}
+            <button type="button" class="settings-trigger-btn" id="open-settings-btn" title="${tr('사용자 환경 설정 (언어·테마·밀도)', 'Preferences (Language · Theme · Density)')}" aria-label="${tr('사용자 환경 설정', 'Preferences')}">${icon('settings')}<span>${state.prefs.lang.toUpperCase()}</span></button>
             <span class="version">FLOWLAB v2.3</span>
           </div>
         </div>
         ${state.view === 'launcher' ? renderLauncher() : state.view === 'environment' ? renderEnvironmentStep() : renderWorkbench()}
-        <div class="sim-statusbar" role="status" aria-label="시뮬레이션 상태 표시줄">
+        <div class="sim-statusbar" role="status" aria-label="${tr('시뮬레이션 상태 표시줄', 'Simulation status bar')}">
           <div class="sim-statusbar-group">
             <span class="sim-statusbar-item"><i class="sim-statusbar-dot ${state.view === 'workbench' && !isSolved ? 'pending' : ''}"></i>${state.view === 'workbench' ? (isSolved ? 'Results Available' : state.busy ? 'Solving Equations…' : 'Input Modified / Ready') : 'Simulator Ready'}</span>
             ${state.view === 'workbench' && activeRt ? `<span class="sim-statusbar-item">Unit: R-101 (${escape(activeRt)})</span>` : ''}
@@ -1702,15 +1738,17 @@ function render() {
           <div class="sim-statusbar-group">
             <span class="sim-statusbar-item">Kernel: Cantera 3.2 / SciPy BDF</span>
             <span class="sim-statusbar-item">${state.computeStatus?.using_gpu ? `Device: ${escape(state.computeStatus.active_device)}` : 'Device: CPU'}</span>
+            <span class="sim-statusbar-item">${state.prefs.theme === 'dark' ? 'Dark' : 'Light'} · ${state.prefs.lang.toUpperCase()}</span>
           </div>
         </div>
         <footer class="footer">
-          <span>Cantera 3.2 · SciPy BDF/Hybr · PFR / CSTR / BR / Gibbs Equilibrium<br/>모든 모델은 질량·원소 수지 검증(&lt;10⁻⁴%)을 통과한 결과와 공개 문헌 대조를 함께 제공합니다.</span>
-          <span>내부 데이터 라이브러리(SQLite) 자동 저장 · 백업/복원 지원<br/>터미널 실행기: bash scripts/cli.sh</span>
+          <span>${tr('Cantera 3.2 · SciPy BDF/Hybr · PFR / CSTR / BR / Gibbs Equilibrium<br/>모든 모델은 질량·원소 수지 검증(&lt;10⁻⁴%)을 통과한 결과와 공개 문헌 대조를 함께 제공합니다.', 'Cantera 3.2 · SciPy BDF/Hybr · PFR / CSTR / BR / Gibbs Equilibrium<br/>All models enforce strict mass & elemental balance (&lt;10⁻⁴%) with public literature checks.')}</span>
+          <span>${tr('내부 데이터 라이브러리(SQLite) 자동 저장 · 백업/복원 지원<br/>터미널 실행기: bash scripts/cli.sh', 'Local SQLite Data Library auto-save · Backup/Restore supported<br/>CLI launcher: bash scripts/cli.sh')}</span>
         </footer>
       </main>
     </div>
-    ${renderCommandPalette(state.paletteOpen, state.paletteQuery, _buildPaletteItems())}`;
+    ${renderCommandPalette(state.paletteOpen, state.paletteQuery, _buildPaletteItems())}
+    ${renderSettingsModal(state.settingsOpen, state.prefs)}`;
   bind();
 }
 
@@ -2306,6 +2344,7 @@ function pinCurrentScenario() {
     pinned_at: new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }),
     product_id: prod.id,
     product_name_ko: prod.name_ko,
+    product_name_en: prod.name_en,
     formula: prod.formula,
     model_id: state.activeModelId,
     model_short_name: state.activeSchema.short_name,
@@ -2456,6 +2495,17 @@ async function runRecycleLoop() {
 function executePaletteItem(id: string) {
   state.paletteOpen = false;
   state.paletteQuery = '';
+  if (id === 'action:settings') {
+    state.settingsOpen = true;
+    render();
+    return;
+  }
+  if (id === 'action:lang_toggle') {
+    state.prefs = { ...state.prefs, lang: state.prefs.lang === 'en' ? 'ko' : 'en' };
+    setPrefs(state.prefs);
+    render();
+    return;
+  }
   if (id === 'action:run') {
     if (state.view === 'workbench') void runPrediction();
     else render();
@@ -2495,6 +2545,44 @@ function executePaletteItem(id: string) {
 // ---------------------------------------------------------------------------
 
 function bind() {
+  // User Preferences / Settings Modal events
+  document.querySelector('#open-settings-btn')?.addEventListener('click', () => {
+    state.settingsOpen = true;
+    render();
+  });
+  document.querySelector('#settings-close-btn')?.addEventListener('click', () => {
+    state.settingsOpen = false;
+    render();
+  });
+  document.querySelector('#settings-done-btn')?.addEventListener('click', () => {
+    state.settingsOpen = false;
+    render();
+  });
+  document.querySelector('#settings-backdrop')?.addEventListener('click', e => {
+    if (e.target === e.currentTarget) { state.settingsOpen = false; render(); }
+  });
+  document.querySelector('#settings-reset-btn')?.addEventListener('click', () => {
+    state.prefs = { ...DEFAULT_PREFS };
+    setPrefs(state.prefs);
+    render();
+  });
+  document.querySelectorAll<HTMLButtonElement>('[data-pref-lang]').forEach(btn => btn.addEventListener('click', () => {
+    const lang = btn.dataset.prefLang as Lang;
+    if (lang === 'ko' || lang === 'en') { state.prefs = { ...state.prefs, lang }; setPrefs(state.prefs); render(); }
+  }));
+  document.querySelectorAll<HTMLButtonElement>('[data-pref-theme]').forEach(btn => btn.addEventListener('click', () => {
+    const theme = btn.dataset.prefTheme as Theme;
+    if (theme === 'light' || theme === 'dark') { state.prefs = { ...state.prefs, theme }; setPrefs(state.prefs); render(); }
+  }));
+  document.querySelectorAll<HTMLButtonElement>('[data-pref-density]').forEach(btn => btn.addEventListener('click', () => {
+    const density = btn.dataset.prefDensity as Density;
+    if (density === 'comfortable' || density === 'compact') { state.prefs = { ...state.prefs, density }; setPrefs(state.prefs); render(); }
+  }));
+  document.querySelectorAll<HTMLButtonElement>('[data-pref-decimals]').forEach(btn => btn.addEventListener('click', () => {
+    const d = Number(btn.dataset.prefDecimals) as Decimals;
+    if (d === 2 || d === 3 || d === 4) { state.prefs = { ...state.prefs, decimals: d }; setPrefs(state.prefs); render(); }
+  }));
+
   // Modern Engineering Suite events
   document.querySelector('#open-palette-btn')?.addEventListener('click', () => {
     state.paletteOpen = true;
@@ -3042,6 +3130,9 @@ window.addEventListener('keydown', e => {
     if (state.paletteOpen) {
       window.setTimeout(() => document.querySelector<HTMLInputElement>('#cmd-search-input')?.focus(), 10);
     }
+  } else if (e.key === 'Escape' && state.settingsOpen) {
+    state.settingsOpen = false;
+    render();
   } else if (e.key === 'Escape' && state.paletteOpen) {
     state.paletteOpen = false;
     state.paletteQuery = '';
@@ -3050,6 +3141,8 @@ window.addEventListener('keydown', e => {
 });
 
 async function start() {
+  state.prefs = loadPrefs();
+  applyPrefsToDom(state.prefs);
   loadScenariosFromStorage();
   render();
   void refreshLibrary();
