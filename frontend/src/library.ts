@@ -1,5 +1,5 @@
 import './library.css';
-import { getPrefs, productLabelById, tr } from './i18n';
+import { getPrefs, productLabelById, tr, tx } from './i18n';
 
 type Json = Record<string, any>;
 type LibraryRecord = { id: string; kind: string; label?: string; created_at?: string; training_eligible?: boolean; source?: string | Json; group_id?: string | null; payload?: Json; provenance?: Json };
@@ -86,7 +86,7 @@ function storedValues(record: LibraryRecord) {
   const payload = object(record.payload), metrics = object(payload.metrics || payload.observed_yields);
   const primary = object(payload.primary_metric);
   if (finite(primary.value)) {
-    return `<strong>${escape(primary.label || tr('주 수율', 'Primary'))} ${value(primary.value, getPrefs().decimals)} ${escape(primary.unit || '')}</strong><small>${escape(primary.basis || payload.model_name || '')}</small>`;
+    return `<strong>${escape(tx(primary.label || tr('주 수율', 'Primary')))} ${value(primary.value, getPrefs().decimals)} ${escape(primary.unit || '')}</strong><small>${escape(tx(primary.basis || payload.model_name || ''))}</small>`;
   }
   if (finite(metrics.ethylene_yield_pct) || finite(metrics.propylene_yield_pct)) return `<strong>E ${value(metrics.ethylene_yield_pct)} / P ${value(metrics.propylene_yield_pct)}</strong><small>${tr('건조 원료 기준 wt%', 'wt% dry feed')}</small>`;
   if (record.kind === 'measured' && Object.keys(metrics).length) {
@@ -114,7 +114,7 @@ function table() {
   if (!state.records.length) return `<p class="library-empty">${tr('해당 조건의 자료가 아직 없습니다. 새 계산 결과는 내부 라이브러리에 자동 보존됩니다.', 'No records match this filter yet. New simulations are saved automatically.')}</p>`;
   return `<div class="table-wrap library-table"><table><thead><tr><th>${tr('자료 종류', 'Type')}</th><th>${tr('기록·조건', 'Record / Conditions')}</th><th>${tr('보존한 값', 'Stored Value')}</th><th>${tr('출처·학습 구분', 'Source / Eligibility')}</th><th>${tr('보기', 'Actions')}</th></tr></thead><tbody>${state.records.map(record => {
     const canLoad = (record.kind === 'simulation' || record.kind === 'measured') && record.payload?.parameters;
-    return `<tr><td><span class="library-kind library-kind-${escape(record.kind)}">${escape(kindLabel(record.kind))}</span></td><td><strong>${escape(record.label || record.id.slice(0, 12))}</strong><small>${paramSummary(record)}</small></td><td>${storedValues(record)}</td><td><span class="library-source" title="${escape(sourceLabel(record))}">${escape(sourceLabel(record))}</span><small>${record.training_eligible ? tr('학습 사용 가능 · 실측', 'Eligible · Measured') : tr('실측 보정 학습에서 제외', 'Excluded from calibration')}</small></td><td><div class="library-row-actions"><button class="button" type="button" data-library-view="${escape(record.id)}">${tr('기록 보기', 'Inspect')}</button>${canLoad ? `<button class="button" type="button" data-library-load="${escape(record.id)}">${tr('조건 불러오기', 'Load Case')}</button>` : ''}</div></td></tr>`;
+    return `<tr><td><span class="library-kind library-kind-${escape(record.kind)}">${escape(kindLabel(record.kind))}</span></td><td><strong>${escape(tx(record.label || record.id.slice(0, 12)))}</strong><small>${paramSummary(record)}</small></td><td>${storedValues(record)}</td><td><span class="library-source" title="${escape(sourceLabel(record))}">${escape(tx(sourceLabel(record)))}</span><small>${record.training_eligible ? tr('학습 사용 가능 · 실측', 'Eligible · Measured') : tr('실측 보정 학습에서 제외', 'Excluded from calibration')}</small></td><td><div class="library-row-actions"><button class="button" type="button" data-library-view="${escape(record.id)}">${tr('기록 보기', 'Inspect')}</button>${canLoad ? `<button class="button" type="button" data-library-load="${escape(record.id)}">${tr('조건 불러오기', 'Load Case')}</button>` : ''}</div></td></tr>`;
   }).join('')}</tbody></table></div>`;
 }
 
@@ -192,16 +192,16 @@ export function refreshLibrary(): Promise<void> {
     ]);
     const failures: string[] = [];
     if (results[0].status === 'fulfilled') state.summary = results[0].value;
-    else failures.push(results[0].reason instanceof Error ? results[0].reason.message : '자료 요약을 읽지 못했습니다.');
+    else failures.push(results[0].reason instanceof Error ? results[0].reason.message : tr('자료 요약을 읽지 못했습니다.', 'Failed to load library summary.'));
     if (results[1].status === 'fulfilled') {
       const data = results[1].value;
       state.records = Array.isArray(data) ? data : Array.isArray(data.records) ? data.records : [];
       state.loaded = true;
-    } else failures.push(results[1].reason instanceof Error ? results[1].reason.message : '자료 목록을 읽지 못했습니다.');
+    } else failures.push(results[1].reason instanceof Error ? results[1].reason.message : tr('자료 목록을 읽지 못했습니다.', 'Failed to load library records.'));
     if (results[2].status === 'fulfilled') state.learning = results[2].value;
-    else failures.push(results[2].reason instanceof Error ? results[2].reason.message : '학습 상태를 읽지 못했습니다.');
+    else failures.push(results[2].reason instanceof Error ? results[2].reason.message : tr('학습 상태를 읽지 못했습니다.', 'Failed to load learning status.'));
     if (results[3].status === 'fulfilled') state.models = Array.isArray(results[3].value) ? results[3].value : results[3].value.models || [];
-    else failures.push(results[3].reason instanceof Error ? results[3].reason.message : '모델 버전을 읽지 못했습니다.');
+    else failures.push(results[3].reason instanceof Error ? results[3].reason.message : tr('모델 버전을 읽지 못했습니다.', 'Failed to load model versions.'));
     state.error = failures.join(' ');
     state.loading = false;
     repaint();
@@ -214,7 +214,10 @@ export function refreshLibrary(): Promise<void> {
 function downloadTemplate() {
   const parameters = Object.fromEntries(['inlet_temperature_c', 'cot_c', 'pressure_bar', 'pressure_drop_bar', 'steam_ratio', 'residence_time_s', 'feed_rate_kg_h', 'tube_diameter_m'].map(name => [name, null]));
   const payload = {
-    _instructions: '모든 빈 값을 실제 측정 조건으로 채우세요. 고정 코일은 reactor_basis=fixed_geometry, residence_time_s 대신 coil_length_m가 필요합니다. 시뮬레이션 값을 실측 수율로 등록하지 마세요. rights_confirmed와 use_for_training은 실제 사용 가능 여부를 확인한 경우에만 true로 바꾸세요.',
+    _instructions: tr(
+      '모든 빈 값을 실제 측정 조건으로 채우세요. 고정 코일은 reactor_basis=fixed_geometry, residence_time_s 대신 coil_length_m가 필요합니다. 시뮬레이션 값을 실측 수율로 등록하지 마세요. rights_confirmed와 use_for_training은 실제 사용 가능 여부를 확인한 경우에만 true로 바꾸세요.',
+      'Fill every blank field with real measured conditions. For fixed coils, set reactor_basis=fixed_geometry and provide coil_length_m instead of residence_time_s. Never register simulated values as measured yields. Set rights_confirmed and use_for_training to true only after verifying usage rights.',
+    ),
     records: [{ parameters: { ...parameters, reactor_basis: 'residence_time' }, composition: {}, observed_yields: { ethylene_yield_pct: null, propylene_yield_pct: null },
       group_id: '', source: '', observed_date: '', yield_basis: 'dryfeed_wt_pct', rights_confirmed: false, use_for_training: false, citation: '', uncertainty: null }],
   };
@@ -225,7 +228,10 @@ function downloadTemplate() {
 
 function downloadProcessTemplate() {
   const payload = {
-    _instructions: '암모니아·메탄올·수소·스티렌·PDH 등 화학 공정 실측 등록 양식입니다. product_id와 model_id를 지정하고 실제 측정된 parameters와 observed_yields를 입력하세요.',
+    _instructions: tr(
+      '암모니아·메탄올·수소·스티렌·PDH 등 화학 공정 실측 등록 양식입니다. product_id와 model_id를 지정하고 실제 측정된 parameters와 observed_yields를 입력하세요.',
+      'Measured data import template for ammonia, methanol, hydrogen, styrene, PDH, and other chemical processes. Specify product_id, model_id, measured parameters, and observed_yields.',
+    ),
     records: [{
       product_id: 'ammonia',
       model_id: 'haber_bosch_kinetics_pfr',
@@ -240,7 +246,7 @@ function downloadProcessTemplate() {
       use_for_training: false,
       citation: '',
       uncertainty: null,
-      label: '실측 자료 예시',
+      label: tr('실측 자료 예시', 'Measured sample record'),
     }],
   };
   const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }));
@@ -280,51 +286,70 @@ export function bindLibrarySection(hooks: LibraryHooks = {}) {
     const file = (event.target as HTMLInputElement).files?.[0];
     if (!file) return;
     state.error = ''; state.notice = '';
-    if (file.size > 2 * 1024 * 1024) { state.error = '실측 JSON 파일은2MB 이하여야 합니다. 기존에 선택한 파일은 유지됩니다.'; repaint(); return; }
+    if (file.size > 2 * 1024 * 1024) { state.error = tr('실측 JSON 파일은2MB 이하여야 합니다. 기존에 선택한 파일은 유지됩니다.', 'Measured JSON file must be ≤ 2 MB. Previously selected file is kept.'); repaint(); return; }
     try { state.fileText = await file.text(); state.fileName = file.name; }
-    catch { state.error = '선택한 파일을 읽지 못했습니다.'; }
+    catch { state.error = tr('선택한 파일을 읽지 못했습니다.', 'Failed to read selected file.'); }
     repaint();
   });
   section.querySelector('#library-import')?.addEventListener('click', () => {
     void perform(async () => {
       let data: unknown;
-      try { data = JSON.parse(state.fileText); } catch { throw new Error('올바른 JSON 파일이 아닙니다. 선택한 파일을 확인하세요.'); }
+      try { data = JSON.parse(state.fileText); } catch { throw new Error(tr('올바른 JSON 파일이 아닙니다. 선택한 파일을 확인하세요.', 'Invalid JSON file. Check the selected file.')); }
       const rows = Array.isArray(data) ? data : object(data).records;
-      if (!Array.isArray(rows) || rows.length === 0) throw new Error('비어 있지 않은 실측 행 배열 또는 {"records": [...]} 형식이 필요합니다.');
+      if (!Array.isArray(rows) || rows.length === 0) throw new Error(tr('비어 있지 않은 실측 행 배열 또는 {"records": [...]} 형식이 필요합니다.', 'Expected a non-empty array of measured rows or {"records": [...]}.'));
       const isMultiChemical = rows.some(row => row && typeof row === 'object' && ('product_id' in row || 'model_id' in row));
       return request(isMultiChemical ? '/api/platform/library/import' : '/api/library/import', 'POST', { records: rows });
     }, result => {
       state.fileText = ''; state.fileName = '';
-      return `실측 등록 완료: 새 자료 ${value(result.inserted ?? result.result?.inserted ?? 0, 0)}건, 중복 ${value(result.duplicates ?? result.result?.duplicates ?? 0, 0)}건. 자료와 모델 추천 근거가 갱신됐습니다.`;
+      const inserted = value(result.inserted ?? result.result?.inserted ?? 0, 0);
+      const dupes = value(result.duplicates ?? result.result?.duplicates ?? 0, 0);
+      return tr(
+        `실측 등록 완료: 새 자료 ${inserted}건, 중복 ${dupes}건. 자료와 모델 추천 근거가 갱신됐습니다.`,
+        `Import complete: ${inserted} inserted, ${dupes} duplicates. Library and model recommendations refreshed.`,
+      );
     });
   });
   section.querySelector<HTMLInputElement>('#library-restore-file')?.addEventListener('change', async event => {
     const file = (event.target as HTMLInputElement).files?.[0];
     if (!file) return;
     state.error = ''; state.notice = '';
-    if (file.size > 20 * 1024 * 1024) { state.error = '전체 라이브러리 백업은20MB 이하여야 합니다.'; repaint(); return; }
+    if (file.size > 20 * 1024 * 1024) { state.error = tr('전체 라이브러리 백업은20MB 이하여야 합니다.', 'Full library backup must be ≤ 20 MB.'); repaint(); return; }
     try { state.restoreText = await file.text(); state.restoreName = file.name; }
-    catch { state.error = '선택한 백업을 읽지 못했습니다.'; }
+    catch { state.error = tr('선택한 백업을 읽지 못했습니다.', 'Failed to read selected backup file.'); }
     repaint();
     document.querySelector<HTMLDetailsElement>('.library-restore')?.setAttribute('open', '');
   });
   section.querySelector('#library-restore')?.addEventListener('click', () => {
     void perform(async () => {
       let backup: unknown;
-      try { backup = JSON.parse(state.restoreText); } catch { throw new Error('전체 백업 JSON을 읽지 못했습니다.'); }
-      if (typeof backup !== 'object' || backup === null || Array.isArray(backup)) throw new Error('이 프로그램에서 내보낸 전체 백업 객체가 필요합니다.');
+      try { backup = JSON.parse(state.restoreText); } catch { throw new Error(tr('전체 백업 JSON을 읽지 못했습니다.', 'Failed to parse backup JSON.')); }
+      if (typeof backup !== 'object' || backup === null || Array.isArray(backup)) throw new Error(tr('이 프로그램에서 내보낸 전체 백업 객체가 필요합니다.', 'Expected a full backup JSON object exported by this app.'));
       return request('/api/library/restore', 'POST', { backup });
     }, result => {
       state.restoreText = ''; state.restoreName = ''; state.offset = 0;
-      return `라이브러리 복원 검토를 마쳤습니다.${finite(result.inserted) ? ` 새 기록 ${value(result.inserted, 0)}건.` : ''} 기존 자료와 최신 상태를 목록에서 확인하세요.`;
+      const insertedText = finite(result.inserted) ? tr(` 새 기록 ${value(result.inserted, 0)}건.`, ` ${value(result.inserted, 0)} new records.`) : '';
+      return tr(
+        `라이브러리 복원 검토를 마쳤습니다.${insertedText} 기존 자료와 최신 상태를 목록에서 확인하세요.`,
+        `Backup restore complete.${insertedText} Review updated records below.`,
+      );
     });
   });
   section.querySelector<HTMLInputElement>('#library-auto-train')?.addEventListener('change', event => {
     const checked = (event.target as HTMLInputElement).checked;
-    void perform(() => request('/api/learning/settings', 'PATCH', { auto_train: checked }), () => checked ? '실측자료 등록 후 자동 재학습이 켜졌습니다.' : '자동 재학습이 꺼졌습니다. 자료 보존은 계속됩니다.');
+    void perform(
+      () => request('/api/learning/settings', 'PATCH', { auto_train: checked }),
+      () => checked
+        ? tr('실측자료 등록 후 자동 재학습이 켜졌습니다.', 'Auto-retraining enabled for newly imported measurements.')
+        : tr('자동 재학습이 꺼졌습니다. 자료 보존은 계속됩니다.', 'Auto-retraining disabled. Records are still preserved.'),
+    );
   });
   section.querySelector('#library-train')?.addEventListener('click', () => {
-    void perform(() => request('/api/learning/train', 'POST', {}), result => result.state === 'insufficient_real_data' ? '학습 가능한 실측자료가 아직 부족합니다. 기존 계산과 등록 자료는 보존됐습니다.' : '학습·독립 검증을 요청했습니다. 진행 상태와 적용 판정을 확인하세요.');
+    void perform(
+      () => request('/api/learning/train', 'POST', {}),
+      result => result.state === 'insufficient_real_data'
+        ? tr('학습 가능한 실측자료가 아직 부족합니다. 기존 계산과 등록 자료는 보존됐습니다.', 'Insufficient eligible measured data to train yet. Existing records remain preserved.')
+        : tr('학습·독립 검증을 요청했습니다. 진행 상태와 적용 판정을 확인하세요.', 'Training and LOGO-CV verification requested. Check progress and promotion status below.'),
+    );
   });
   section.querySelectorAll<HTMLButtonElement>('[data-library-view]').forEach(button => button.addEventListener('click', () => { state.selectedId = state.selectedId === button.dataset.libraryView ? '' : button.dataset.libraryView || ''; repaint(); }));
   section.querySelectorAll<HTMLButtonElement>('[data-library-load]').forEach(button => button.addEventListener('click', () => {
@@ -334,7 +359,7 @@ export function bindLibrarySection(hooks: LibraryHooks = {}) {
       if (!payload.product_id && record.provenance?.product_id) payload.product_id = record.provenance.product_id;
       if (!payload.model_id && record.provenance?.model_id) payload.model_id = record.provenance.model_id;
       state.hooks.onLoadCase?.(payload);
-      state.notice = '보존한 조건을 운전 조건 입력에 불러왔습니다. 새 수율은 계산을 실행해 확인하세요.';
+      state.notice = tr('보존한 조건을 운전 조건 입력에 불러왔습니다. 새 수율은 계산을 실행해 확인하세요.', 'Loaded saved conditions into inputs. Run the model to compute updated yields.');
       repaint();
       document.querySelector('#conditions')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }

@@ -8,7 +8,7 @@
  * - Ctrl+K / Cmd+K Quick Command Palette (replaces legacy 200-node simulation trees)
  */
 
-import { getPrefs, tr, translateExact, type Lang } from './i18n';
+import { getPrefs, tr, translateExact, translateFieldLabel, tx, type Lang } from './i18n';
 
 export type Json = Record<string, any>;
 
@@ -297,7 +297,7 @@ export function renderDesignSpecPanel(opts: {
           <div class="field">
             <label class="field-label" for="ds-target-metric">${tr('목표 지표 (Spec)', 'Target Spec', lang)}</label>
             <select id="ds-target-metric" ${disabled ? 'disabled' : ''}>
-              ${availableMetrics.map(m => `<option value="${esc(m.key)}" ${m.key === opts.targetMetric ? 'selected' : ''}>${esc(m.label)} (${esc(m.unit)})</option>`).join('')}
+              ${availableMetrics.map(m => `<option value="${esc(m.key)}" ${m.key === opts.targetMetric ? 'selected' : ''}>${esc(tx(m.label, lang))} (${esc(m.unit)})</option>`).join('')}
             </select>
           </div>
           <div class="field">
@@ -307,7 +307,7 @@ export function renderDesignSpecPanel(opts: {
           <div class="field">
             <label class="field-label" for="ds-manip-var">${tr('조작 변수 (Adjust)', 'Manipulated Variable', lang)}</label>
             <select id="ds-manip-var" ${disabled ? 'disabled' : ''}>
-              ${numFields.map((f: Json) => `<option value="${esc(f.key)}" ${f.key === opts.manipVar ? 'selected' : ''}>${esc(f.label)} (${esc(f.unit)})</option>`).join('')}
+              ${numFields.map((f: Json) => `<option value="${esc(f.key)}" ${f.key === opts.manipVar ? 'selected' : ''}>${esc(translateFieldLabel(f.label, lang))} (${esc(f.unit)})</option>`).join('')}
             </select>
           </div>
           <div class="field">
@@ -435,7 +435,7 @@ export function renderCaseStudyPanel(opts: {
           <div class="field">
             <label class="field-label" for="cs-var-x">${tr('X축 변수', 'X-Axis Variable', lang)}</label>
             <select id="cs-var-x" ${disabled ? 'disabled' : ''}>
-              ${numFields.map((f: Json) => `<option value="${esc(f.key)}" ${f.key === opts.varX ? 'selected' : ''}>${esc(f.label)} (${esc(f.unit)})</option>`).join('')}
+              ${numFields.map((f: Json) => `<option value="${esc(f.key)}" ${f.key === opts.varX ? 'selected' : ''}>${esc(translateFieldLabel(f.label, lang))} (${esc(f.unit)})</option>`).join('')}
             </select>
           </div>
           <div class="field">
@@ -445,7 +445,7 @@ export function renderCaseStudyPanel(opts: {
           <div class="field">
             <label class="field-label" for="cs-var-y">${tr('Y축 변수', 'Y-Axis Variable', lang)}</label>
             <select id="cs-var-y" ${disabled ? 'disabled' : ''}>
-              ${numFields.map((f: Json) => `<option value="${esc(f.key)}" ${f.key === opts.varY ? 'selected' : ''}>${esc(f.label)} (${esc(f.unit)})</option>`).join('')}
+              ${numFields.map((f: Json) => `<option value="${esc(f.key)}" ${f.key === opts.varY ? 'selected' : ''}>${esc(translateFieldLabel(f.label, lang))} (${esc(f.unit)})</option>`).join('')}
             </select>
           </div>
           <div class="field">
@@ -455,7 +455,7 @@ export function renderCaseStudyPanel(opts: {
           <div class="field">
             <label class="field-label" for="cs-target-metric">${tr('평가 지표', 'Metric', lang)}</label>
             <select id="cs-target-metric" ${disabled ? 'disabled' : ''}>
-              ${availableMetrics.map(m => `<option value="${esc(m.key)}" ${m.key === opts.targetMetric ? 'selected' : ''}>${esc(m.label)} (${esc(m.unit)})</option>`).join('')}
+              ${availableMetrics.map(m => `<option value="${esc(m.key)}" ${m.key === opts.targetMetric ? 'selected' : ''}>${esc(tx(m.label, lang))} (${esc(m.unit)})</option>`).join('')}
             </select>
           </div>
           <div class="field">
@@ -631,7 +631,7 @@ export function renderRecycleLoopPanel(opts: {
             </div>
           </div>
 
-          ${(result.warnings || []).map((w: string) => `<div class="eng-inline-warn">⚠ ${esc(w)}</div>`).join('')}
+          ${(result.warnings || []).map((w: string) => `<div class="eng-inline-warn">⚠ ${esc(tx(w, lang))}</div>`).join('')}
 
           <div class="eng-rc-split">
             ${renderPurgeTradeoffSvg(result.purge_curve || [], Number(result.purge_fraction_pct || 5), lang)}

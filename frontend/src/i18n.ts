@@ -114,7 +114,9 @@ const _FIELD_LABELS_EN: Record<string, string> = {
   '물 / EO 몰비': 'Water / EO Molar Ratio',
   '에탄올 / 아세트산 몰비': 'Ethanol / Acid Molar Ratio',
   '수소 / 질소 몰비': 'H₂ / N₂ Molar Ratio',
+  'H₂ / N₂ 몰비': 'H₂ / N₂ Molar Ratio',
   '수소 / 프로판 몰비': 'H₂ / Propane Molar Ratio',
+  'H₂ / 프로판 몰비': 'H₂ / Propane Molar Ratio',
   '불활성 가스 (Ar) 몰분율': 'Inert Gas (Ar) Mole Fraction',
   '체류시간': 'Residence Time',
   '체류시간 (τ)': 'Residence Time (τ)',
@@ -147,37 +149,69 @@ const _FIELD_LABELS_EN: Record<string, string> = {
 
 export function translateFieldLabel(label: string, lang: Lang = _currentPrefs.lang): string {
   if (lang !== 'en') return label;
-  return _FIELD_LABELS_EN[label] || label;
+  return _FIELD_LABELS_EN[label] || enText(label, lang);
 }
 
-const _EXACT_TEXT_EN: Record<string, string> = {
-  '체류시간 고정 · 코일 길이 계산': 'Fixed Residence Time · Solve Coil Length',
-  '코일 형상 고정 · 체류시간 계산': 'Fixed Coil Geometry · Solve Residence Time',
-  '흡열 (가열 필요)': 'Endothermic (Heating)',
-  '발열 (냉각·열회수)': 'Exothermic (Cooling / Heat Recovery)',
-  '열적 중립': 'Thermally Neutral',
-  '미산출': 'N/A',
-  'Cantera 정밀 부분몰 엔탈피 차 (입구 T_in, P_in → 출구 T_out, P_out 현열+반응열 포함)':
-    'Exact Cantera partial molar enthalpy delta (T_in, P_in → T_out, P_out incl. sensible + reaction heat)',
-  'NIST 표준 생성엔탈피 ΔH_f,298°(기상) 기반 등온 반응열 추정 (현열·열손실 제외)':
-    'Estimated isothermal reaction heat via NIST ΔH_f,298° (gas phase; excl. sensible heat & loss)',
-  'NIST 표준 생성엔탈피 ΔH_f,298°(액상) 기반 등온 반응열 추정 (현열·열손실 제외)':
-    'Estimated isothermal reaction heat via NIST ΔH_f,298° (liquid phase; excl. sensible heat & loss)',
-  '단일 통과 반응기의 한계 반응물 전환율·화학량론 선택도를 일정하게 유지한 정상상태 성분별 질량수지 근사(Tear-Stream 수렴)입니다. 불활성 누적이나 조성 변화에 따른 반응속도식 재적분 및 기액평형 분리탑(Flash/Distillation) 에너지수지는 포함하지 않습니다.':
-    'Steady-state component mass-balance tear-stream approximation holding single-pass conversion and stoichiometry constant. Does not re-integrate kinetics for shifted recycle composition or model VLE flash/distillation energy duties.',
-  '신선 원료 (Fresh Feed)': 'Fresh Feed',
-  '반응기 유입 (Fresh+Recycle)': 'Reactor Inlet (Fresh+Recycle)',
-  '반응기 출구 (Effluent)': 'Reactor Effluent',
-  '제품 회수 (Product)': 'Product Recovery',
-  '미반응 분리탑 상부': 'Unconverted Overhead',
-  '퍼지 배출 (Purge)': 'Purge Vent',
-  '재순환 복귀 (Recycle)': 'Recycle Return',
+import { enText, PRODUCT_GROUP_EN, PRODUCT_SUMMARY_EN } from './i18n_en';
+
+export { enText };
+
+export function tx(text: unknown, lang: Lang = _currentPrefs.lang): string {
+  return enText(text, lang);
+}
+
+export function productGroup(group: string | undefined | null, lang: Lang = _currentPrefs.lang): string {
+  if (!group) return '';
+  if (lang !== 'en') return group;
+  return PRODUCT_GROUP_EN[group] || enText(group, lang);
+}
+
+export function productSummary(productId: string | undefined, koSummary: string | undefined, lang: Lang = _currentPrefs.lang): string {
+  if (lang !== 'en') return koSummary || '';
+  if (productId && PRODUCT_SUMMARY_EN[productId]) return PRODUCT_SUMMARY_EN[productId];
+  return enText(koSummary || '', lang);
+}
+
+export function envRecSummary(
+  product: { id?: string; name_en?: string; formula?: string },
+  recEnv: { reactor_type?: string; best_model_name?: string; best_score?: number; benchmark_count?: number } | undefined,
+  totalBenchmarks: number,
+  koSummary: string,
+  lang: Lang = _currentPrefs.lang,
+): string {
+  if (lang !== 'en' || !recEnv) return koSummary;
+  const score = typeof recEnv.best_score === 'number' ? recEnv.best_score.toFixed(1) : '—';
+  return `${product.name_en || product.id} (${product.formula || ''}) is best modeled in [${recEnv.reactor_type}] (top solver: ${enText(recEnv.best_model_name, 'en')}, score ${score}/100, ${recEnv.benchmark_count ?? 0} direct / ${totalBenchmarks} total literature benchmarks).`;
+}
+
+const _REACTOR_RATIONALE_EN: Record<string, string> = {
+  PFR: 'Ideal plug-flow profile minimizes back-mixing, maximizing intermediate selectivity and single-pass conversion for tubular or fixed-bed commercial units.',
+  CSTR: 'Continuous well-mixed behavior models fluidized-bed, slurry bubble-column, or gradientless catalyst reactors with tight isothermal heat removal.',
+  BR: 'Batch autoclave / stirred vessel captures dynamic concentration-time trajectories typical of fine chemicals, esterification, and lab kinetics studies.',
+  EQUILIBRIUM: 'Thermodynamic equilibrium ceiling (ΔG = 0) provides a fast upper-bound feasibility check before running detailed kinetics.',
 };
+
+const _REACTOR_TRADEOFF_EN: Record<string, string> = {
+  PFR: 'Requires axial heat management (furnace firing, inter-stage cooling, or steam dilution) and periodic decoking/catalyst swap.',
+  CSTR: 'Complete back-mixing lowers conversion per unit volume and can penalize series-reaction selectivity relative to PFR.',
+  BR: 'Non-continuous cycle (charge, react, discharge, clean) limits throughput compared with continuous plants.',
+  EQUILIBRIUM: 'Ignores finite residence time, catalyst activity, and mass-transfer limits; real single-pass yields stay below this ceiling.',
+};
+
+export function envRationale(reactorType: string, koText: string, lang: Lang = _currentPrefs.lang): string {
+  if (lang !== 'en') return koText;
+  return _REACTOR_RATIONALE_EN[(reactorType || '').toUpperCase()] || enText(koText, lang);
+}
+
+export function envTradeoff(reactorType: string, koText: string, lang: Lang = _currentPrefs.lang): string {
+  if (lang !== 'en') return koText;
+  return _REACTOR_TRADEOFF_EN[(reactorType || '').toUpperCase()] || enText(koText, lang);
+}
 
 export function translateExact(text: string | undefined | null, lang: Lang = _currentPrefs.lang): string {
   if (!text) return '';
   if (lang !== 'en') return text;
-  return _EXACT_TEXT_EN[text] || text;
+  return enText(text, lang);
 }
 
 const _ESC = (v: unknown) =>
