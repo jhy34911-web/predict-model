@@ -1,5 +1,6 @@
 import './styles.css';
 import './platform.css';
+import './studio.css';
 import { renderLibrarySection, bindLibrarySection, refreshLibrary } from './library';
 import {
   applyPrefsToDom,
@@ -524,6 +525,7 @@ function renderLauncher() {
             <span>${tr(`공개 문헌 ${p.benchmark_count ?? 0}건 · 라이브러리 ${p.library_records}건`, `${p.benchmark_count ?? 0} benchmarks · ${p.library_records} records`)}</span>
             <span class="score-pill">${fixed(p.recommended_score, 1)}${tr('점', ' pts')}</span>
           </div>
+          <div class="product-fit-bar" aria-hidden="true"><div class="product-fit-fill" style="width:${Math.max(8, Math.min(100, Number(p.recommended_score) || 0))}%"></div></div>
         </button>
       `).join('')}
     </div>
@@ -939,7 +941,12 @@ function renderProcessFlowsheet() {
         ${state.trainUnits.map((u, idx) => renderUnitCard(u, idx)).join('')}
       </div>`;
 
-  const pipeSvg = (color: string) => `<svg width="34" height="16" viewBox="0 0 34 16" aria-hidden="true"><line x1="0" y1="8" x2="26" y2="8" stroke="${color}" stroke-width="2.6"/><polygon points="24,3 34,8 24,13" fill="${color}"/></svg>`;
+  const pipeSvg = (color: string, active: boolean) => `
+    <svg width="48" height="16" viewBox="0 0 48 16" aria-hidden="true">
+      <line x1="0" y1="8" x2="38" y2="8" stroke="${color}" stroke-opacity="0.22" stroke-width="5" stroke-linecap="round"/>
+      <line class="pipe-flow-line ${active ? '' : 'is-paused'}" x1="0" y1="8" x2="38" y2="8" stroke="${color}" stroke-width="2.4" stroke-linecap="round"/>
+      <polygon points="36,3 48,8 36,13" fill="${color}"/>
+    </svg>`;
 
   return `
     <section class="panel pfd-panel" id="process-flowsheet">
@@ -966,7 +973,7 @@ function renderProcessFlowsheet() {
             <button type="button" class="pfd-stepper-btn" id="train-add-unit" title="${tr('리액터 1기 추가 (최대 12기)', 'Add 1 reactor (max 12)')}" ${state.trainUnits.length >= 12 || calculationBusy() ? 'disabled' : ''}>+</button>
           </div>
           ${state.trainTopology === 'parallel' && state.trainUnits.length > 1 ? `
-            <select id="train-feed-mode" aria-label="${tr('유량 스케일링 기준', 'Feed scaling mode')}" style="height:28px;font-size:11px;border:1px solid var(--line);border-radius:4px;padding:0 7px;background:#fff;color:var(--ink)" ${calculationBusy() ? 'disabled' : ''}>
+            <select id="train-feed-mode" class="pfd-feed-select" aria-label="${tr('유량 스케일링 기준', 'Feed scaling mode')}" ${calculationBusy() ? 'disabled' : ''}>
               <option value="per_unit_base" ${state.trainFeedMode === 'per_unit_base' ? 'selected' : ''}>${tr('유닛당 동일 부하 (증설 Scale-up)', 'Equal Load / Unit (Scale-up)')}</option>
               <option value="split_total" ${state.trainFeedMode === 'split_total' ? 'selected' : ''}>${tr('총 유량 분배 (Feed Split)', 'Split Total Feed')}</option>
             </select>` : ''}
@@ -1005,9 +1012,9 @@ function renderProcessFlowsheet() {
 
           <!-- Pipe S-101 -->
           <div class="pfd-pipe">
-            <span>S-101</span>
-            ${pipeSvg('#0f4c81')}
-            ${state.trainUnits.length > 1 && state.trainTopology === 'parallel' ? `<span>1→${onlineCount}</span>` : ''}
+            <span class="stream-flag">S-101</span>
+            ${pipeSvg('#0f4f8a', converged)}
+            <span class="stream-submeta">${state.trainUnits.length > 1 && state.trainTopology === 'parallel' ? `1→${onlineCount}` : (snap.tIn !== null ? `${fixed(snap.tIn, 0)}°C` : 'FEED')}</span>
           </div>
 
           <!-- Zone 2: Multi-Reactor Array -->
@@ -1021,9 +1028,9 @@ function renderProcessFlowsheet() {
 
           <!-- Pipe S-102 -->
           <div class="pfd-pipe effluent">
-            <span>S-102</span>
-            ${pipeSvg('#0e7490')}
-            ${state.trainUnits.length > 1 && state.trainTopology === 'parallel' ? `<span>${onlineCount}→1</span>` : ''}
+            <span class="stream-flag">S-102</span>
+            ${pipeSvg('#0b7285', converged)}
+            <span class="stream-submeta">${state.trainUnits.length > 1 && state.trainTopology === 'parallel' ? `${onlineCount}→1` : (snap.tOut !== null ? `${fixed(snap.tOut, 0)}°C` : 'OUT')}</span>
           </div>
 
           <!-- Zone 3: Quench, Separator & Mass Balance Analyzer Skid -->
@@ -1620,6 +1627,11 @@ function _buildPaletteItems(): PaletteItem[] {
 function renderWorkbench() {
   const prod = state.recommendation?.product;
   const availMetrics = _availableMetrics();
+  const snap = _extractOperatingSnapshot();
+  const pm = state.result?.primary_metric;
+  const bal = state.result?.balance || {};
+  const inMass = bal.inlet_mass_kg_h ?? bal.wet_inlet_mass_kg_h ?? snap.feed;
+  const massErr = bal.mass_balance_error_pct;
   return `
     ${renderStepBar()}
     <header class="heading">
@@ -1634,6 +1646,28 @@ function renderWorkbench() {
         <button class="button" id="export-result" ${!state.result ? 'disabled' : ''}>${icon('download')}${tr('결과 JSON 내보내기', 'Export JSON')}</button>
       </div>
     </header>
+    <div class="telemetry-strip" aria-label="${tr('핵심 운전 텔레메트리', 'Live process telemetry')}">
+      <div class="tel-cell is-hero">
+        <span>${tr('주 생성물 수율', 'Primary Yield')}</span>
+        <strong>${pm && finite(pm.value) ? fixed(pm.value, 2) : '—'}<small>${escape(pm?.unit || 'wt%')}</small></strong>
+      </div>
+      <div class="tel-cell">
+        <span>${tr('반응 온도 (OUT)', 'Temp (OUT)')}</span>
+        <strong>${snap.tOut !== null ? fixed(snap.tOut, 1) : '—'}<small>°C</small></strong>
+      </div>
+      <div class="tel-cell">
+        <span>${tr('운전 압력', 'Pressure')}</span>
+        <strong>${snap.press !== null ? fixed(snap.press, 2) : '1.01'}<small>bar(a)</small></strong>
+      </div>
+      <div class="tel-cell">
+        <span>${snap.isBatch ? tr('배치 장입량', 'Batch Charge') : tr('원료 유량', 'Feed Flow')}</span>
+        <strong>${finite(inMass) ? fixed(inMass, 0) : '—'}<small>${snap.isBatch ? 'kg' : 'kg/h'}</small></strong>
+      </div>
+      <div class="tel-cell ${finite(massErr) && Math.abs(massErr) < 1e-4 ? 'is-ok' : ''}">
+        <span>${tr('질량수지 오차', 'Mass Bal. Err')}</span>
+        <strong>${finite(massErr) ? scientific(massErr, 1) : '—'}<small>${finite(massErr) ? '% PASS' : ''}</small></strong>
+      </div>
+    </div>
     ${renderProcessFlowsheet()}
     ${renderSelectorBanner()}
     ${state.error ? `<div class="error" role="alert">${escape(state.error)}</div>` : ''}
@@ -1718,16 +1752,16 @@ function render() {
           <a class="nav-link ${state.view === 'launcher' ? 'active' : ''}" href="#substance-launcher" id="nav-launcher"><span class="nav-dot ${state.view !== 'launcher' ? 'is-ok' : ''}"></span>${tr('1. Components (물질)', '1. Components')}</a>
           ${state.envData ? `<a class="nav-link ${state.view === 'environment' ? 'active' : ''}" href="#environment-selector" id="nav-environment"><span class="nav-dot ${state.view === 'workbench' ? 'is-ok' : ''}"></span>${tr(`2. Flowsheet (${productName(state.envData.product)})`, `2. Flowsheet (${productName(state.envData.product)})`)}</a>` : ''}
           ${state.view === 'workbench' ? `
-            <a class="nav-link active" href="#process-flowsheet"><span class="nav-dot ${isSolved ? 'is-ok' : ''}"></span>${tr('3. PFD 공정 흐름도', '3. PFD Flowsheet')}</a>
-            <a class="nav-link" href="#conditions"><span class="nav-dot"></span>${tr('R-101 운전 조건 스펙', 'R-101 Specs')}</a>
-            <a class="nav-link" href="#stream-results"><span class="nav-dot ${isSolved ? 'is-ok' : ''}"></span>${tr('HMB · 열부하 · 원단위', 'HMB & Utilities')}</a>
-            <a class="nav-link" href="#scenario-board"><span class="nav-dot ${state.scenarios.length ? 'is-ok' : ''}"></span>${tr(`시나리오 A/B 비교 (${state.scenarios.length})`, `Scenario Diff (${state.scenarios.length})`)}</a>
-            <a class="nav-link" href="#design-spec"><span class="nav-dot ${state.designSpecResult ? 'is-ok' : ''}"></span>${tr('Design Spec (역산)', 'Design Spec')}</a>
-            <a class="nav-link" href="#case-study"><span class="nav-dot ${state.caseStudyResult ? 'is-ok' : ''}"></span>${tr('Case Study 2D (히트맵)', 'Case Study 2D')}</a>
-            <a class="nav-link" href="#recycle-loop"><span class="nav-dot ${state.recycleResult ? 'is-ok' : ''}"></span>${tr('Recycle · Purge 루프', 'Recycle & Purge')}</a>
-            <a class="nav-link" href="#sensitivity"><span class="nav-dot"></span>${tr('Sensitivity (1D 민감도)', 'Sensitivity (1D)')}</a>
-            <a class="nav-link" href="#public-benchmarks"><span class="nav-dot"></span>${tr('공개 문헌 벤치마크', 'Benchmarks')}</a>
-            <a class="nav-link" href="#continual-learning"><span class="nav-dot"></span>${tr('지속 학습 · LOGO-CV', 'Continual Learning')}</a>
+            <a class="nav-link is-sub active" href="#process-flowsheet"><span class="nav-dot ${isSolved ? 'is-ok' : ''}"></span>${tr('3. PFD 공정 흐름도', '3. PFD Flowsheet')}</a>
+            <a class="nav-link is-sub" href="#conditions"><span class="nav-dot"></span>${tr('R-101 운전 조건 스펙', 'R-101 Specs')}</a>
+            <a class="nav-link is-sub" href="#stream-results"><span class="nav-dot ${isSolved ? 'is-ok' : ''}"></span>${tr('HMB · 열부하 · 원단위', 'HMB & Utilities')}</a>
+            <a class="nav-link is-sub" href="#scenario-board"><span class="nav-dot ${state.scenarios.length ? 'is-ok' : ''}"></span>${tr(`시나리오 A/B 비교 (${state.scenarios.length})`, `Scenario Diff (${state.scenarios.length})`)}</a>
+            <a class="nav-link is-sub" href="#design-spec"><span class="nav-dot ${state.designSpecResult ? 'is-ok' : ''}"></span>${tr('Design Spec (역산)', 'Design Spec')}</a>
+            <a class="nav-link is-sub" href="#case-study"><span class="nav-dot ${state.caseStudyResult ? 'is-ok' : ''}"></span>${tr('Case Study 2D (히트맵)', 'Case Study 2D')}</a>
+            <a class="nav-link is-sub" href="#recycle-loop"><span class="nav-dot ${state.recycleResult ? 'is-ok' : ''}"></span>${tr('Recycle · Purge 루프', 'Recycle & Purge')}</a>
+            <a class="nav-link is-sub" href="#sensitivity"><span class="nav-dot"></span>${tr('Sensitivity (1D 민감도)', 'Sensitivity (1D)')}</a>
+            <a class="nav-link is-sub" href="#public-benchmarks"><span class="nav-dot"></span>${tr('공개 문헌 벤치마크', 'Benchmarks')}</a>
+            <a class="nav-link is-sub" href="#continual-learning"><span class="nav-dot"></span>${tr('지속 학습 · LOGO-CV', 'Continual Learning')}</a>
           ` : ''}
           <a class="nav-link" href="#prompt-console"><span class="nav-dot"></span>${tr('AI 프롬프트 콘솔', 'Prompt Console')}</a>
           <a class="nav-link" href="#reactor-guide" id="nav-reactor-guide"><span class="nav-dot"></span>${tr('반응기 설비 가이드', 'Reactor Guide')}</a>
@@ -1742,10 +1776,10 @@ function render() {
             </button>
           `).join('')}
         </div>
-        <div class="sidebar-bottom">
-          <strong>THERMO &amp; KINETICS KERNEL</strong>
-          Cantera 3.2 · SciPy BDF · Hybr<br/>
-          Mass Balance &lt; 10⁻⁴% · SQLite DB
+        <div class="sidebar-kernel-card">
+          <strong><span class="sidebar-kernel-dot"></span>THERMO &amp; KINETICS</strong>
+          Cantera 3.2 · SciPy BDF / Hybr<br/>
+          Mass Bal &lt; 10⁻⁴% · SQLite DB
         </div>
       </aside>
       <main>
@@ -1769,6 +1803,17 @@ function render() {
             <span class="version">FLOWLAB v2.3</span>
           </div>
         </div>
+        ${state.view === 'workbench' ? `
+          <nav class="ws-tabs" aria-label="${tr('워크벤치 시트 탭', 'Workbench sheets')}">
+            <a class="ws-tab active" href="#process-flowsheet"><span class="ws-tab-code">PFD</span>${tr('공정 흐름도', 'Flowsheet')}</a>
+            <a class="ws-tab" href="#conditions"><span class="ws-tab-code">R-101</span>${tr('운전 조건', 'Specs')}</a>
+            <a class="ws-tab" href="#stream-results"><span class="ws-tab-code">HMB</span>${tr('스트림 · 열부하', 'Streams & Duty')}</a>
+            <a class="ws-tab" href="#scenario-board"><span class="ws-tab-code">A/B</span>${tr(`시나리오 (${state.scenarios.length})`, `Scenarios (${state.scenarios.length})`)}</a>
+            <a class="ws-tab" href="#design-spec"><span class="ws-tab-code">DS</span>${tr('목표 역산', 'Design Spec')}</a>
+            <a class="ws-tab" href="#case-study"><span class="ws-tab-code">2D</span>${tr('히트맵', 'Case Study')}</a>
+            <a class="ws-tab" href="#recycle-loop"><span class="ws-tab-code">REC</span>${tr('재순환 루프', 'Recycle')}</a>
+            <a class="ws-tab" href="#public-benchmarks"><span class="ws-tab-code">LIT</span>${tr('문헌 · AI 학습', 'Benchmarks & AI')}</a>
+          </nav>` : ''}
         ${state.view === 'launcher' ? renderLauncher() : state.view === 'environment' ? renderEnvironmentStep() : renderWorkbench()}
         <div class="sim-statusbar" role="status" aria-label="${tr('시뮬레이션 상태 표시줄', 'Simulation status bar')}">
           <div class="sim-statusbar-group">
@@ -2594,6 +2639,13 @@ function executePaletteItem(id: string) {
 // ---------------------------------------------------------------------------
 
 function bind() {
+  // Aspen-style Workspace Sheet Tab active highlight
+  const wsTabs = Array.from(document.querySelectorAll<HTMLAnchorElement>('.ws-tab'));
+  wsTabs.forEach(tab => tab.addEventListener('click', () => {
+    wsTabs.forEach(t => t.classList.remove('active'));
+    tab.classList.add('active');
+  }));
+
   // Reactor & Equipment Field Guide events (available on all steps)
   document.querySelector('#nav-reactor-guide')?.addEventListener('click', e => {
     if (state.view !== 'launcher') {
