@@ -251,9 +251,17 @@ def validate_process_measurement(row):
     )
 
 
+def default_data_dir() -> Path:
+    if env_dir := os.environ.get("NAPHTHA_DATA_DIR"):
+        return Path(env_dir)
+    if xdg_data := os.environ.get("XDG_DATA_HOME"):
+        return Path(xdg_data) / "predict-model"
+    return Path.home() / ".local" / "share" / "predict-model"
+
+
 class DataLibrary:
     def __init__(self, data_dir=None, *, bootstrap=True):
-        self.data_dir = Path(data_dir or os.environ.get("NAPHTHA_DATA_DIR", "/workspace/.local/share/predict-model"))
+        self.data_dir = Path(data_dir) if data_dir is not None else default_data_dir()
         self.data_dir.mkdir(parents=True, exist_ok=True)
         self.path = self.data_dir / "library.sqlite3"
         with self._connection() as connection:

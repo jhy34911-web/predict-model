@@ -275,7 +275,8 @@ const icon = (name: string) => {
 
 async function request(path: string, body?: unknown, method?: 'GET' | 'POST' | 'PATCH'): Promise<Json> {
   const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), path === '/api/platform/plant-train' ? 260000 : 70000);
+  const slowPaths = ['/api/platform/plant-train', '/api/platform/learning/import-literature', '/api/platform/learning/train', '/api/platform/case-study'];
+  const timeout = window.setTimeout(() => controller.abort(), slowPaths.includes(path) ? 260000 : 70000);
   try {
     const httpMethod = method || (body === undefined ? 'GET' : 'POST');
     const response = await fetch(path, {
@@ -1121,7 +1122,7 @@ function renderProcessFlowsheet() {
       </div>
       <div class="pfd-meta-bar">
         <span>${useTrain && train?.modeling_note ? escape(tx(train.modeling_note)) : `<strong>Unit Op:</strong> R-101 (${escape(rt)}) · <strong>Solver:</strong> ${escape(tx(schema.solver_summary))}`}</span>
-        <span><code>${escape(schema.equation_summary)}</code></span>
+        <span><code>${escape(tx(schema.equation_summary))}</code></span>
       </div>
     </section>`;
 }
@@ -1299,7 +1300,7 @@ function renderResults() {
       <section class="panel">
         <div class="panel-head"><div><h2>${tr('적용 반응식 · 문헌 근거 · 계산 한계', 'Equations · Literature · Model Limitations')}</h2><small>MODEL PROVENANCE & ASSUMPTIONS</small></div>${icon('info')}</div>
         <div class="section-body">
-          <div class="equation">${escape(state.result?.equations || schema?.equation_summary || '')}<br/><span style="opacity:.85">${tr('출처:', 'Reference:')} ${escape(tx(state.result?.reference || schema?.reference || ''))}</span></div>
+          <div class="equation">${escape(tx(state.result?.equations || schema?.equation_summary || ''))}<br/><span style="opacity:.85">${tr('출처:', 'Reference:')} ${escape(tx(state.result?.reference || schema?.reference || ''))}</span></div>
           <ul class="warning-list" style="margin-top:12px">
             ${(state.result?.limitations || schema?.limitations || []).map((msg: string) => `<li>${escape(tx(msg))}</li>`).join('')}
             ${(state.result?.warnings || []).map((msg: string) => `<li>${escape(tx(msg))}</li>`).join('')}
@@ -1408,10 +1409,19 @@ function renderLearnedEstimate() {
     </section>`;
 }
 
+function isInactiveParamKey(modelId: string, params: Record<string, any>, key: string): boolean {
+  if (modelId !== 'naphtha_steam_cracking_pfr') return false;
+  if (key === 'residence_time_s' && params.reactor_basis === 'fixed_geometry') return true;
+  if (key === 'coil_length_m' && params.reactor_basis !== 'fixed_geometry') return true;
+  return false;
+}
+
 function renderSweepSection() {
   const schema = state.activeSchema;
   if (!schema) return '';
-  const numericFields = schema.parameter_fields.filter(f => f.type === 'number' && schema.bounds[f.key]);
+  const numericFields = schema.parameter_fields.filter(
+    f => f.type === 'number' && schema.bounds[f.key] && !isInactiveParamKey(state.activeModelId, state.params, f.key),
+  );
   const rows: Json[] = state.sweep?.results || [];
   const activeField = numericFields.find(f => f.key === (state.sweep?.variable || state.sweepVariable));
 
@@ -1688,6 +1698,7 @@ function renderWorkbench() {
     })}
     ${renderDesignSpecPanel({
       schema: state.activeSchema,
+      reactorBasis: String(state.params.reactor_basis || ''),
       availableMetrics: availMetrics,
       targetMetric: state.designSpecTargetMetric || availMetrics[0]?.key || '',
       targetValue: state.designSpecTargetValue,
@@ -1702,6 +1713,7 @@ function renderWorkbench() {
     })}
     ${renderCaseStudyPanel({
       schema: state.activeSchema,
+      reactorBasis: String(state.params.reactor_basis || ''),
       availableMetrics: availMetrics,
       varX: state.caseStudyVarX,
       valuesX: state.caseStudyValuesX,
@@ -1918,15 +1930,67 @@ async function selectEnvironmentAndModel(
   }
 }
 
+function normalizeCompositionOverride(overrideComp: unknown): Record<string, number> | null {
+  if (!overrideComp) return null;
+  if (Array.isArray(overrideComp)) {
+    const mapped: Record<string, number> = {};
+    for (const entry of overrideComp) {
+      if (entry && typeof entry === 'object' && typeof entry.species === 'string') {
+        mapped[entry.species] = Number(entry.weight_pct ?? 0);
+      }
+    }
+    return Object.values(mapped).some(v => Number.isFinite(v) && v > 0) ? mapped : null;
+  }
+  if (typeof overrideComp === 'object') {
+    const mapped: Record<string, number> = {};
+    for (const [k, v] of Object.entries(overrideComp as Record<string, unknown>)) mapped[k] = Number(v ?? 0);
+    return Object.values(mapped).some(v => Number.isFinite(v) && v > 0) ? mapped : null;
+  }
+  return null;
+}
+
+function syncActiveToolVariables() {
+  const schema = state.activeSchema;
+  if (!schema) return;
+  const activeFields = schema.parameter_fields.filter(
+    f => f.type === 'number' && schema.bounds[f.key] && !isInactiveParamKey(state.activeModelId, state.params, f.key),
+  );
+  if (!activeFields.length) return;
+  const fallbackA = activeFields.find(f => ['cot_c', 'temperature_c', 'outlet_temperature_c'].includes(f.key)) || activeFields[0];
+  const fallbackB = activeFields.find(f => f.key !== fallbackA.key) || activeFields[0];
+  const activeKeys = new Set(activeFields.map(f => f.key));
+  if (!activeKeys.has(state.sweepVariable)) {
+    state.sweepVariable = fallbackA.key;
+    state.sweepValues = suggestedSweepValues(schema, fallbackA.key);
+  }
+  if (!activeKeys.has(state.designSpecManipVar)) {
+    state.designSpecManipVar = fallbackA.key;
+    const b = schema.bounds[fallbackA.key];
+    state.designSpecMin = String(b.min);
+    state.designSpecMax = String(b.max);
+  }
+  if (!activeKeys.has(state.caseStudyVarX)) {
+    state.caseStudyVarX = fallbackA.key;
+    const ptsX = suggestedSweepValues(schema, fallbackA.key).split(',').map(v => v.trim()).filter(Boolean);
+    state.caseStudyValuesX = [ptsX[0], ptsX[Math.floor(ptsX.length / 2)], ptsX[ptsX.length - 1]].filter((v, i, arr) => v && arr.indexOf(v) === i).join(', ');
+  }
+  if (!activeKeys.has(state.caseStudyVarY) || state.caseStudyVarY === state.caseStudyVarX) {
+    const nextY = activeFields.find(f => f.key !== state.caseStudyVarX) || fallbackB;
+    state.caseStudyVarY = nextY.key;
+    const ptsY = suggestedSweepValues(schema, nextY.key).split(',').map(v => v.trim()).filter(Boolean);
+    state.caseStudyValuesY = [ptsY[0], ptsY[Math.floor(ptsY.length / 2)], ptsY[ptsY.length - 1]].filter((v, i, arr) => v && arr.indexOf(v) === i).join(', ');
+  }
+}
+
 function applyCandidateModel(candidate: CandidateModel, overrideParams?: Record<string, any>, overrideComp?: Record<string, number>) {
   state.activeModelId = candidate.model_id;
   state.activeSchema = candidate.schema;
   state.params = { ...candidate.schema.defaults, ...(overrideParams || {}) };
+  const parsedComp = normalizeCompositionOverride(overrideComp);
   state.composition = candidate.schema.supports_composition
     ? {
         ...Object.fromEntries(candidate.schema.feed_components.map(c => [c.id, 0])),
-        ...candidate.schema.default_composition,
-        ...(overrideComp || {}),
+        ...(parsedComp ?? candidate.schema.default_composition),
       }
     : {};
   state.result = null;
@@ -1952,7 +2016,9 @@ function applyCandidateModel(candidate: CandidateModel, overrideParams?: Record<
   state.recycleResult = null;
   state.recycleError = '';
 
-  const numFields = candidate.schema.parameter_fields.filter(f => f.type === 'number' && candidate.schema.bounds[f.key]);
+  const numFields = candidate.schema.parameter_fields.filter(
+    f => f.type === 'number' && candidate.schema.bounds[f.key] && !isInactiveParamKey(candidate.model_id, state.params, f.key),
+  );
   const primaryField = numFields.find(f => ['cot_c', 'temperature_c', 'outlet_temperature_c'].includes(f.key)) || numFields[0];
   const secondaryField = numFields.find(f => f.key !== primaryField?.key && ['pressure_bar', 'residence_time_min', 'batch_time_min', 'steam_ratio', 'water_to_eo_ratio', 'ethanol_to_acid_ratio', 'whsv_per_h'].includes(f.key)) || numFields[1];
 
@@ -1970,6 +2036,7 @@ function applyCandidateModel(candidate: CandidateModel, overrideParams?: Record<
     const ptsY = suggestedSweepValues(candidate.schema, secondaryField.key).split(',').map(v => v.trim()).filter(Boolean);
     state.caseStudyValuesY = [ptsY[0], ptsY[Math.floor(ptsY.length / 2)], ptsY[ptsY.length - 1]].filter((v, i, arr) => v && arr.indexOf(v) === i).join(', ');
   }
+  syncActiveToolVariables();
   state.designSpecTargetMetric = '';
   state.designSpecTargetValue = '';
   state.caseStudyTargetMetric = '';
@@ -2544,6 +2611,7 @@ async function runCaseStudy2D() {
     render();
     return;
   }
+  state.caseStudyResult = null;
   state.caseStudyBusy = true;
   state.caseStudyError = '';
   render();
@@ -3215,7 +3283,12 @@ function bind() {
   document.querySelectorAll<HTMLInputElement | HTMLSelectElement>('[data-param]').forEach(input => input.addEventListener(input instanceof HTMLSelectElement ? 'change' : 'input', () => {
     const key = input.dataset.param!;
     state.params[key] = input instanceof HTMLSelectElement || !input.value ? input.value : Number(input.value);
-    if (key === 'reactor_basis') render(); else updateResultStatus();
+    if (key === 'reactor_basis') {
+      syncActiveToolVariables();
+      render();
+    } else {
+      updateResultStatus();
+    }
   }));
   document.querySelectorAll<HTMLInputElement>('[data-species]').forEach(input => input.addEventListener('input', () => {
     state.composition[input.dataset.species!] = Number(input.value);

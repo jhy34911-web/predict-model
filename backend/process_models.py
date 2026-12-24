@@ -582,6 +582,16 @@ class EthaneCrackingPFRModel:
             })
         products_list.sort(key=lambda r: r["yield_pct"], reverse=True)
 
+        left, right = stage.position(0.0), stage.position(1.0)
+        t_in = p["inlet_temperature_c"] + 273.15 + left * (p["cot_c"] - p["inlet_temperature_c"])
+        p_in = 1e5 * (p["pressure_bar"] + (1.0 - left) * p["pressure_drop_bar"])
+        t_out = p["inlet_temperature_c"] + 273.15 + right * (p["cot_c"] - p["inlet_temperature_c"])
+        p_out = 1e5 * (p["pressure_bar"] + (1.0 - right) * p["pressure_drop_bar"])
+        gas.TPX = t_in, p_in, stage_inlet / float(stage_inlet.sum())
+        enthalpy_in = float(stage_inlet @ gas.partial_molar_enthalpies)
+        gas.TPX = t_out, p_out, outlet / float(outlet.sum())
+        enthalpy_out = float(outlet @ gas.partial_molar_enthalpies)
+
         metrics = {
             "ethylene_yield_pct": c2h4_y,
             "hydrogen_yield_pct": h2_y,
@@ -590,6 +600,7 @@ class EthaneCrackingPFRModel:
             "ethylene_molar_selectivity_pct": float(min(100.0, ethane_sel)),
             "coil_length_m": float(sampled[n, -1]),
             "actual_residence_time_s": float(end),
+            "enthalpy_change_kw": float((enthalpy_out - enthalpy_in) / 1000.0),
         }
 
         primary = {"key": "ethylene_yield_pct", "label": "에틸렌 (C₂H₄) 수율", "value": c2h4_y, "unit": "wt%", "basis": "건조 원료 질량 기준"}

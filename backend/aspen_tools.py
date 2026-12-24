@@ -643,11 +643,15 @@ def solve_design_spec(
             scan_points.append((float(xv), yv, res))
         except SimulationBudgetExceeded:
             budget_hit = True
-            break
+            if time.monotonic() - started >= max_runtime_s - 2.0:
+                break
+            continue
         except ValueError:
             continue
 
     if not scan_points:
+        if budget_hit:
+            raise SimulationBudgetExceeded(max_runtime_s, time.monotonic() - started)
         raise ValueError("지정한 탐색 범위에서 유효한 반응기 해를 찾지 못했습니다. 조건 범위를 확인해 주세요.")
 
     min_pt = min(scan_points, key=lambda pt: pt[1])
@@ -806,6 +810,13 @@ def run_case_study_2d(
                 raise ValueError(f"{vn} 허용 범위({lo:g}~{hi:g})를 벗어난 값이 있습니다: {v}")
 
     base_params = {**schema["defaults"], **(parameters or {})}
+    if selected_model_id == "naphtha_steam_cracking_pfr":
+        basis = base_params.get("reactor_basis", "residence_time")
+        for vn in (var_x, var_y):
+            if vn == "residence_time_s" and basis == "fixed_geometry":
+                raise ValueError("고정 코일 형상 모드에서는 체류시간이 계산 결과입니다. 유량이나 온도를 선택하세요.")
+            if vn == "coil_length_m" and basis != "fixed_geometry":
+                raise ValueError("체류시간 고정 모드에서는 코일 길이가 계산 결과입니다. 체류시간을 선택하세요.")
     fx_meta = next((f for f in schema.get("parameter_fields", []) if f["key"] == var_x), None)
     fy_meta = next((f for f in schema.get("parameter_fields", []) if f["key"] == var_y), None)
 
