@@ -32,7 +32,8 @@ const object = (input: unknown): Json => typeof input === 'object' && input !== 
 
 async function request(path: string, method = 'GET', body?: unknown): Promise<any> {
   const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), 30000);
+  const isSlow = path.includes('/import') || path.includes('/restore');
+  const timeout = window.setTimeout(() => controller.abort(), isSlow ? 260000 : 30000);
   try {
     const response = await fetch(path, { method, signal: controller.signal,
       headers: body === undefined ? {} : { 'Content-Type': 'application/json' },

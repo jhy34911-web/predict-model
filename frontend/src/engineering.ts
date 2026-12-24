@@ -246,8 +246,19 @@ function renderResidualSparkline(trace: Json[], lang: Lang = getPrefs().lang): s
     </div>`;
 }
 
+function activeNumericFields(schema: Json, reactorBasis?: string): Json[] {
+  const isNaphtha = schema?.model_id === 'naphtha_steam_cracking_pfr';
+  return (schema.parameter_fields || []).filter((f: Json) => {
+    if (f.type !== 'number' || !schema.bounds?.[f.key]) return false;
+    if (isNaphtha && f.key === 'residence_time_s' && reactorBasis === 'fixed_geometry') return false;
+    if (isNaphtha && f.key === 'coil_length_m' && reactorBasis !== 'fixed_geometry') return false;
+    return true;
+  });
+}
+
 export function renderDesignSpecPanel(opts: {
   schema: Json | null;
+  reactorBasis?: string;
   availableMetrics: { key: string; label: string; unit: string }[];
   targetMetric: string;
   targetValue: string;
@@ -264,7 +275,7 @@ export function renderDesignSpecPanel(opts: {
   const { schema, availableMetrics, busy, error, result, disabled } = opts;
   const lang = opts.lang ?? getPrefs().lang;
   if (!schema) return '';
-  const numFields = (schema.parameter_fields || []).filter((f: Json) => f.type === 'number' && schema.bounds?.[f.key]);
+  const numFields = activeNumericFields(schema, opts.reactorBasis);
   const env = result?.achievable_range;
   const targetVal = Number(result?.target_value);
   let markerPct = 50;
@@ -391,6 +402,7 @@ function heatColor(value: number, minV: number, maxV: number, objective: string)
 
 export function renderCaseStudyPanel(opts: {
   schema: Json | null;
+  reactorBasis?: string;
   availableMetrics: { key: string; label: string; unit: string }[];
   varX: string;
   valuesX: string;
@@ -407,7 +419,7 @@ export function renderCaseStudyPanel(opts: {
   const { schema, availableMetrics, busy, error, result, disabled } = opts;
   const lang = opts.lang ?? getPrefs().lang;
   if (!schema) return '';
-  const numFields = (schema.parameter_fields || []).filter((f: Json) => f.type === 'number' && schema.bounds?.[f.key]);
+  const numFields = activeNumericFields(schema, opts.reactorBasis);
   if (numFields.length < 2) return '';
 
   const opt = result?.optimal_cell;

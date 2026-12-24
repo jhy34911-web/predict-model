@@ -488,6 +488,57 @@ export const EXACT_CATALOG_EN: Record<string, string> = {
   '평형 스티렌 수율 (wt%)': 'Eq. Styrene Yield (wt%)',
   '벤젠·톨루엔 CSTR 부생 수율': 'Benzene/Toluene CSTR Byproduct Yield',
   '벤젠·톨루엔 (BTX) 부생 수율': 'Benzene/Toluene (BTX) Byproduct Yield',
+  'BTX 부생 합계': 'Total BTX Byproducts',
+  'CH₄ 몰 전환율': 'CH₄ Molar Conversion',
+  'CO+CO₂ 전환율': 'CO+CO₂ Conversion',
+  '건조 가스 H₂ 농도': 'Dry Gas H₂ Conc.',
+  '단일 통과 전환율': 'Single-Pass Conversion',
+  '디에틸렌 글리콜 손실': 'Diethylene Glycol Loss',
+  '메탄올 · CH₃OH': 'Methanol · CH₃OH',
+  '메탄올 · CH₃OH (BR)': 'Methanol · CH₃OH (BR)',
+  '메탄올 · CH₃OH (CSTR)': 'Methanol · CH₃OH (CSTR)',
+  '벤젠 · C₆H₆': 'Benzene · C₆H₆',
+  '벤젠+톨루엔 부생': 'Benzene + Toluene Byproduct',
+  '벤젠·톨루엔 부생': 'Benzene / Toluene Byproduct',
+  '병산 부타디엔': 'Co-product Butadiene',
+  '부타디엔 · C₄H₆': 'Butadiene · C₄H₆',
+  '분압 희석 효과': 'Partial-Pressure Dilution',
+  '수분 제거 기준': 'Dry Basis',
+  '수소 · H₂': 'Hydrogen · H₂',
+  '수소 · H₂ (CSTR)': 'Hydrogen · H₂ (CSTR)',
+  '수소 · H₂ 수율': 'Hydrogen · H₂ Yield',
+  '스티렌 · C₈H₈': 'Styrene · C₈H₈',
+  '스티렌 · C₈H₈ (CSTR)': 'Styrene · C₈H₈ (CSTR)',
+  '스티렌 선택도': 'Styrene Selectivity',
+  '스팀 / EB 몰비': 'Steam / EB Molar Ratio',
+  '슬러리 완전혼합 정상상태': 'Slurry Mixed Steady-State',
+  '에틸렌 옥사이드 전환율': 'Ethylene Oxide Conversion',
+  '에틸벤젠 전환율': 'Ethylbenzene Conversion',
+  '유입 CH₄ 질량 기준 (최대 50.3)': 'Inlet CH₄ Mass Basis (max 50.3)',
+  '전환 EB 대비 몰비': 'Molar Ratio on Converted EB',
+  '축차 부반응 억제 지표': 'Series Side-Rxn Suppression',
+  '탄소산화물 단일 통과': 'Single-Pass COx Basis',
+  '탈수소 부생 수율': 'Dehydrogenation Byproduct',
+  '탈알킬 부생': 'Dealkylation Byproduct',
+  '회분 반응 시간': 'Batch Reaction Time',
+  '체류시간 고정 기준에서는 유량을 바꿔도 수율이 같을 수 있습니다. 코일 길이가 대신 변합니다.':
+    'In fixed residence-time mode, changing feed flow rate keeps yield constant while coil length adjusts automatically.',
+  'C₃H₈ ⇌ C₃H₆ + H₂ (주반응), C₃H₈ → C₂H₄ + CH₄, C₃H₆ + H₂ → C₂H₄ + CH₄':
+    'C₃H₈ ⇌ C₃H₆ + H₂ (main), C₃H₈ → C₂H₄ + CH₄, C₃H₆ + H₂ → C₂H₄ + CH₄',
+  'C₈H₁₀ ⇌ C₈H₈ + H₂ (스티렌), C₈H₁₀ → C₆H₆ + C₂H₄ (벤젠), C₈H₁₀ + H₂ → C₇H₈ + CH₄ (톨루엔)':
+    'C₈H₁₀ ⇌ C₈H₈ + H₂ (styrene), C₈H₁₀ → C₆H₆ + C₂H₄ (benzene), C₈H₁₀ + H₂ → C₇H₈ + CH₄ (toluene)',
+  'F_i,0 − F_i + W_cat · r_i(F_out) = 0  (C₃H₈ ⇌ C₃H₆ + H₂ 및 부반응)':
+    'F_i,0 − F_i + W_cat · r_i(F_out) = 0  (C₃H₈ ⇌ C₃H₆ + H₂ & side reactions)',
+  'F_i,0 − F_i + W_cat · r_i(F_out) = 0  (EB ⇌ SM + H₂ 및 벤젠/톨루엔 부반응)':
+    'F_i,0 − F_i + W_cat · r_i(F_out) = 0  (EB ⇌ SM + H₂ & benzene/toluene side reactions)',
+  'F_i,0 − F_i + W_cat · r_i(F_out) = 0  (SMR + WGS 3반응)':
+    'F_i,0 − F_i + W_cat · r_i(F_out) = 0  (SMR + WGS 3 reactions)',
+  'dF/dt = Q·ω (또는 dF/dz = A_c·ω), Q = ΣF·RT/P, 348성분 상세 라디칼 메커니즘':
+    'dF/dt = Q·ω (or dF/dz = A_c·ω), Q = ΣF·RT/P, 348-species detailed radical mechanism',
+  'dF/dt = Q·ω, dz/dt = Q/A_c (C₂H₆ → C₂H₄ + H₂ 및 325개 연쇄 라디칼 반응)':
+    'dF/dt = Q·ω, dz/dt = Q/A_c (C₂H₆ → C₂H₄ + H₂ & 325 chain-radical reactions)',
+  'min G(T, P, n) subject to C, H, O 원소 보존 (CH₄, H₂O, CO, CO₂, H₂)':
+    'min G(T, P, n) subject to C, H, O elemental conservation (CH₄, H₂O, CO, CO₂, H₂)',
 };
 
 const REACTOR_SHORT_MAP: Record<string, string> = {
@@ -536,7 +587,7 @@ export function translateDynamicBackendEn(s: string, exactLookup: (t: string) =>
   if (m) return `Cat/feed ${m[1]} kg/kg`;
 
   // model_selector.py selection_summary
-  m = s.match(/^'(.+?) \((.+?)\)' · \[(.+?)\] 환경에서 \[(.+?)\] 모델을 최적 모델로 선택했습니다 \(적합도 ([\d.]+)\/100, 공개 문헌 (\d+)건\)\.$/);
+  m = s.match(/^'(.+?) \(([^()]+)\)' · \[(.+?)\] 환경에서 \[(.+?)\] 모델을 최적 모델로 선택했습니다 \(적합도 ([\d.]+)\/100, 공개 문헌 (\d+)건\)\.$/);
   if (m) {
     const [, prodKo, formula, envShort, modelShort, score, cnt] = m;
     return `Selected [${exactLookup(modelShort)}] for ${exactLookup(prodKo)} (${formula}) in [${REACTOR_SHORT_MAP[envShort] || exactLookup(envShort)}] (score ${score}/100, ${cnt} lit. benchmarks).`;

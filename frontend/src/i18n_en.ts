@@ -255,6 +255,11 @@ export const EXACT_EN_MAP: Record<string, string> = {
   '퍼지 배출 (Purge)': 'Purge Vent',
   '재순환 복귀 (Recycle)': 'Recycle Return',
   '벤젠 + 톨루엔': 'Benzene + Toluene',
+  '아세틸렌': 'Acetylene',
+  '원료 소실률(전환율)': 'Feed Conversion',
+  'P/E 질량비': 'P/E Mass Ratio',
+  '탄소산화물(COx) 전환율': 'COx Conversion',
+  '초산에틸 (에틸아세테이트)': 'Ethyl Acetate',
   '단일 통과 반응기의 한계 반응물 전환율·화학량론 선택도를 일정하게 유지한 정상상태 성분별 질량수지 근사(Tear-Stream 수렴)입니다. 불활성 누적이나 조성 변화에 따른 반응속도식 재적분 및 기액평형 분리탑(Flash/Distillation) 에너지수지는 포함하지 않습니다.':
     'Steady-state component mass-balance tear-stream approximation holding single-pass conversion and stoichiometry constant. Does not re-integrate kinetics for shifted recycle composition or model VLE flash/distillation energy duties.',
   '단일 통과 전환율과 반응 비율을 바탕으로 모든 반응물의 공급량을 고려해 정상상태 성분수지를 계산합니다. 불활성 누적이나 조성 변화에 따른 반응속도식 재적분 및 기액평형 분리탑(Flash/Distillation) 에너지수지는 포함하지 않습니다.':
@@ -266,6 +271,9 @@ export const EXACT_EN_MAP: Record<string, string> = {
 };
 
 const PHRASE_REPLACEMENTS: [RegExp, string][] = [
+  [/스팀 메탄 개질/g, 'Steam Methane Reforming'],
+  [/초산에틸 \(에틸아세테이트\)/g, 'Ethyl Acetate'],
+  [/BTX 방향족 \(벤젠·톨루엔\)/g, 'BTX Aromatics (Benzene/Toluene)'],
   [/단일통과 수율/g, 'Single-Pass Yield'],
   [/평형 수율 상한/g, 'Equilibrium Yield Limit'],
   [/질량 수율/g, 'Mass Yield'],

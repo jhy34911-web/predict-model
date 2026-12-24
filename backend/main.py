@@ -39,8 +39,9 @@ _service_lock = threading.Lock()
 
 
 def learning_service():
+    from .data_library import default_data_dir
     from .learning_service import LearningService
-    directory = str(Path(os.environ.get("NAPHTHA_DATA_DIR", "/workspace/.local/share/predict-model")).resolve())
+    directory = str(default_data_dir().resolve())
     with _service_lock:
         if directory not in _learning_services or getattr(_learning_services[directory], "_closed", False):
             _learning_services[directory] = LearningService(data_dir=directory, calculation_lock=calculation_lock)
@@ -517,12 +518,12 @@ def platform_sweep(request: PlatformSweepRequest):
         schema = model.schema(product_id=spec.id)
         if request.variable not in schema["bounds"]:
             raise ValueError(f"비교할 수 없는 변수입니다: {request.variable}")
-        if (
-            selected_model_id == "naphtha_steam_cracking_pfr"
-            and request.variable == "residence_time_s"
-            and request.parameters.get("reactor_basis") == "fixed_geometry"
-        ):
-            raise ValueError("고정 코일에서는 체류시간이 계산 결과입니다. 유량을 비교하세요.")
+        if selected_model_id == "naphtha_steam_cracking_pfr":
+            basis = request.parameters.get("reactor_basis", "residence_time")
+            if request.variable == "residence_time_s" and basis == "fixed_geometry":
+                raise ValueError("고정 코일에서는 체류시간이 계산 결과입니다. 유량을 비교하세요.")
+            if request.variable == "coil_length_m" and basis != "fixed_geometry":
+                raise ValueError("체류시간 고정 모드에서는 코일 길이가 계산 결과입니다. 체류시간을 비교하세요.")
         low, high = schema["bounds"][request.variable]["min"], schema["bounds"][request.variable]["max"]
         for value in request.values:
             if not math.isfinite(value) or not low <= value <= high:
