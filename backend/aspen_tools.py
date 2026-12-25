@@ -658,6 +658,90 @@ def solve_design_spec(
     min_pt = min(scan_points, key=lambda pt: pt[1])
     max_pt = max(scan_points, key=lambda pt: pt[1])
     closest_pt = min(scan_points, key=lambda pt: abs(pt[1] - target_value))
+
+    def _find_bracket(points: list[tuple[float, float, dict[str, Any]]]) -> tuple[tuple[float, float], tuple[float, float]] | None:
+        ordered = sorted(points, key=lambda pt: pt[0])
+        found: tuple[tuple[float, float], tuple[float, float]] | None = None
+        best_gap = float("inf")
+        for i in range(len(ordered) - 1):
+            x1, y1, _ = ordered[i]
+            x2, y2, _ = ordered[i + 1]
+            r1, r2 = y1 - target_value, y2 - target_value
+            if r1 * r2 < 0:
+                gap = abs(x2 - x1)
+                if gap < best_gap:
+                    best_gap = gap
+                    found = ((x1, y1), (x2, y2))
+        return found
+
+    # If the target lies beyond the coarse scan envelope, refine around the best
+    # extremum (golden-section search) to catch interior peaks/valleys on
+    # non-monotonic curves (e.g., thermal cracking COT yield maxima).
+    bracket = _find_bracket(scan_points) if abs(closest_pt[1] - target_value) > tolerance else None
+    if (
+        bracket is None
+        and abs(closest_pt[1] - target_value) > tolerance
+        and not budget_hit
+        and len(scan_points) >= 3
+        and (target_value > max_pt[1] or target_value < min_pt[1])
+    ):
+        seeking_max = target_value > max_pt[1]
+        ordered_scan = sorted(scan_points, key=lambda pt: pt[0])
+        ext_idx = (
+            max(range(len(ordered_scan)), key=lambda i: ordered_scan[i][1])
+            if seeking_max
+            else min(range(len(ordered_scan)), key=lambda i: ordered_scan[i][1])
+        )
+        a = ordered_scan[max(0, ext_idx - 1)][0]
+        b = ordered_scan[min(len(ordered_scan) - 1, ext_idx + 1)][0]
+        if b > a:
+            inv_phi = (math.sqrt(5.0) - 1.0) / 2.0
+            inv_phi2 = (3.0 - math.sqrt(5.0)) / 2.0
+            h_span = b - a
+            c = a + inv_phi2 * h_span
+            d = a + inv_phi * h_span
+
+            def _eval_refine(xv: float) -> float | None:
+                nonlocal budget_hit
+                try:
+                    yv, r_ev = evaluate(float(xv))
+                    trace[-1]["phase"] = "peak_refine"
+                    scan_points.append((float(xv), yv, r_ev))
+                    return yv
+                except SimulationBudgetExceeded:
+                    budget_hit = True
+                    return None
+                except ValueError:
+                    return None
+
+            yc = _eval_refine(c)
+            yd = _eval_refine(d) if not budget_hit else None
+            for _ in range(8):
+                if budget_hit or yc is None or yd is None:
+                    break
+                crossed = (
+                    (seeking_max and (yc >= target_value - tolerance or yd >= target_value - tolerance))
+                    or (not seeking_max and (yc <= target_value + tolerance or yd <= target_value + tolerance))
+                )
+                if crossed or (b - a) <= max((hi - lo) * 1e-4, 1e-6):
+                    break
+                better_c = (yc > yd) if seeking_max else (yc < yd)
+                if better_c:
+                    b, d, yd = d, c, yc
+                    h_span = b - a
+                    c = a + inv_phi2 * h_span
+                    yc = _eval_refine(c)
+                else:
+                    a, c, yc = c, d, yd
+                    h_span = b - a
+                    d = a + inv_phi * h_span
+                    yd = _eval_refine(d)
+
+            min_pt = min(scan_points, key=lambda pt: pt[1])
+            max_pt = max(scan_points, key=lambda pt: pt[1])
+            closest_pt = min(scan_points, key=lambda pt: abs(pt[1] - target_value))
+            bracket = _find_bracket(scan_points)
+
     achievable_range = {
         "min_value": min_pt[1],
         "min_at": min_pt[0],
@@ -674,19 +758,6 @@ def solve_design_spec(
             f"{metric_label} = {best_y:.2f} {metric_unit} (오차 {best_y - target_value:+.3f})."
         )
     else:
-        # Find tightest sign-change bracket for guaranteed Brent convergence.
-        bracket: tuple[tuple[float, float], tuple[float, float]] | None = None
-        best_gap = float("inf")
-        for i in range(len(scan_points) - 1):
-            x1, y1, _ = scan_points[i]
-            x2, y2, _ = scan_points[i + 1]
-            r1, r2 = y1 - target_value, y2 - target_value
-            if r1 * r2 < 0:
-                gap = abs(x2 - x1)
-                if gap < best_gap:
-                    best_gap = gap
-                    bracket = ((x1, y1), (x2, y2))
-
         if bracket is None:
             best_x, best_y, best_res = closest_pt
             status = "partial" if budget_hit else "unattainable_target"

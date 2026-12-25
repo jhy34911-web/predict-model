@@ -106,6 +106,17 @@ def _extract_reactors(prompt: str) -> list[str]:
     return [rt for _, rt in found]
 
 
+_SIGNED_NUM = r"(?<![0-9.a-zA-Z])([+\-−]?\d+(?:\.\d+)?)"
+
+
+def _parse_signed_float(raw: str) -> float:
+    return float(re.sub(r"\s+", "", raw).replace("−", "-"))
+
+
+def _mask_span(text: str, match: re.Match[str]) -> str:
+    return text[:match.start()] + (" " * (match.end() - match.start())) + text[match.end():]
+
+
 def _extract_parameters_for_schema(prompt: str, schema: dict[str, Any]) -> dict[str, Any]:
     """Extract numeric/select operating parameters from natural-language text constrained to schema bounds."""
     bounds = schema.get("bounds") or {}
@@ -113,37 +124,48 @@ def _extract_parameters_for_schema(prompt: str, schema: dict[str, Any]) -> dict[
     lower = prompt.lower()
 
     # 1. Explicit key=value pairs (highest priority)
-    for key, raw_val in re.findall(r"([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*(-?\d+(?:\.\d+)?)", prompt):
+    for key, raw_val in re.findall(r"([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*([+\-−]?\d+(?:\.\d+)?)", prompt):
         if key in bounds:
-            params[key] = float(raw_val)
+            params[key] = _parse_signed_float(raw_val)
 
-    # 2. Inlet / outlet / COT temperatures
-    m_in = re.search(r"(?:입구\s*온도|입구|inlet)\s*[:=]?\s*(\d+(?:\.\d+)?)\s*(°?\s*c|℃|도|k(?![a-z/]))?", lower)
-    if m_in and "inlet_temperature_c" in bounds and "inlet_temperature_c" not in params:
-        val = float(m_in.group(1))
+    # 2. Inlet / outlet / COT temperatures — mask matched inlet/outlet spans so the
+    # general temperature fallback never copies an inlet temperature onto outlet/COT.
+    temp_scan = lower
+    m_in = re.search(
+        r"(?:입구\s*온도|입구|inlet)\s*[:=]?\s*([+\-−]?\d+(?:\.\d+)?)\s*(°?\s*c|℃|도|k(?![a-z/]))?",
+        temp_scan,
+    )
+    if m_in:
+        val = _parse_signed_float(m_in.group(1))
         if (m_in.group(2) or "").strip() == "k":
             val = round(val - 273.15, 2)
-        params["inlet_temperature_c"] = val
+        if "inlet_temperature_c" in bounds and "inlet_temperature_c" not in params:
+            params["inlet_temperature_c"] = val
+        temp_scan = _mask_span(temp_scan, m_in)
 
-    m_out = re.search(r"(?:출구\s*온도|출구|cot|outlet)\s*[:=]?\s*(\d+(?:\.\d+)?)\s*(°?\s*c|℃|도|k(?![a-z/]))?", lower)
+    m_out = re.search(
+        r"(?:출구\s*온도|출구|cot|outlet)\s*[:=]?\s*([+\-−]?\d+(?:\.\d+)?)\s*(°?\s*c|℃|도|k(?![a-z/]))?",
+        temp_scan,
+    )
     if m_out:
-        val = float(m_out.group(1))
+        val = _parse_signed_float(m_out.group(1))
         if (m_out.group(2) or "").strip() == "k":
             val = round(val - 273.15, 2)
         for k in ("cot_c", "outlet_temperature_c", "temperature_c"):
             if k in bounds and k not in params:
                 params[k] = val
                 break
+        temp_scan = _mask_span(temp_scan, m_out)
 
-    # General temperature mention (e.g., "450도", "75°C", "250 C", "723K")
+    # General temperature mention (e.g., "450도", "75°C", "−75°C", "250 C", "723K")
     if not any(k in params for k in ("temperature_c", "cot_c", "outlet_temperature_c")):
-        m_temp_c = re.search(r"(\d+(?:\.\d+)?)\s*(?:°\s*c|℃|도|\s+c(?![a-z]))", lower)
-        m_temp_k = re.search(r"(\d+(?:\.\d+)?)\s*k(?![a-z/])", lower) if not m_temp_c else None
+        m_temp_c = re.search(_SIGNED_NUM + r"\s*(?:°\s*c|℃|도|\s+c(?![a-z]))", temp_scan)
+        m_temp_k = re.search(_SIGNED_NUM + r"\s*k(?![a-z/])", temp_scan) if not m_temp_c else None
         temp_val = None
         if m_temp_c:
-            temp_val = float(m_temp_c.group(1))
+            temp_val = _parse_signed_float(m_temp_c.group(1))
         elif m_temp_k:
-            temp_val = round(float(m_temp_k.group(1)) - 273.15, 2)
+            temp_val = round(_parse_signed_float(m_temp_k.group(1)) - 273.15, 2)
         if temp_val is not None:
             for k in ("temperature_c", "cot_c", "outlet_temperature_c"):
                 if k in bounds:
@@ -152,52 +174,57 @@ def _extract_parameters_for_schema(prompt: str, schema: dict[str, Any]) -> dict[
 
     # 3. Pressure (bar / atm / 기압)
     if "pressure_bar" in bounds and "pressure_bar" not in params:
-        m_p = re.search(r"(\d+(?:\.\d+)?)\s*(bar|기압|atm)", lower)
+        m_p = re.search(_SIGNED_NUM + r"\s*(bar|기압|atm)", lower)
         if not m_p:
-            m_p = re.search(r"(?:압력|pressure)\s*[:=]?\s*(\d+(?:\.\d+)?)\s*(bar|기압|atm)?", lower)
+            m_p = re.search(r"(?:압력|pressure)\s*[:=]?\s*([+\-−]?\d+(?:\.\d+)?)\s*(bar|기압|atm)?", lower)
         if m_p:
-            val = float(m_p.group(1))
+            val = _parse_signed_float(m_p.group(1))
             unit = (m_p.group(2) or "bar").lower()
             if unit in ("atm", "기압"):
                 val = round(val * 1.01325, 3)
             params["pressure_bar"] = val
 
     # 4. Time (min / hour / sec)
-    m_min = re.search(r"(\d+(?:\.\d+)?)\s*(?:분|min(?:utes?)?)", lower)
-    m_hr = re.search(r"(\d+(?:\.\d+)?)\s*(?:시간|hr|hour)", lower)
-    m_sec = re.search(r"(\d+(?:\.\d+)?)\s*(?:초|sec(?:onds?)?)(?![a-z])", lower)
+    m_min = re.search(_SIGNED_NUM + r"\s*(?:분|min(?:utes?)?)", lower)
+    m_hr = re.search(_SIGNED_NUM + r"\s*(?:시간|hr|hour)", lower)
+    m_sec = re.search(_SIGNED_NUM + r"\s*(?:초|sec(?:onds?)?)(?![a-z])", lower)
     if m_min or m_hr:
-        mins = float(m_min.group(1)) if m_min else float(m_hr.group(1)) * 60.0
+        mins = _parse_signed_float(m_min.group(1)) if m_min else _parse_signed_float(m_hr.group(1)) * 60.0
         for k in ("batch_time_min", "residence_time_min"):
             if k in bounds and k not in params:
                 params[k] = mins
                 break
     if m_sec and "residence_time_s" in bounds and "residence_time_s" not in params:
-        params["residence_time_s"] = float(m_sec.group(1))
+        params["residence_time_s"] = _parse_signed_float(m_sec.group(1))
 
     # 5. GHSV / WHSV
-    m_ghsv = re.search(r"ghsv\s*[:=]?\s*(\d+(?:\.\d+)?)", lower)
+    m_ghsv = re.search(r"ghsv\s*[:=]?\s*([+\-−]?\d+(?:\.\d+)?)", lower)
     if m_ghsv and "ghsv_per_h" in bounds and "ghsv_per_h" not in params:
-        params["ghsv_per_h"] = float(m_ghsv.group(1))
-    m_whsv = re.search(r"whsv\s*[:=]?\s*(\d+(?:\.\d+)?)", lower)
+        params["ghsv_per_h"] = _parse_signed_float(m_ghsv.group(1))
+    m_whsv = re.search(r"whsv\s*[:=]?\s*([+\-−]?\d+(?:\.\d+)?)", lower)
     if m_whsv and "whsv_per_h" in bounds and "whsv_per_h" not in params:
-        params["whsv_per_h"] = float(m_whsv.group(1))
+        params["whsv_per_h"] = _parse_signed_float(m_whsv.group(1))
 
-    # 6. Ratios & Catalyst & Feed rate
+    # 6. Ratios, Inerts, Catalyst, Geometry & Feed rate
     ratio_patterns = [
-        (r"(?:스팀비|steam\s*ratio|sor)\s*[:=]?\s*(\d+(?:\.\d+)?)", ("steam_ratio", "steam_to_eb_molar_ratio", "steam_to_carbon_ratio")),
-        (r"(?:s/c|스팀/탄소|steam/carbon)\s*[:=]?\s*(\d+(?:\.\d+)?)", ("steam_to_carbon_ratio",)),
-        (r"(?:h2/n2|수소/질소)\s*[:=]?\s*(\d+(?:\.\d+)?)", ("h2_to_n2_ratio",)),
-        (r"(?:물/eo|h2o/eo|수분비|물비)\s*[:=]?\s*(\d+(?:\.\d+)?)", ("water_to_eo_ratio",)),
-        (r"(?:에탄올비|에탄올/초산|몰비)\s*[:=]?\s*(\d+(?:\.\d+)?)", ("ethanol_to_acid_ratio", "water_to_eo_ratio", "h2_to_n2_ratio")),
-        (r"(?:촉매량|촉매|catalyst)\s*[:=]?\s*(\d+(?:\.\d+)?)\s*%?", ("catalyst_wt_pct",)),
-        (r"(?:유량|공급량|원료량|feed)\s*[:=]?\s*(\d+(?:\.\d+)?)\s*(?:kg/h|kg)?", ("feed_rate_kg_h", "eo_feed_kg_h", "initial_charge_kg")),
-        (r"(\d+(?:\.\d+)?)\s*kg/h", ("feed_rate_kg_h", "eo_feed_kg_h")),
+        (r"(?:불활성(?:\s*(?:성분|가스|기체))?(?:\s*(?:비율|함량|농도|분율|몰분율))?|아르곤|inert(?:\s*(?:gas|mole|fraction|pct|content|level))?)\s*(?:을|를|이|가|은|는|[:=])?\s*([+\-−]?\d+(?:\.\d+)?)\s*(?:mol\s*%|몰\s*%|%)?", ("inert_mole_pct",)),
+        (r"(?:스팀비|steam\s*ratio|sor)\s*[:=]?\s*([+\-−]?\d+(?:\.\d+)?)", ("steam_ratio", "steam_to_eb_molar_ratio", "steam_to_carbon_ratio")),
+        (r"(?:s/c|스팀/탄소|steam/carbon)\s*[:=]?\s*([+\-−]?\d+(?:\.\d+)?)", ("steam_to_carbon_ratio",)),
+        (r"(?:h2/n2|수소/질소)\s*[:=]?\s*([+\-−]?\d+(?:\.\d+)?)", ("h2_to_n2_ratio",)),
+        (r"(?:h2/c3h8|수소/프로판)\s*[:=]?\s*([+\-−]?\d+(?:\.\d+)?)", ("h2_to_propane_ratio",)),
+        (r"(?:물/eo|h2o/eo|수분비|물비)\s*[:=]?\s*([+\-−]?\d+(?:\.\d+)?)", ("water_to_eo_ratio",)),
+        (r"(?:에탄올비|에탄올/초산|몰비)\s*[:=]?\s*([+\-−]?\d+(?:\.\d+)?)", ("ethanol_to_acid_ratio", "water_to_eo_ratio", "h2_to_n2_ratio")),
+        (r"(?:촉매량|촉매|catalyst)\s*[:=]?\s*([+\-−]?\d+(?:\.\d+)?)\s*%?", ("catalyst_wt_pct", "catalyst_to_feed_ratio")),
+        (r"(?:압력차|압력\s*강하|pressure\s*drop)\s*[:=]?\s*([+\-−]?\d+(?:\.\d+)?)\s*(?:bar)?", ("pressure_drop_bar",)),
+        (r"(?:코일\s*길이|coil\s*length)\s*[:=]?\s*([+\-−]?\d+(?:\.\d+)?)\s*m?", ("coil_length_m",)),
+        (r"(?:관\s*내경|tube\s*diameter)\s*[:=]?\s*([+\-−]?\d+(?:\.\d+)?)\s*m?", ("tube_diameter_m",)),
+        (r"(?:유량|공급량|원료량|투입량|feed)\s*[:=]?\s*([+\-−]?\d+(?:\.\d+)?)\s*(?:kg/h|kg)?", ("feed_rate_kg_h", "eo_feed_kg_h", "initial_charge_kg", "initial_eo_kg", "initial_propane_kg", "initial_syngas_kg")),
+        (_SIGNED_NUM + r"\s*kg/h", ("feed_rate_kg_h", "eo_feed_kg_h")),
     ]
     for pat, keys in ratio_patterns:
         m = re.search(pat, lower)
         if m:
-            val = float(m.group(1))
+            val = _parse_signed_float(m.group(1))
             for k in keys:
                 if k in bounds and k not in params:
                     params[k] = val
@@ -213,16 +240,17 @@ def _extract_sweep_spec(prompt: str, schema: dict[str, Any]) -> tuple[str, list[
 
     # Determine sweep variable
     var_candidates = [
-        (r"온도|cot|temp", ("cot_c", "temperature_c", "outlet_temperature_c", "inlet_temperature_c")),
-        (r"압력|bar|기압|pressure", ("pressure_bar",)),
-        (r"배치\s*시간|체류\s*시간|반응\s*시간|시간|min|초", ("batch_time_min", "residence_time_min", "residence_time_s")),
+        (r"온도|(?<![a-z])cot(?![a-z])|(?<![a-z])temp(?:erature)?(?![a-z])|°\s*c|℃|\d\s*도", ("cot_c", "temperature_c", "outlet_temperature_c", "inlet_temperature_c")),
+        (r"압력|(?<![a-z])bar(?![a-z])|기압|pressure", ("pressure_bar",)),
+        (r"배치\s*시간|체류\s*시간|반응\s*시간|시간|\bmin(?:utes?)?\b|(?<![가-힣])초(?![가-힣])|\d\s*초(?![가-힣])", ("batch_time_min", "residence_time_min", "residence_time_s")),
         (r"ghsv|공간\s*속도", ("ghsv_per_h",)),
         (r"whsv", ("whsv_per_h",)),
+        (r"불활성|아르곤|inert", ("inert_mole_pct",)),
         (r"스팀비|steam|s/c|sor", ("steam_ratio", "steam_to_carbon_ratio", "steam_to_eb_molar_ratio")),
         (r"물/eo|h2o/eo|수분비", ("water_to_eo_ratio",)),
         (r"에탄올비|몰비", ("ethanol_to_acid_ratio", "water_to_eo_ratio", "h2_to_n2_ratio")),
         (r"촉매", ("catalyst_wt_pct",)),
-        (r"유량|feed", ("feed_rate_kg_h", "eo_feed_kg_h")),
+        (r"유량|(?<![a-z])feed(?![a-z])", ("feed_rate_kg_h", "eo_feed_kg_h")),
     ]
     var_key: str | None = None
     for pat, keys in var_candidates:
@@ -237,18 +265,21 @@ def _extract_sweep_spec(prompt: str, schema: dict[str, Any]) -> tuple[str, list[
         return None
 
     # Strip chemical IUPAC locant prefixes like "1,3-부타디엔" / "1,3-butadiene"
-    # so they are never mistaken for comma-separated sweep values.
+    # (mandatory hyphen required so tight numeric lists like "150,170,190도" are preserved).
     cleaned_prompt = re.sub(
-        r"\b\d+(?:,\d+)+(?=\s*[-‐‑–—]?\s*(?:부타디엔|butadiene|[a-z가-힣]))",
+        r"\b\d{1,2}(?:,\d{1,2})+(?=\s*[-‐‑–—]\s*(?:부타디엔|butadiene|[a-z가-힣]))",
         " ",
         prompt,
         flags=re.IGNORECASE,
     )
 
-    # Pattern A: explicit comma-separated numbers like "100, 150, 200" (or "100, 150, 200, 250")
-    m_list = re.search(r"(\d+(?:\.\d+)?(?:\s*,\s*\d+(?:\.\d+)?){1,6})", cleaned_prompt)
+    # Pattern A: explicit comma-separated numbers like "100, 150, 200" or "150,170,190"
+    m_list = re.search(
+        r"(?<![0-9.a-zA-Z])([+\-−]?\d+(?:\.\d+)?(?:\s*,\s*[+\-−]?\d+(?:\.\d+)?){1,6})",
+        cleaned_prompt,
+    )
     if m_list:
-        vals = [float(x.strip()) for x in m_list.group(1).split(",")]
+        vals = [_parse_signed_float(x) for x in m_list.group(1).split(",")]
         if 2 <= len(vals) <= 7:
             return var_key, vals
 
@@ -281,11 +312,13 @@ def _extract_sweep_spec(prompt: str, schema: dict[str, Any]) -> tuple[str, list[
 
 
 def _read_only(text: str) -> bool:
-    """A comparison or negated command must never opt a user into training."""
+    """A comparison or negated command must never opt a user into training or mutate settings."""
     return bool(re.search(
-        r"하지\s*(?:마|말|않)|하지는\s*마|싶지\s*않|금지|없이|제외|안\s*(?:해|함|할|하|저장|등록|학습)|"
-        r"(?:저장|등록|기록|학습|추가)\s*(?:말고|하지|안|불가|제외|없이|금지)|"
-        r"\b(?:no|not|never|without|don['’]?t|skip|avoid|read[- ]?only|dry[- ]?run)\b",
+        r"(?:하지|켜지|끄지|쓰지|바꾸지|돌리지|넣지|지)\s*(?:마|말|않)|"
+        r"(?:해서는|하면|해선|하셔선|되어선|돼선)\s*안\s*(?:돼|되|됩니다|됨)|"
+        r"하지는\s*마|싶지\s*않|금지|없이|제외|안\s*(?:해|함|할|하|돼|되|됩니다|저장|등록|학습|켜|써|쓰)|"
+        r"(?:저장|등록|기록|학습|추가)\s*(?:말고|하지|해서는\s*안|하면\s*안|해선\s*안|안|불가|제외|없이|금지)|"
+        r"\b(?:no|not|never|without|don['’]?t|do\s+not|must\s+not|should\s+not|skip|avoid|read[- ]?only|dry[- ]?run)\b",
         text,
     ))
 
@@ -314,7 +347,7 @@ def _extract_observed_measurement(prompt: str, expected_unit: str) -> tuple[floa
     unit = {"질량%": "wt%", "중량%": "wt%", "mass%": "wt%", "몰%": "mol%", "mole%": "mol%"}.get(unit, unit)
     if unit not in ("%", expected_unit):
         raise ValueError(f"입력 단위({unit})와 모델의 수율 단위({expected_unit})가 다릅니다. 같은 기준으로 환산해 입력하세요.")
-    val = float(re.sub(r"\s+", "", raw).replace("−", "-"))
+    val = _parse_signed_float(raw)
     if not 0 <= val <= 100:
         raise ValueError("실측 수율은 0~100 사이여야 합니다.")
 
@@ -326,6 +359,123 @@ def _extract_observed_measurement(prompt: str, expected_unit: str) -> tuple[floa
     else:
         group_id = f"prompt_campaign_{date.today().isoformat()}"
     return val, group_id
+
+
+def _resolve_active_model(
+    spec_id: str,
+    reactors: list[str],
+    context: dict[str, Any] | None,
+    library: Any,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Resolve recommendation and active workbench model when staying on the same product."""
+    active = context if (isinstance(context, dict) and context.get("product_id") == spec_id) else {}
+    req_rt = reactors[0] if reactors else active.get("reactor_type")
+    pref = "equilibrium" if req_rt == "EQUILIBRIUM" else "auto"
+    rec = recommend_model(spec_id, preference=pref, reactor_type=req_rt, library=library)
+    active_mid = active.get("model_id")
+    if active_mid and (not reactors or active.get("reactor_type") == req_rt):
+        chosen = next((c for c in rec["candidates"] if c["model_id"] == active_mid), rec["recommended"])
+    else:
+        chosen = rec["recommended"]
+    return rec, chosen
+
+
+def _merge_context_inputs(
+    context: dict[str, Any] | None,
+    product_id: str,
+    model_id: str,
+    schema: dict[str, Any],
+    extracted_params: dict[str, Any],
+) -> tuple[dict[str, Any], Any]:
+    """Carry over compatible active workbench parameters/composition for the same product & model."""
+    defaults = schema.get("defaults") or {}
+    bounds = schema.get("bounds") or {}
+    active = context if (isinstance(context, dict) and context.get("product_id") == product_id) else {}
+    same_model = not active.get("model_id") or active.get("model_id") == model_id
+    carried: dict[str, Any] = {}
+    raw_params = active.get("parameters") if same_model else None
+    if isinstance(raw_params, dict):
+        for k, v in raw_params.items():
+            if k in defaults or k in bounds:
+                carried[k] = v
+    merged_params = {**defaults, **carried, **extracted_params}
+
+    comp = None
+    if schema.get("supports_composition"):
+        raw_comp = active.get("composition") if same_model else None
+        if isinstance(raw_comp, dict) and raw_comp:
+            comp = dict(raw_comp)
+        elif schema.get("default_composition"):
+            comp = dict(schema["default_composition"])
+    return merged_params, comp
+
+
+def _select_design_spec_variable(
+    lower: str,
+    bounds: dict[str, Any],
+    extracted_params: dict[str, Any],
+) -> str | None:
+    """Choose the manipulated variable for Design Spec while respecting fixed parameters."""
+    var_candidates = [
+        (r"온도|도여야|몇\s*도|(?<![a-z])cot(?![a-z])|(?<![a-z])temp(?:erature)?(?![a-z])", ("cot_c", "temperature_c", "outlet_temperature_c", "inlet_temperature_c")),
+        (r"압력|(?<![a-z])bar(?![a-z])|기압|pressure", ("pressure_bar",)),
+        (r"배치\s*시간|체류\s*시간|반응\s*시간|시간|몇\s*분|몇\s*초|\bmin(?:utes?)?\b|(?<![가-힣])초(?![가-힣])|\d\s*초(?![가-힣])", ("batch_time_min", "residence_time_min", "residence_time_s")),
+        (r"ghsv|공간\s*속도", ("ghsv_per_h",)),
+        (r"whsv", ("whsv_per_h",)),
+        (r"불활성|아르곤|inert", ("inert_mole_pct",)),
+        (r"스팀비|steam|s/c|sor", ("steam_ratio", "steam_to_carbon_ratio", "steam_to_eb_molar_ratio")),
+        (r"물/eo|h2o/eo|수분비|물비", ("water_to_eo_ratio",)),
+        (r"에탄올비|에탄올/초산|몰비", ("ethanol_to_acid_ratio", "water_to_eo_ratio", "h2_to_n2_ratio")),
+        (r"촉매", ("catalyst_wt_pct", "catalyst_to_feed_ratio")),
+        (r"유량|공급량|(?<![a-z])feed(?![a-z])", ("feed_rate_kg_h", "eo_feed_kg_h")),
+    ]
+    fix_re = re.compile(r"고정|유지|조건에서|fixed|hold|keep")
+    query_re = re.compile(r"역산|찾|구해|구하|몇|얼마|필요|조절|바꿔|맞추|adjust|solve|find|need|required|what\s+should")
+
+    fixed_keys = set(extracted_params.keys())
+    scored: list[tuple[int, int, str]] = []
+    for order_idx, (pat, keys) in enumerate(var_candidates):
+        resolved_key = next((k for k in keys if k in bounds), None)
+        if not resolved_key:
+            continue
+        matches = list(re.finditer(pat, lower))
+        if not matches:
+            continue
+        queried = False
+        explicitly_fixed = resolved_key in fixed_keys
+        for m in matches:
+            win_before = lower[max(0, m.start() - 18):m.start()]
+            win_after = lower[m.end():min(len(lower), m.end() + 20)]
+            if query_re.search(win_before) or query_re.search(win_after):
+                queried = True
+            if fix_re.search(win_after) or (fix_re.search(win_before) and not query_re.search(win_after)):
+                explicitly_fixed = True
+        # Priority tiers (higher is better):
+        # 4: explicitly queried AND not fixed
+        # 3: mentioned AND not fixed
+        # 2: explicitly queried even if also mentioned as value
+        # 1: mentioned fallback
+        if queried and not explicitly_fixed:
+            tier = 4
+        elif not explicitly_fixed:
+            tier = 3
+        elif queried:
+            tier = 2
+        else:
+            tier = 1
+        scored.append((tier, -order_idx, resolved_key))
+
+    if scored:
+        scored.sort(reverse=True)
+        return scored[0][2]
+
+    for k in ("cot_c", "temperature_c", "outlet_temperature_c", "pressure_bar", "residence_time_min", "batch_time_min"):
+        if k in bounds and k not in fixed_keys:
+            return k
+    for k in ("cot_c", "temperature_c", "outlet_temperature_c", "pressure_bar", "residence_time_min", "batch_time_min"):
+        if k in bounds:
+            return k
+    return None
 
 
 def execute_prompt(
@@ -520,11 +670,19 @@ def execute_prompt(
         }
         imp = library.import_process_measurements([row])
         actions.append(f"import_process_measurements({spec.id}, {chosen['model_id']}, {primary_key}={obs_val})")
-        train_report = train_continual_model(library, spec.id, chosen["model_id"])
-        actions.append(f"train_continual_model({spec.id}, {chosen['model_id']})")
+        auto_train = bool(service.status()["settings"]["auto_train"])
+        if auto_train:
+            train_report = train_continual_model(library, spec.id, chosen["model_id"])
+            actions.append(f"train_continual_model({spec.id}, {chosen['model_id']})")
+            intent_name = "record_measurement_and_train"
+            learn_line = f"▶ 지속 자체 학습 결과: {train_report['message']}"
+        else:
+            train_report = None
+            intent_name = "record_measurement"
+            learn_line = "▶ 자동 지속 학습 설정이 꺼져 있어 실측 데이터만 저장하고 재학습은 실행하지 않았습니다."
 
         return {
-            "intent": "record_measurement_and_train",
+            "intent": intent_name,
             "prompt": text,
             "understood": {
                 "product_id": spec.id,
@@ -533,17 +691,19 @@ def execute_prompt(
                 "parameters": extracted_params or "기본 조건",
                 "observed_yield": {primary_key: obs_val, "unit": primary_unit},
                 "group_id": group_id,
+                "auto_train_enabled": auto_train,
             },
             "actions_taken": actions,
             "reply_ko": (
                 f"[{spec.name_ko} · {chosen['short_name']} ({chosen['reactor_type']})] 실측 데이터 "
                 f"{obs_val:.2f} {primary_unit} (그룹: {group_id})를 내부 라이브러리에 등록했습니다 "
                 f"(신규 {imp['inserted']}건, 중복 {imp['duplicates']}건).\n"
-                f"▶ 지속 자체 학습 결과: {train_report['message']}"
+                f"{learn_line}"
             ),
             "data": {
                 "import_result": imp,
                 "learning_report": train_report,
+                "auto_train_enabled": auto_train,
                 "physics_baseline_value": baseline["primary_metric"]["value"],
             },
             "ui_action": {"type": "open_workbench", "product_id": spec.id, "reactor_type": chosen["reactor_type"], "model_id": chosen["model_id"]},
@@ -751,13 +911,10 @@ def execute_prompt(
     if re.search(r"재순환|퍼지|리사이클|recycle|purge", lower):
         from .aspen_tools import solve_recycle_loop
 
-        req_rt = reactors[0] if reactors else (context.get("reactor_type") if context and product_source == "context" else None)
-        pref = "equilibrium" if req_rt == "EQUILIBRIUM" else "auto"
-        rec = recommend_model(spec.id, preference=pref, reactor_type=req_rt, library=library)
-        chosen = rec["recommended"]
+        rec, chosen = _resolve_active_model(spec.id, reactors, context, library)
         schema = chosen["schema"]
         extracted_params = _extract_parameters_for_schema(text, schema)
-        merged_params = {**schema["defaults"], **extracted_params}
+        merged_params, comp = _merge_context_inputs(context, spec.id, chosen["model_id"], schema, extracted_params)
 
         m_purge = re.search(r"(?:퍼지|purge)\s*(?:율|비율)?\s*[:=]?\s*(\d+(?:\.\d+)?)\s*%?", lower)
         m_sep = re.search(r"(?:분리\s*효율|회수율|sep(?:aration)?)\s*[:=]?\s*(\d+(?:\.\d+)?)\s*%?", lower)
@@ -769,6 +926,7 @@ def execute_prompt(
             product_id=spec.id,
             model_id=chosen["model_id"],
             parameters=merged_params,
+            composition=comp,
             separation_efficiency_pct=sep_pct,
             purge_fraction_pct=purge_pct,
         )
@@ -777,6 +935,16 @@ def execute_prompt(
             f"\n▶ 불활성 누적({loop_res['inert_species']}): 신선 원료 대비 {loop_res['inert_buildup_factor']:.2f}배"
             if loop_res.get("inert_buildup_factor") is not None else ""
         )
+        ui_action: dict[str, Any] = {
+            "type": "open_workbench",
+            "product_id": spec.id,
+            "reactor_type": chosen["reactor_type"],
+            "model_id": chosen["model_id"],
+            "parameters": merged_params,
+            "scroll_target": "#recycle-loop",
+        }
+        if comp is not None:
+            ui_action["composition"] = comp
         return {
             "intent": "recycle_loop",
             "prompt": text,
@@ -790,80 +958,93 @@ def execute_prompt(
             "actions_taken": actions,
             "reply_ko": f"[{spec.name_ko} · {chosen['short_name']}] {loop_res['summary_ko']}{inert_line}",
             "data": {"recycle_loop": loop_res},
-            "ui_action": {
-                "type": "open_workbench",
-                "product_id": spec.id,
-                "reactor_type": chosen["reactor_type"],
-                "model_id": chosen["model_id"],
-                "parameters": merged_params,
-                "scroll_target": "#recycle-loop",
-            },
+            "ui_action": ui_action,
         }
 
     # ------------------------------------------------------------------
     # Intent 6b: Design Spec / ADJUST (Goal-Seek Reverse Solver)
     # ------------------------------------------------------------------
-    if re.search(r"만들려면|달성하|맞추는|역산|몇\s*도여야|압력.*찾|체류시간.*찾|design\s*spec|adjust", lower):
+    if re.search(r"만들려면|달성|맞추|역산|몇\s*도여야|압력.*찾|(?:체류|반응|배치)\s*시간.*찾|목표\s*(?:수율|전환율)|design\s*spec|adjust", lower):
         from .aspen_tools import solve_design_spec
 
+        target_num_unit = r"([+\-−]?\d+(?:\.\d+)?)\s*((?:wt|mol|mass|mole|질량|중량|몰)?\s*[%％])"
         m_target = (
-            re.search(r"(?:목표\s*)?(?:수율|전환율|yield|conversion|target)\s*(?:을|를|이|가|[:=])?\s*(\d+(?:\.\d+)?)\s*(?:wt%|mol%|%)", lower)
-            or re.search(r"(\d+(?:\.\d+)?)\s*(?:wt%|mol%|%)\s*(?:로|으로|까지)?\s*(?:만들|달성|맞추|목표)", lower)
+            re.search(
+                r"(?:목표\s*(?:수율|전환율|치|값)?|수율|전환율|yield|conversion|target)\s*(?:을|를|이|가|은|는|[:=])?\s*"
+                + target_num_unit,
+                lower,
+            )
+            or re.search(target_num_unit + r"\s*(?:로|으로|까지)?\s*(?:만들|달성|맞추|목표)", lower)
         )
         if not m_target:
-            all_pcts = list(re.finditer(r"(\d+(?:\.\d+)?)\s*(?:wt%|mol%|%)", lower))
+            masked_pct_scan = re.sub(
+                r"(?:불활성(?:\s*(?:성분|가스|기체))?(?:\s*(?:비율|함량|농도|분율|몰분율))?|아르곤|촉매량?|inert(?:\s*(?:gas|mole|fraction|pct|content|level))?|catalyst)\s*(?:을|를|이|가|은|는|[:=])?\s*[+\-−]?\d+(?:\.\d+)?\s*(?:wt|mol|mass|mole|질량|중량|몰)?\s*[%％]",
+                " ",
+                lower,
+            )
+            all_pcts = list(re.finditer(target_num_unit, masked_pct_scan))
             m_target = all_pcts[-1] if all_pcts else None
         if m_target:
-            target_val = float(m_target.group(1))
-            req_rt = reactors[0] if reactors else (context.get("reactor_type") if context and product_source == "context" else None)
-            pref = "equilibrium" if req_rt == "EQUILIBRIUM" else "auto"
-            rec = recommend_model(spec.id, preference=pref, reactor_type=req_rt, library=library)
-            chosen = rec["recommended"]
+            target_val = _parse_signed_float(m_target.group(1))
+            if not 0.0 <= target_val <= 100.0:
+                raise ValueError(f"목표 수율/전환율은 0~100% 범위여야 합니다 (입력값: {target_val:g}%).")
+            raw_unit = re.sub(r"\s+", "", m_target.group(2)).replace("％", "%")
+            norm_unit = {
+                "질량%": "wt%",
+                "중량%": "wt%",
+                "mass%": "wt%",
+                "몰%": "mol%",
+                "mole%": "mol%",
+            }.get(raw_unit, raw_unit)
+
+            rec, chosen = _resolve_active_model(spec.id, reactors, context, library)
             schema = chosen["schema"]
             bounds = schema.get("bounds") or {}
             extracted_params = _extract_parameters_for_schema(text, schema)
-            merged_params = {**schema["defaults"], **extracted_params}
+            merged_params, comp = _merge_context_inputs(context, spec.id, chosen["model_id"], schema, extracted_params)
 
-            var_candidates = [
-                (r"온도|도여야|cot|temp", ("cot_c", "temperature_c", "outlet_temperature_c", "inlet_temperature_c")),
-                (r"압력|bar|기압|pressure", ("pressure_bar",)),
-                (r"배치\s*시간|체류\s*시간|반응\s*시간|시간|min|초", ("batch_time_min", "residence_time_min", "residence_time_s")),
-                (r"ghsv|공간\s*속도", ("ghsv_per_h",)),
-                (r"whsv", ("whsv_per_h",)),
-                (r"스팀비|steam|s/c", ("steam_ratio", "steam_to_carbon_ratio", "steam_to_eb_molar_ratio")),
-            ]
-            manip_var: str | None = None
-            for pat, keys in var_candidates:
-                if re.search(pat, lower):
-                    for k in keys:
-                        if k in bounds:
-                            manip_var = k
-                            break
-                if manip_var:
-                    break
-            if manip_var is None:
-                for k in ("cot_c", "temperature_c", "outlet_temperature_c", "pressure_bar", "residence_time_min", "batch_time_min"):
-                    if k in bounds:
-                        manip_var = k
-                        break
+            is_conversion = bool(re.search(r"전환율|conversion", lower))
+            target_metric = None
+            if is_conversion:
+                if norm_unit not in ("%", "mol%"):
+                    raise ValueError(
+                        f"목표 전환율 단위({norm_unit})가 호환되지 않습니다. 전환율은 % (또는 mol%) 기준으로 입력해 주세요."
+                    )
+                sample_res = get_model(chosen["model_id"]).predict(merged_params, comp, product_id=spec.id)
+                conv_key = next((k for k in sample_res.get("metrics", {}) if "conversion" in k), None)
+                target_metric = conv_key
+            else:
+                expected_unit = measurement_target(spec.id, chosen["model_id"]).unit
+                if norm_unit not in ("%", expected_unit):
+                    raise ValueError(
+                        f"목표 수율 단위({norm_unit})가 '{chosen['short_name']}' 모델의 수율 단위({expected_unit})와 다릅니다. "
+                        f"{expected_unit} 기준으로 환산해 다시 입력해 주세요."
+                    )
+
+            manip_var = _select_design_spec_variable(lower, bounds, extracted_params)
             if manip_var is not None:
-                target_metric = None
-                if re.search(r"전환율|conversion", lower):
-                    sample_res = get_model(chosen["model_id"]).predict(merged_params, None, product_id=spec.id)
-                    conv_key = next((k for k in sample_res.get("metrics", {}) if "conversion" in k), None)
-                    target_metric = conv_key
-
                 ds_res = solve_design_spec(
                     service=service,
                     product_id=spec.id,
                     model_id=chosen["model_id"],
                     parameters=merged_params,
+                    composition=comp,
                     target_metric=target_metric,
                     target_value=target_val,
                     manipulated_variable=manip_var,
                 )
                 actions.append(f"solve_design_spec({chosen['model_id']}, {manip_var} -> {target_val:g})")
                 sol_params = ds_res["prediction"]["parameters"] if ds_res.get("prediction") else merged_params
+                ui_action_ds: dict[str, Any] = {
+                    "type": "open_workbench",
+                    "product_id": spec.id,
+                    "reactor_type": chosen["reactor_type"],
+                    "model_id": chosen["model_id"],
+                    "parameters": sol_params,
+                    "scroll_target": "#design-spec",
+                }
+                if comp is not None:
+                    ui_action_ds["composition"] = comp
                 return {
                     "intent": "design_spec",
                     "prompt": text,
@@ -872,19 +1053,14 @@ def execute_prompt(
                         "model_id": chosen["model_id"],
                         "reactor_type": chosen["reactor_type"],
                         "target_value": target_val,
+                        "target_unit": norm_unit,
                         "manipulated_variable": manip_var,
+                        "fixed_parameters": extracted_params,
                     },
                     "actions_taken": actions,
                     "reply_ko": f"[{spec.name_ko} · {chosen['short_name']}] {ds_res['summary_ko']}",
                     "data": {"design_spec": ds_res},
-                    "ui_action": {
-                        "type": "open_workbench",
-                        "product_id": spec.id,
-                        "reactor_type": chosen["reactor_type"],
-                        "model_id": chosen["model_id"],
-                        "parameters": sol_params,
-                        "scroll_target": "#design-spec",
-                    },
+                    "ui_action": ui_action_ds,
                 }
 
     # ------------------------------------------------------------------
@@ -952,10 +1128,7 @@ def execute_prompt(
     # ------------------------------------------------------------------
     # Intent 8: Sensitivity Sweep (e.g., "암모니아 압력 100, 150, 200 bar 비교해줘")
     # ------------------------------------------------------------------
-    req_rt = reactors[0] if reactors else (context.get("reactor_type") if context and product_source == "context" else None)
-    pref = "equilibrium" if req_rt == "EQUILIBRIUM" else "auto"
-    rec = recommend_model(spec.id, preference=pref, reactor_type=req_rt, library=library)
-    chosen = rec["recommended"]
+    rec, chosen = _resolve_active_model(spec.id, reactors, context, library)
     schema = chosen["schema"]
     sweep_spec = _extract_sweep_spec(text, schema)
     if sweep_spec and re.search(r"비교|민감도|스윕|sweep|바꿔|변화|간격|단계|~|에서.*까지", lower):
@@ -965,11 +1138,13 @@ def execute_prompt(
             if not math.isfinite(v) or not low <= v <= high:
                 raise ValueError(f"{var_key} 허용 범위({low:g}~{high:g})를 벗어난 스윕 값이 있습니다: {v}")
         model = get_model(chosen["model_id"])
-        base_params = {**schema["defaults"], **_extract_parameters_for_schema(text, schema)}
+        base_params, comp = _merge_context_inputs(
+            context, spec.id, chosen["model_id"], schema, _extract_parameters_for_schema(text, schema)
+        )
         rows = []
         for v in vals:
             p = {**base_params, var_key: v}
-            res = model.predict(p, None, product_id=spec.id)
+            res = model.predict(p, comp, product_id=spec.id)
             saved = library.save_process_simulation(
                 res, label=f"{spec.name_ko} · {model.short_name} ({var_key}={v:g})", source="prompt_sweep"
             )
@@ -1014,8 +1189,8 @@ def execute_prompt(
     # ------------------------------------------------------------------
     model = get_model(chosen["model_id"])
     extracted_params = _extract_parameters_for_schema(text, schema)
-    merged_params = {**schema["defaults"], **extracted_params}
-    result = model.predict(merged_params, None, product_id=spec.id)
+    merged_params, comp = _merge_context_inputs(context, spec.id, chosen["model_id"], schema, extracted_params)
+    result = model.predict(merged_params, comp, product_id=spec.id)
     result["benchmark_comparison"] = evaluate_against_benchmarks(result)
     result["learned_estimate"] = platform_estimate(service, result)
     from .aspen_tools import enrich_hmb_and_utilities
@@ -1044,6 +1219,16 @@ def execute_prompt(
         )
     bench_line = f"\n▶ 공개 문헌 대조: {bc['guidance']}" if bc.get("available") else ""
 
+    ui_action_pred: dict[str, Any] = {
+        "type": "open_workbench",
+        "product_id": spec.id,
+        "reactor_type": chosen["reactor_type"],
+        "model_id": chosen["model_id"],
+        "parameters": merged_params,
+    }
+    if comp is not None:
+        ui_action_pred["composition"] = comp
+
     return {
         "intent": "predict",
         "prompt": text,
@@ -1061,11 +1246,5 @@ def execute_prompt(
             f"{cal_line}{bench_line}"
         ),
         "data": {"prediction": result, "recommendation": rec},
-        "ui_action": {
-            "type": "open_workbench",
-            "product_id": spec.id,
-            "reactor_type": chosen["reactor_type"],
-            "model_id": chosen["model_id"],
-            "parameters": merged_params,
-        },
+        "ui_action": ui_action_pred,
     }

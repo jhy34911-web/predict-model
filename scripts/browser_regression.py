@@ -253,19 +253,21 @@ def check_qa_hardening(page, base):
     assert page.locator(".prompt-feed table").count() == 0, "Literature train misrendered as sweep table!"
     page.unroute("**/api/platform/prompt")
 
-    # 9. Design Spec Apply to R-101 syncs active tool variables after reactor_basis reversion
+    # 9. Design Spec stale-guard disables Apply on input edits AND fresh Apply syncs active tool variables after reactor_basis reversion
     with page.expect_response(predict, timeout=60000):
         page.goto(base + "/?product=ethylene&reactor=PFR", wait_until="domcontentloaded")
     page.wait_for_timeout(400)
+    page.locator("#reactor_basis").select_option("fixed_geometry")
+    page.locator("#ds-manip-var").select_option("coil_length_m")
     page.route("**/api/platform/design-spec", lambda route: route.fulfill(
         status=200, content_type="application/json",
         body=json.dumps({
             "status": "converged", "iterations": 2, "target_metric": "ethylene_yield_pct",
             "target_label": "에틸렌 수율", "target_unit": "wt%", "target_value": 33.0,
-            "achieved_value": 33.0, "residual_error": 0.0, "manipulated_variable": "cot_c",
-            "manipulated_label": "출구 온도 (COT)", "manipulated_unit": "°C", "solution_value": 850.0,
-            "bounds_searched": {"min": 780, "max": 920},
-            "achievable_range": {"min_value": 20.0, "min_at": 780, "max_value": 38.0, "max_at": 920},
+            "achieved_value": 33.0, "residual_error": 0.0, "manipulated_variable": "coil_length_m",
+            "manipulated_label": "코일 길이", "manipulated_unit": "m", "solution_value": 60.0,
+            "bounds_searched": {"min": 20, "max": 120},
+            "achievable_range": {"min_value": 20.0, "min_at": 20, "max_value": 38.0, "max_at": 120},
             "prediction": {
                 "parameters": {
                     "reactor_basis": "residence_time", "inlet_temperature_c": 600, "cot_c": 850,
@@ -273,16 +275,21 @@ def check_qa_hardening(page, base):
                     "residence_time_s": 0.35, "coil_length_m": 60, "feed_rate_kg_h": 1000, "tube_diameter_m": 0.09,
                 }
             },
-            "trace": [{"step": 1, "phase": "solution", "x_value": 850.0, "y_value": 33.0, "residual": 0.0}],
+            "trace": [{"step": 1, "phase": "solution", "x_value": 60.0, "y_value": 33.0, "residual": 0.0}],
             "summary_ko": "수렴 완료",
         }),
     ))
     page.locator("#ds-target-value").fill("33")
     page.locator("#design-spec-form button[type=submit]").click()
-    expect(page.locator("#ds-apply-btn")).to_be_visible()
+    expect(page.locator("#ds-apply-btn")).to_be_enabled()
+    # Bug #7: Editing target value from 33 -> 36 immediately disables Apply and marks INPUT MODIFIED
+    page.locator("#ds-target-value").fill("36")
+    expect(page.locator("#ds-apply-btn")).to_be_disabled()
+    expect(page.locator("#ds-status-tag")).to_have_text("INPUT MODIFIED")
+    # Restoring original target re-enables Apply cleanly
+    page.locator("#ds-target-value").fill("33")
+    expect(page.locator("#ds-apply-btn")).to_be_enabled()
     page.unroute("**/api/platform/design-spec")
-    page.locator("#reactor_basis").select_option("fixed_geometry")
-    page.locator("#ds-manip-var").select_option("coil_length_m")
     # Mock predict for the Apply button so we don't wait another 10s for Cantera
     page.route("**/api/platform/predict", lambda route: route.fulfill(
         status=200, content_type="application/json",
@@ -330,6 +337,69 @@ def check_qa_hardening(page, base):
     page.locator("[data-pref-lang='ko']").click()
     page.keyboard.press("Escape")
     page.wait_for_timeout(200)
+
+    # 11. Pass-3 UI bugs #19, #20, #2, #1 on MEG PFR workbench
+    train_api = lambda r: r.url.endswith("/api/platform/plant-train") and r.request.method == "POST"
+    with page.expect_response(predict):
+        page.goto(base + "/?product=meg&reactor=PFR", wait_until="domcontentloaded")
+    page.wait_for_timeout(300)
+    # Clear existing pinned scenarios first so Bug #2 check starts clean
+    if page.locator("#clear-scenarios-btn").count():
+        page.locator("#clear-scenarios-btn").click()
+        page.wait_for_timeout(150)
+
+    # Bug #19: Entering a quick-measurement yield then editing temperature immediately clears the draft
+    page.locator("#quick-meas-yield").fill("84.0")
+    expect(page.locator("#quick-meas-yield")).to_have_value("84.0")
+    page.locator('[data-param="temperature_c"]').fill("140")
+    expect(page.locator("#quick-meas-yield")).to_have_value("")
+
+    # Switch to Parallel 4 units at 140°C (solves 4-unit train directly without re-running single-unit predict!)
+    with page.expect_response(train_api):
+        page.locator('[data-train-preset="parallel4"]').click()
+    page.wait_for_timeout(300)
+    expect(page.locator("#pfd-led-tag")).to_contain_text("CONVERGED")
+
+    # Bug #2: Pinning 4-unit scenario must preserve multi-reactor capacity (~20+ kt/yr, not single-unit ~5-9 kt/yr)
+    page.locator("#pin-scenario-btn").click()
+    page.wait_for_timeout(250)
+    pinned_raw = page.evaluate("() => JSON.parse(localStorage.getItem('flowlab_scenarios_v1') || '[]')")
+    assert len(pinned_raw) >= 1, "Failed to pin 4-unit scenario"
+    pinned_4u = pinned_raw[-1]
+    assert pinned_4u.get("train") and pinned_4u["train"]["total_units"] == 4, pinned_4u
+    assert pinned_4u["annual_kt_yr"] is not None and pinned_4u["annual_kt_yr"] > 15.0, pinned_4u
+    assert abs(pinned_4u["primary_value"] - 45.42) < 0.5, pinned_4u
+    expect(page.locator("#scenario-board")).to_contain_text("4기 병렬")
+
+    # Bug #20: Changing unit status online -> standby immediately flips LED from CONVERGED to INPUT MODIFIED
+    page.locator('[data-select-unit="0"]').click()
+    page.locator("#unit-status-select").select_option("standby")
+    expect(page.locator("#pfd-led-tag")).to_contain_text("INPUT MODIFIED")
+    expect(page.locator("#pin-scenario-btn")).to_be_disabled()
+    # Restore unit 0 online and re-solve train
+    page.locator("#unit-status-select").select_option("online")
+    with page.expect_response(train_api):
+        page.locator("#train-run-btn").click()
+    expect(page.locator("#pfd-led-tag")).to_contain_text("CONVERGED")
+
+    # Bug #1: Reducing MEG Parallel 4 units down to 1 unit at 140°C must show ~45.42%, NEVER stale 84.73%
+    for step_left in (3, 2):
+        with page.expect_response(train_api):
+            page.locator("#train-remove-unit").click()
+        page.wait_for_timeout(150)
+    with page.expect_response(predict):
+        page.locator("#train-remove-unit").click()
+    page.wait_for_timeout(300)
+    expect(page.locator("#pfd-led-tag")).to_contain_text("CONVERGED")
+    unit_yield_text = page.locator(".pfd-unit-yield").first.inner_text()
+    assert "45.42" in unit_yield_text and "84.73" not in unit_yield_text, f"Stale yield shown after 4->1 reduction: {unit_yield_text}"
+    # Bug #2 restore check: restoring the pinned 4-unit scenario brings back 4 units and solves train
+    with page.expect_response(train_api):
+        page.locator("[data-sc-load]").last.click()
+    page.wait_for_timeout(300)
+    assert page.locator(".pfd-unit-card").count() == 4, "Restoring pinned 4-unit scenario did not restore 4 units"
+    expect(page.locator("#pfd-led-tag")).to_contain_text("CONVERGED")
+
 
 
 def main():

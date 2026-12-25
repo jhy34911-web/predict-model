@@ -113,9 +113,22 @@ def simulate_plant_train(
     if not math.isfinite(total_load):
         raise ValueError("트레인 부하의 합계가 허용 범위를 벗어났습니다.")
 
+    from .aspen_tools import enrich_hmb_and_utilities
+
     unit_results: list[dict[str, Any]] = []
     total_in_mass = total_out_mass = total_product_mass = 0.0
+    total_feed_basis = 0.0
     weighted_yield = weighted_cal = total_basis = 0.0
+    weighted_conv = 0.0
+    conv_key: str | None = None
+    has_conv = True
+    blended_conv: float | None = None
+    total_heat_kw = 0.0
+    total_heat_mj_batch = 0.0
+    has_heat_duty = True
+    heat_duty_method = ""
+    total_co2_kg_h = 0.0
+    has_co2 = False
     calibration_complete = True
     cumulative = prev_yield = 0.0
     previous_outlet = None
@@ -178,6 +191,14 @@ def simulate_plant_train(
         prod_mass = product_mass(res, basis)
         est = res.get("learned_estimate") or {}
         cal_val = est.get("calibrated_value") if est.get("status") == "applied" and not multi_stage else None
+        hmb = enrich_hmb_and_utilities(res)
+        metrics_map = res.get("metrics") or {}
+        if conv_key is None:
+            conv_key = next(
+                (k for k, v in metrics_map.items() if "conversion" in k and isinstance(v, (int, float)) and math.isfinite(v)),
+                None,
+            )
+        unit_conv = float(metrics_map[conv_key]) if (conv_key and isinstance(metrics_map.get(conv_key), (int, float)) and math.isfinite(metrics_map[conv_key])) else None
 
         if series:
             if cumulative == 0.0:
@@ -193,18 +214,52 @@ def simulate_plant_train(
             prev_yield = y_val
             total_out_mass = out_mass
             total_product_mass = prod_mass
+            total_feed_basis = basis
             blended_yield = y_val
             blended_cal = cal_val
+            blended_conv = unit_conv
+            heat_duty_method = str(hmb.get("heat_duty_method") or "")
+            if is_batch:
+                has_heat_duty = hmb.get("heat_duty_mj_batch") is not None
+                total_heat_mj_batch = float(hmb["heat_duty_mj_batch"]) if has_heat_duty else 0.0
+            else:
+                has_heat_duty = hmb.get("heat_duty_kw") is not None
+                total_heat_kw = float(hmb["heat_duty_kw"]) if has_heat_duty else 0.0
+            if hmb.get("direct_co2_kg_per_t_product") is not None and prod_mass > 0:
+                has_co2 = True
+                total_co2_kg_h = float(hmb["direct_co2_kg_per_t_product"]) * (prod_mass / 1000.0)
+            else:
+                has_co2 = False
+                total_co2_kg_h = 0.0
         else:
             total_in_mass += in_mass
             total_out_mass += out_mass
             total_product_mass += prod_mass
+            total_feed_basis += basis
             total_basis += basis
             weighted_yield += y_val * basis
+            if unit_conv is None:
+                has_conv = False
+            else:
+                weighted_conv += unit_conv * basis
             if cal_val is None:
                 calibration_complete = False
             else:
                 weighted_cal += cal_val * basis
+            heat_duty_method = heat_duty_method or str(hmb.get("heat_duty_method") or "")
+            if is_batch:
+                if hmb.get("heat_duty_mj_batch") is None:
+                    has_heat_duty = False
+                else:
+                    total_heat_mj_batch += float(hmb["heat_duty_mj_batch"])
+            else:
+                if hmb.get("heat_duty_kw") is None:
+                    has_heat_duty = False
+                else:
+                    total_heat_kw += float(hmb["heat_duty_kw"])
+            if hmb.get("direct_co2_kg_per_t_product") is not None and prod_mass > 0:
+                has_co2 = True
+                total_co2_kg_h += float(hmb["direct_co2_kg_per_t_product"]) * (prod_mass / 1000.0)
 
         row.update(
             load_pct=u["load_pct"],
@@ -224,9 +279,16 @@ def simulate_plant_train(
     if not math.isfinite(plant_mass_err) or abs(plant_mass_err) > 1e-4:
         raise ValueError("트레인 전체 질량 수지가 허용오차를 벗어났습니다.")
     annual_kt_yr = None if is_batch else total_product_mass * 8000.0 / 1e6
+    feed_to_product = (total_feed_basis / total_product_mass) if (total_product_mass > 1e-6 and total_feed_basis > 0) else None
+    specific_gj_per_t = None
+    if has_heat_duty and total_product_mass > 1e-6:
+        duty_mj = abs(total_heat_mj_batch) if is_batch else abs(total_heat_kw) * 3.6
+        specific_gj_per_t = duty_mj / total_product_mass
+    direct_co2_kg_per_t = (total_co2_kg_h / (total_product_mass / 1000.0)) if (has_co2 and total_product_mass > 1e-6) else None
     if not series:
         blended_yield = weighted_yield / total_basis
         blended_cal = weighted_cal / total_basis if calibration_complete else None
+        blended_conv = (weighted_conv / total_basis) if (has_conv and conv_key and total_basis > 0) else None
         modeling_note = (
             f"병렬 {len(online_units)}기 운전({len(normalized_units) - len(online_units)}기 대기) 기준 "
             f"원료량 가중 평균 수율과 제품 질량 합계를 계산했습니다 (고유 물리 해석 {unique_solves}회)."
@@ -262,8 +324,16 @@ def simulate_plant_train(
             "total_outlet_mass_kg_h": round(total_out_mass, 2),
             "blended_primary_yield": round(blended_yield, 3),
             "blended_calibrated_yield": round(blended_cal, 3) if blended_cal is not None else None,
+            "blended_conversion_pct": round(blended_conv, 3) if blended_conv is not None else None,
+            "conversion_label": conv_key or "",
             "total_primary_product_kg_h": round(total_product_mass, 2),
             "annual_capacity_kt_yr": round(annual_kt_yr, 2) if annual_kt_yr is not None else None,
+            "heat_duty_mw": round(total_heat_kw / 1000.0, 4) if (not is_batch and has_heat_duty) else None,
+            "heat_duty_mj_batch": round(total_heat_mj_batch, 3) if (is_batch and has_heat_duty) else None,
+            "specific_heat_duty_gj_per_t": round(specific_gj_per_t, 4) if specific_gj_per_t is not None else None,
+            "feed_to_product_t_per_t": round(feed_to_product, 4) if feed_to_product is not None else None,
+            "direct_co2_kg_per_t_product": round(direct_co2_kg_per_t, 2) if direct_co2_kg_per_t is not None else None,
+            "heat_duty_method": heat_duty_method,
             "plant_mass_balance_error_pct": plant_mass_err,
             "unit": primary_unit,
             "unique_physics_solves": unique_solves,
