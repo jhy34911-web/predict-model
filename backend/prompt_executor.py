@@ -118,13 +118,18 @@ def _extract_parameters_for_schema(prompt: str, schema: dict[str, Any]) -> dict[
             params[key] = float(raw_val)
 
     # 2. Inlet / outlet / COT temperatures
-    m_in = re.search(r"(?:입구\s*온도|입구|inlet)\s*[:=]?\s*(\d+(?:\.\d+)?)\s*(?:°?\s*c|도|k)?", lower)
+    m_in = re.search(r"(?:입구\s*온도|입구|inlet)\s*[:=]?\s*(\d+(?:\.\d+)?)\s*(°?\s*c|℃|도|k(?![a-z/]))?", lower)
     if m_in and "inlet_temperature_c" in bounds and "inlet_temperature_c" not in params:
-        params["inlet_temperature_c"] = float(m_in.group(1))
+        val = float(m_in.group(1))
+        if (m_in.group(2) or "").strip() == "k":
+            val = round(val - 273.15, 2)
+        params["inlet_temperature_c"] = val
 
-    m_out = re.search(r"(?:출구\s*온도|출구|cot|outlet)\s*[:=]?\s*(\d+(?:\.\d+)?)\s*(?:°?\s*c|도|k)?", lower)
+    m_out = re.search(r"(?:출구\s*온도|출구|cot|outlet)\s*[:=]?\s*(\d+(?:\.\d+)?)\s*(°?\s*c|℃|도|k(?![a-z/]))?", lower)
     if m_out:
         val = float(m_out.group(1))
+        if (m_out.group(2) or "").strip() == "k":
+            val = round(val - 273.15, 2)
         for k in ("cot_c", "outlet_temperature_c", "temperature_c"):
             if k in bounds and k not in params:
                 params[k] = val
@@ -180,7 +185,7 @@ def _extract_parameters_for_schema(prompt: str, schema: dict[str, Any]) -> dict[
 
     # 6. Ratios & Catalyst & Feed rate
     ratio_patterns = [
-        (r"(?:스팀비|steam\s*ratio|sor)\s*[:=]?\s*(\d+(?:\.\d+)?)", ("steam_ratio", "steam_to_eb_ratio", "steam_to_carbon_ratio")),
+        (r"(?:스팀비|steam\s*ratio|sor)\s*[:=]?\s*(\d+(?:\.\d+)?)", ("steam_ratio", "steam_to_eb_molar_ratio", "steam_to_carbon_ratio")),
         (r"(?:s/c|스팀/탄소|steam/carbon)\s*[:=]?\s*(\d+(?:\.\d+)?)", ("steam_to_carbon_ratio",)),
         (r"(?:h2/n2|수소/질소)\s*[:=]?\s*(\d+(?:\.\d+)?)", ("h2_to_n2_ratio",)),
         (r"(?:물/eo|h2o/eo|수분비|물비)\s*[:=]?\s*(\d+(?:\.\d+)?)", ("water_to_eo_ratio",)),
@@ -213,7 +218,7 @@ def _extract_sweep_spec(prompt: str, schema: dict[str, Any]) -> tuple[str, list[
         (r"배치\s*시간|체류\s*시간|반응\s*시간|시간|min|초", ("batch_time_min", "residence_time_min", "residence_time_s")),
         (r"ghsv|공간\s*속도", ("ghsv_per_h",)),
         (r"whsv", ("whsv_per_h",)),
-        (r"스팀비|steam|s/c|sor", ("steam_ratio", "steam_to_carbon_ratio", "steam_to_eb_ratio")),
+        (r"스팀비|steam|s/c|sor", ("steam_ratio", "steam_to_carbon_ratio", "steam_to_eb_molar_ratio")),
         (r"물/eo|h2o/eo|수분비", ("water_to_eo_ratio",)),
         (r"에탄올비|몰비", ("ethanol_to_acid_ratio", "water_to_eo_ratio", "h2_to_n2_ratio")),
         (r"촉매", ("catalyst_wt_pct",)),
@@ -231,8 +236,17 @@ def _extract_sweep_spec(prompt: str, schema: dict[str, Any]) -> tuple[str, list[
     if var_key is None:
         return None
 
+    # Strip chemical IUPAC locant prefixes like "1,3-부타디엔" / "1,3-butadiene"
+    # so they are never mistaken for comma-separated sweep values.
+    cleaned_prompt = re.sub(
+        r"\b\d+(?:,\d+)+(?=\s*[-‐‑–—]?\s*(?:부타디엔|butadiene|[a-z가-힣]))",
+        " ",
+        prompt,
+        flags=re.IGNORECASE,
+    )
+
     # Pattern A: explicit comma-separated numbers like "100, 150, 200" (or "100, 150, 200, 250")
-    m_list = re.search(r"(\d+(?:\.\d+)?(?:\s*,\s*\d+(?:\.\d+)?){1,6})", prompt)
+    m_list = re.search(r"(\d+(?:\.\d+)?(?:\s*,\s*\d+(?:\.\d+)?){1,6})", cleaned_prompt)
     if m_list:
         vals = [float(x.strip()) for x in m_list.group(1).split(",")]
         if 2 <= len(vals) <= 7:
@@ -354,7 +368,11 @@ def execute_prompt(
                 "data": {"benchmark": bench, "compute": resolve_active_backend(library)},
                 "ui_action": None,
             }
-        if re.search(r"cpu\s*(?:모드|만|전용|로)|gpu\s*(?:꺼|끄|비활성|해제|off)", lower):
+        gpu_query_only = _read_only(lower) or bool(re.search(
+            r"상태|현황|조회|보여|알려|확인|가능|어떻게|감지|[?？]|\b(?:status|check|show|info|detect|available|list)\b",
+            lower,
+        ))
+        if not gpu_query_only and re.search(r"cpu\s*(?:모드|만|전용|로)|gpu\s*(?:꺼|끄|비활성|해제|off)|\b(?:disable|turn\s+off)\b", lower):
             update_compute_settings(library, {"mode": "cpu", "gpu_enabled": False})
             st = resolve_active_backend(library)
             actions.append("update_compute_settings(mode=cpu, gpu_enabled=False)")
@@ -367,7 +385,7 @@ def execute_prompt(
                 "data": {"compute": st},
                 "ui_action": None,
             }
-        if re.search(r"켜|활성|사용|활용|on|enable", lower):
+        if not gpu_query_only and re.search(r"켜|활성화|활성\s*해|사용\s*해|활용\s*해|gpu\s*로\s*(?:전환|변경|바꿔)|\b(?:turn\s+on|enable|activate)\b", lower):
             update_compute_settings(library, {"mode": "auto", "gpu_enabled": True})
             st = resolve_active_backend(library, force_refresh=True)
             actions.append("update_compute_settings(mode=auto, gpu_enabled=True)")
@@ -788,7 +806,13 @@ def execute_prompt(
     if re.search(r"만들려면|달성하|맞추는|역산|몇\s*도여야|압력.*찾|체류시간.*찾|design\s*spec|adjust", lower):
         from .aspen_tools import solve_design_spec
 
-        m_target = re.search(r"(\d+(?:\.\d+)?)\s*(?:wt%|mol%|%)", lower)
+        m_target = (
+            re.search(r"(?:목표\s*)?(?:수율|전환율|yield|conversion|target)\s*(?:을|를|이|가|[:=])?\s*(\d+(?:\.\d+)?)\s*(?:wt%|mol%|%)", lower)
+            or re.search(r"(\d+(?:\.\d+)?)\s*(?:wt%|mol%|%)\s*(?:로|으로|까지)?\s*(?:만들|달성|맞추|목표)", lower)
+        )
+        if not m_target:
+            all_pcts = list(re.finditer(r"(\d+(?:\.\d+)?)\s*(?:wt%|mol%|%)", lower))
+            m_target = all_pcts[-1] if all_pcts else None
         if m_target:
             target_val = float(m_target.group(1))
             req_rt = reactors[0] if reactors else (context.get("reactor_type") if context and product_source == "context" else None)

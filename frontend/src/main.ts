@@ -430,7 +430,7 @@ function renderPromptConsole() {
         <div class="prompt-feed">
           ${state.promptHistory.map((item, idx) => {
             const cmpRows: Json[] = item.data?.comparisons || [];
-            const sweepRows: Json[] = item.data?.results || [];
+            const sweepRows: Json[] = item.intent === 'sweep' && Array.isArray(item.data?.results) ? item.data.results : [];
             const uiAct = item.ui_action;
             return `
               <div class="prompt-entry">
@@ -816,7 +816,9 @@ function _extractOperatingSnapshot() {
   const p = (state.result?.parameters || state.params || {}) as Record<string, unknown>;
   const num = (keys: string[]): number | null => {
     for (const k of keys) {
-      const v = Number(p[k]);
+      const raw = p[k];
+      if (raw === '' || raw === null || raw === undefined) continue;
+      const v = Number(raw);
       if (Number.isFinite(v)) return v;
     }
     return null;
@@ -838,7 +840,9 @@ function _extractOperatingSnapshot() {
   ];
   let ratioText = '';
   for (const [key, label] of ratioEntries) {
-    const v = Number(p[key]);
+    const raw = p[key];
+    if (raw === '' || raw === null || raw === undefined) continue;
+    const v = Number(raw);
     if (Number.isFinite(v)) { ratioText = `${label} ${fixed(v, 2)}`; break; }
   }
   const timeOrWhsv = num(['residence_time_s']) !== null
@@ -1081,11 +1085,11 @@ function renderProcessFlowsheet() {
               </div>
               <div class="field">
                 <label class="field-label" for="unit-temp-delta">${tr('개별 온도 편차 ΔT (°C)', 'Temp. Offset ΔT (°C)')}</label>
-                <input id="unit-temp-delta" type="number" step="1" min="-150" max="150" value="${escape(selUnit.temp_delta_c)}" ${calculationBusy() ? 'disabled' : ''} />
+                <input id="unit-temp-delta" type="number" step="1" min="-150" max="150" value="${Number.isFinite(selUnit.temp_delta_c) ? escape(selUnit.temp_delta_c) : ''}" ${calculationBusy() ? 'disabled' : ''} />
               </div>
               <div class="field">
                 <label class="field-label" for="unit-load-pct">${state.trainTopology === 'parallel' ? tr('부하율 (%)', 'Load Share (%)') : tr('단 비중 (%)', 'Stage Weight (%)')}</label>
-                <input id="unit-load-pct" type="number" step="5" min="10" max="300" value="${escape(selUnit.load_pct)}" ${calculationBusy() ? 'disabled' : ''} />
+                <input id="unit-load-pct" type="number" step="5" min="10" max="300" value="${Number.isFinite(selUnit.load_pct) ? escape(selUnit.load_pct) : ''}" ${calculationBusy() ? 'disabled' : ''} />
               </div>
             </div>
             <button type="button" class="button primary sim-run-btn" id="unit-apply-run-btn" ${calculationBusy() ? 'disabled' : ''}>${tr('적용 및 트레인 재계산', 'Apply & Re-solve Train')}</button>
@@ -1687,6 +1691,7 @@ function renderWorkbench() {
     ${renderProcessFlowsheet()}
     ${renderSelectorBanner()}
     ${state.error ? `<div class="error" role="alert">${escape(state.error)}</div>` : ''}
+    ${state.launcherError && state.launcherError !== state.error ? `<div class="error" role="alert">${escape(state.launcherError)}</div>` : ''}
     <div class="workspace">${renderDynamicControls()}${renderResults()}</div>
     ${renderLearnedEstimate()}
     ${renderScenarioBoard({
@@ -1895,8 +1900,9 @@ async function selectEnvironmentAndModel(
   explicitModelId?: string,
   overrideParams?: Record<string, any>,
   overrideComp?: Record<string, number>,
+  onMounted?: () => void,
 ) {
-  if (calculationBusy()) return;
+  if (calculationBusy()) return false;
   state.launcherBusy = true;
   state.launcherError = '';
   state.error = '';
@@ -1922,11 +1928,14 @@ async function selectEnvironmentAndModel(
       void loadNaphthaExtras();
     }
     render();
+    onMounted?.();
     await runPrediction();
+    return true;
   } catch (err) {
     state.launcherError = err instanceof Error ? err.message : String(err);
     state.launcherBusy = false;
     render();
+    return false;
   }
 }
 
@@ -1998,6 +2007,11 @@ function applyCandidateModel(candidate: CandidateModel, overrideParams?: Record<
   state.sweep = null;
   state.sweepError = '';
   state.error = '';
+  state.launcherError = '';
+  state.trainTopology = 'parallel';
+  state.trainFeedMode = 'per_unit_base';
+  state.trainUnits = [{ tag: 'R-101A', status: 'online', temp_delta_c: 0, load_pct: 100 }];
+  state.selectedUnitIndex = 0;
   state.trainResult = null;
   state.trainError = '';
   state.quickMeasYield = '';
@@ -2043,12 +2057,30 @@ function applyCandidateModel(candidate: CandidateModel, overrideParams?: Record<
 }
 
 async function runPlantTrain() {
-  if (state.trainBusy || state.busy || !state.recommendation || !state.activeSchema) return;
+  if (calculationBusy() || !state.recommendation || !state.activeSchema) return;
   if (state.trainUnits.length <= 1) {
     state.trainResult = null;
     state.trainError = '';
     render();
     return;
+  }
+  for (const u of state.trainUnits) {
+    if (!Number.isFinite(u.temp_delta_c) || u.temp_delta_c < -150 || u.temp_delta_c > 150) {
+      state.trainError = tr(
+        `${u.tag || '리액터'}의 개별 온도 편차 ΔT는 -150~150 °C 범위의 숫자여야 합니다.`,
+        `Temperature offset ΔT for ${u.tag || 'unit'} must be between -150 and 150 °C.`,
+      );
+      render();
+      return;
+    }
+    if (u.status === 'online' && (!Number.isFinite(u.load_pct) || u.load_pct <= 0 || u.load_pct > 300)) {
+      state.trainError = tr(
+        `${u.tag || '리액터'}의 부하율은 0보다 큰 값(최대 300%)이어야 합니다. 정지하려면 대기(Standby)를 선택하세요.`,
+        `Load share for online unit ${u.tag || 'unit'} must be > 0 and <= 300%. Select Standby to idle a unit.`,
+      );
+      render();
+      return;
+    }
   }
   if (state.activeSchema.supports_composition) {
     const total = Object.values(state.composition).reduce((sum, val) => sum + Number(val || 0), 0);
@@ -2071,7 +2103,10 @@ async function runPlantTrain() {
       parameters: state.params,
       topology: state.trainTopology,
       feed_scaling_mode: state.trainFeedMode,
-      units: state.trainUnits,
+      units: state.trainUnits.map(u => ({
+        ...u,
+        load_pct: u.status === 'standby' && !Number.isFinite(u.load_pct) ? 0 : u.load_pct,
+      })),
     };
     if (state.activeSchema.supports_composition) {
       body.composition = Object.entries(state.composition).map(([species, weight_pct]) => ({ species, weight_pct }));
@@ -2130,7 +2165,7 @@ function applyTrainPreset(preset: string) {
 }
 
 async function runPrediction() {
-  if (state.busy || !state.recommendation || !state.activeSchema) return;
+  if (calculationBusy() || !state.recommendation || !state.activeSchema) return;
   if (state.activeSchema.supports_composition) {
     const total = Object.values(state.composition).reduce((sum, val) => sum + Number(val || 0), 0);
     if (!Number.isFinite(total) || Math.abs(total - 100) > 1e-6) {
@@ -2142,6 +2177,7 @@ async function runPrediction() {
   state.trainResult = null;
   state.busy = true;
   state.error = '';
+  state.launcherError = '';
   render();
   try {
     const body: Json = {
@@ -2474,13 +2510,80 @@ async function runComputeBenchmarkNow() {
 
 const SCENARIO_STORAGE_KEY = 'flowlab_scenarios_v1';
 
+function sanitizeStoredScenario(raw: unknown): PinnedScenario | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const r = raw as Record<string, unknown>;
+  const str = (k: string, fallback = '') => (typeof r[k] === 'string' ? r[k] as string : fallback);
+  const optNum = (k: string): number | null => (typeof r[k] === 'number' && Number.isFinite(r[k] as number) ? (r[k] as number) : null);
+  const id = str('id').trim();
+  const label = str('label').trim();
+  const product_id = str('product_id').trim();
+  const model_id = str('model_id').trim();
+  const reactor_type = str('reactor_type').trim();
+  const primary_value = optNum('primary_value');
+  if (!id || !label || !product_id || !model_id || !reactor_type || primary_value === null) return null;
+
+  const rawParams = r.parameters && typeof r.parameters === 'object' && !Array.isArray(r.parameters) ? (r.parameters as Record<string, unknown>) : {};
+  const parameters: Record<string, number | string> = {};
+  for (const [k, v] of Object.entries(rawParams)) {
+    if (typeof v === 'string' || (typeof v === 'number' && Number.isFinite(v))) parameters[k] = v;
+  }
+  const rawComp = r.composition && typeof r.composition === 'object' && !Array.isArray(r.composition) ? (r.composition as Record<string, unknown>) : {};
+  const composition: Record<string, number> = {};
+  for (const [k, v] of Object.entries(rawComp)) {
+    if (typeof v === 'number' && Number.isFinite(v)) composition[k] = v;
+  }
+  const rawCalVer = optNum('calibrated_version');
+  return {
+    id,
+    label,
+    pinned_at: str('pinned_at'),
+    product_id,
+    product_name_ko: str('product_name_ko', product_id),
+    product_name_en: typeof r.product_name_en === 'string' ? r.product_name_en : undefined,
+    formula: str('formula'),
+    model_id,
+    model_short_name: str('model_short_name', model_id),
+    reactor_type,
+    parameters,
+    composition,
+    primary_key: str('primary_key'),
+    primary_label: str('primary_label'),
+    primary_value,
+    primary_unit: str('primary_unit'),
+    conversion_value: optNum('conversion_value'),
+    conversion_label: str('conversion_label'),
+    heat_duty_mw: optNum('heat_duty_mw'),
+    heat_duty_mj_batch: optNum('heat_duty_mj_batch'),
+    is_batch: Boolean(r.is_batch),
+    specific_gj_per_t: optNum('specific_gj_per_t'),
+    feed_to_product_t_per_t: optNum('feed_to_product_t_per_t'),
+    annual_kt_yr: optNum('annual_kt_yr'),
+    direct_co2_kg_per_t: optNum('direct_co2_kg_per_t'),
+    heat_duty_method: str('heat_duty_method'),
+    calibrated_value: optNum('calibrated_value'),
+    calibrated_version: rawCalVer !== null ? Math.trunc(rawCalVer) : null,
+  };
+}
+
 function loadScenariosFromStorage() {
   try {
     const raw = window.localStorage.getItem(SCENARIO_STORAGE_KEY);
     if (!raw) return;
     const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed)) state.scenarios = parsed.slice(0, 4);
-  } catch { /* ignore corrupted storage */ }
+    if (!Array.isArray(parsed)) {
+      window.localStorage.removeItem(SCENARIO_STORAGE_KEY);
+      return;
+    }
+    const clean = parsed.map(sanitizeStoredScenario).filter((s): s is PinnedScenario => s !== null).slice(0, 4);
+    state.scenarios = clean;
+    if (clean.length !== parsed.length) {
+      saveScenariosToStorage();
+    }
+  } catch {
+    state.scenarios = [];
+    try { window.localStorage.removeItem(SCENARIO_STORAGE_KEY); } catch { /* ignore */ }
+  }
 }
 
 function saveScenariosToStorage() {
@@ -2689,7 +2792,7 @@ function executePaletteItem(id: string) {
     return;
   }
   if (id === 'action:run') {
-    if (state.view === 'workbench') void runPrediction();
+    if (state.view === 'workbench' && !calculationBusy()) void runPrediction();
     else render();
     return;
   }
@@ -2716,7 +2819,8 @@ function executePaletteItem(id: string) {
   }
   if (id.startsWith('product:')) {
     const pid = id.slice(8);
-    void openEnvironmentStep(pid);
+    if (!calculationBusy()) void openEnvironmentStep(pid);
+    else render();
     return;
   }
   render();
@@ -2926,6 +3030,7 @@ function bind() {
     const solParams = state.designSpecResult?.prediction?.parameters;
     if (solParams && !calculationBusy()) {
       state.params = { ...solParams };
+      syncActiveToolVariables();
       render();
       void runPrediction();
       document.querySelector('#process-flowsheet')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -2980,6 +3085,7 @@ function bind() {
     const optParams = state.caseStudyResult?.optimal_cell?.parameters;
     if (optParams && !calculationBusy()) {
       state.params = { ...optParams };
+      syncActiveToolVariables();
       render();
       void runPrediction();
       document.querySelector('#process-flowsheet')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -2991,6 +3097,7 @@ function bind() {
     const cell = state.caseStudyResult?.matrix?.[yi]?.[xi];
     if (cell?.parameters && !calculationBusy()) {
       state.params = { ...cell.parameters };
+      syncActiveToolVariables();
       render();
       void runPrediction();
       document.querySelector('#process-flowsheet')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -3131,13 +3238,13 @@ function bind() {
   });
   document.querySelector<HTMLInputElement>('#unit-temp-delta')?.addEventListener('input', e => {
     const u = state.trainUnits[state.selectedUnitIndex];
-    const v = Number((e.target as HTMLInputElement).value);
-    if (u && Number.isFinite(v)) u.temp_delta_c = v;
+    const raw = (e.target as HTMLInputElement).value.trim();
+    if (u) u.temp_delta_c = raw === '' ? Number.NaN : Number(raw);
   });
   document.querySelector<HTMLInputElement>('#unit-load-pct')?.addEventListener('input', e => {
     const u = state.trainUnits[state.selectedUnitIndex];
-    const v = Number((e.target as HTMLInputElement).value);
-    if (u && Number.isFinite(v) && v > 0) u.load_pct = v;
+    const raw = (e.target as HTMLInputElement).value.trim();
+    if (u) u.load_pct = raw === '' ? Number.NaN : Number(raw);
   });
   document.querySelector('#unit-apply-run-btn')?.addEventListener('click', () => {
     void runPlantTrain();
@@ -3336,11 +3443,24 @@ function bind() {
 
   bindLibrarySection({
     onLoadCase(payload) {
-      if (calculationBusy()) { state.error = tr('현재 계산이 끝난 뒤 보존한 조건을 불러오세요.', 'Wait for the current calculation to finish before loading saved conditions.'); render(); return; }
+      if (calculationBusy()) {
+        state.error = tr('현재 계산이 끝난 뒤 보존한 조건을 불러오세요.', 'Wait for the current calculation to finish before loading saved conditions.');
+        render();
+        return false;
+      }
       const pid = payload.product_id || 'ethylene';
       const mid = payload.model_id || 'naphtha_steam_cracking_pfr';
       const rt = payload.reactor_type || undefined;
-      void selectEnvironmentAndModel(pid, rt, state.preference, mid, payload.parameters, payload.composition);
+      return new Promise<boolean>(resolve => {
+        let settled = false;
+        const done = (ok: boolean) => {
+          if (settled) return;
+          settled = true;
+          resolve(ok);
+        };
+        void selectEnvironmentAndModel(pid, rt, state.preference, mid, payload.parameters, payload.composition, () => done(true))
+          .then(ok => done(ok));
+      });
     },
     onChange() {
       void loadContinualStatus();

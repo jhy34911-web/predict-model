@@ -10,7 +10,9 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Any
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Response
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
@@ -175,7 +177,24 @@ class ComputeSettingsPatch(BaseModel):
     selected_device: str | None = None
     local_llm_enabled: Annotated[bool, Field(strict=True)] | None = None
     local_llm_url: str | None = None
-    local_llm_model: str | None = None
+    local_llm_model: str | None = Field(default=None, max_length=256)
+
+
+def _sanitize_json_value(value: Any) -> Any:
+    """Replace non-finite floats so FastAPI 422 error payloads never crash JSON encoding."""
+    if isinstance(value, float) and not math.isfinite(value):
+        return str(value)
+    if isinstance(value, dict):
+        return {k: _sanitize_json_value(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_sanitize_json_value(v) for v in value]
+    return value
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error_handler(request, exc: RequestValidationError):
+    detail = jsonable_encoder(_sanitize_json_value(exc.errors()))
+    return JSONResponse(status_code=422, content={"detail": detail})
 
 
 @app.middleware("http")
@@ -305,17 +324,21 @@ def library_summary():
 
 @app.get("/api/library/records")
 def library_records(
+    response: Response,
     kind: str | None = None,
     product_id: str | None = None,
     model_id: str | None = None,
     limit: int = Query(100, ge=1, le=100),
     offset: int = Query(0, ge=0),
 ):
-    return _library_call(
-        lambda: learning_service().library.list_records(
-            kind=kind, limit=limit, offset=offset, product_id=product_id, model_id=model_id
-        )
-    )
+    def fetch():
+        lib = learning_service().library
+        records = lib.list_records(kind=kind, limit=limit, offset=offset, product_id=product_id, model_id=model_id)
+        total = lib.count_records(kind=kind, product_id=product_id, model_id=model_id)
+        response.headers["X-Total-Count"] = str(total)
+        return records
+
+    return _library_call(fetch)
 
 
 @app.get("/api/library/records/{record_id}")
@@ -446,9 +469,22 @@ def platform_recommend_post(request: RecommendRequest):
 
 
 @app.get("/api/platform/models/{model_id}/schema")
-def platform_model_schema(model_id: str, product_id: str = Query("ethylene")):
+def platform_model_schema(model_id: str, product_id: str | None = Query(None)):
+    from .model_selector import resolve_product
     from .process_models import get_model
-    return _library_call(lambda: get_model(model_id).schema(product_id=product_id))
+
+    def fetch():
+        model = get_model(model_id)
+        if product_id is not None:
+            spec = resolve_product(product_id)
+            if spec.id not in model.supported_products:
+                raise ValueError(f"모델 '{model_id}'은(는) 물질 '{spec.name_ko}'을(를) 지원하지 않습니다.")
+            target_pid = spec.id
+        else:
+            target_pid = model.supported_products[0]
+        return model.schema(product_id=target_pid)
+
+    return _library_call(fetch)
 
 
 @app.post("/api/platform/predict")
