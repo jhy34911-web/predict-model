@@ -12,6 +12,15 @@ import { getPrefs, tr, translateExact, translateFieldLabel, tx, type Lang } from
 
 export type Json = Record<string, any>;
 
+export type PinnedTrainMeta = {
+  topology: 'parallel' | 'series';
+  feed_scaling_mode: 'per_unit_base' | 'split_total';
+  total_units: number;
+  online_units: number;
+  standby_units: number;
+  units: { tag: string; status: 'online' | 'standby'; temp_delta_c: number; load_pct: number }[];
+};
+
 export type PinnedScenario = {
   id: string;
   label: string;
@@ -41,6 +50,7 @@ export type PinnedScenario = {
   heat_duty_method: string;
   calibrated_value: number | null;
   calibrated_version: number | null;
+  train?: PinnedTrainMeta | null;
 };
 
 const esc = (v: unknown) =>
@@ -274,10 +284,12 @@ export function renderDesignSpecPanel(opts: {
   busy: boolean;
   error: string;
   result: Json | null;
+  stale?: boolean;
   disabled: boolean;
   lang?: Lang;
 }): string {
   const { schema, availableMetrics, busy, error, result, disabled } = opts;
+  const stale = Boolean(opts.stale && result);
   const lang = opts.lang ?? getPrefs().lang;
   if (!schema) return '';
   const numFields = activeNumericFields(schema, opts.reactorBasis);
@@ -299,7 +311,7 @@ export function renderDesignSpecPanel(opts: {
           <h2>${tr('목표 수율·전환율 역산기 (Design Spec / ADJUST)', 'Design Spec / ADJUST Goal-Seek Solver', lang)}</h2>
           <small>${tr('BRACKETED ROOT-FINDING + FEASIBILITY ENVELOPE DIAGNOSTICS · 레거시 아스펜 불수렴 원인 즉시 진단', 'BRACKETED ROOT-FINDING + FEASIBILITY ENVELOPE DIAGNOSTICS', lang)}</small>
         </div>
-        <span class="panel-tag">${result ? (result.status === 'converged' ? 'CONVERGED' : result.status === 'unattainable_target' ? 'OUT OF ENVELOPE' : 'PARTIAL') : 'BRENTQ SOLVER'}</span>
+        <span class="panel-tag" id="ds-status-tag">${result ? (stale ? 'INPUT MODIFIED' : result.status === 'converged' ? 'CONVERGED' : result.status === 'unattainable_target' ? 'OUT OF ENVELOPE' : 'PARTIAL') : 'BRENTQ SOLVER'}</span>
       </div>
       <div class="section-body">
         <p class="eng-lead">
@@ -344,14 +356,17 @@ export function renderDesignSpecPanel(opts: {
         </form>
         ${error ? `<div class="error" role="alert" style="margin-top:10px">${esc(error)}</div>` : ''}
         ${result ? `
-          <div class="eng-result-banner ${result.status === 'converged' ? 'ok' : 'warn'}">
+          <div class="eng-inline-warn" id="ds-stale-note" style="margin-top:10px;${stale ? '' : 'display:none'}">
+            ⚠ ${tr('목표값 또는 운전 조건이 변경되었습니다. 이전 역산 결과는 바로 적용할 수 없으며 「목표 역산 실행」을 다시 눌러 최신 해를 계산하세요.', 'Target or operating inputs changed. Re-run “Solve Design Spec” before applying results to R-101.', lang)}
+          </div>
+          <div class="eng-result-banner ${stale ? 'warn' : result.status === 'converged' ? 'ok' : 'warn'}">
             <div>
               <strong>${result.status === 'converged' ? tr('✓ 수렴 완료', '✓ Converged', lang) : result.status === 'unattainable_target' ? tr('⚠ 달성 불가 (물리·범위 한계)', '⚠ Unattainable (Physical / Bound Limit)', lang) : tr('△ 부분 수렴', '△ Partially Converged', lang)}</strong>
               <p>${esc(lang === 'en' ? `${result.manipulated_variable} = ${fmt(result.solution_value, 3)} ${result.manipulated_unit} → ${result.target_metric} = ${fmt(result.achieved_value)} ${result.target_unit} (target ${fmt(result.target_value)}, residual ${result.residual_error >= 0 ? '+' : ''}${fmt(result.residual_error, 4)})` : result.summary_ko)}</p>
             </div>
             <div class="eng-btn-row">
               ${result.status === 'unattainable_target' && fin(result.suggested_target) ? `<button type="button" class="button sm" id="ds-use-suggested-btn">${tr(`권장값(${fmt(result.suggested_target, 2)})으로 재설정`, `Reset to ${fmt(result.suggested_target, 2)}`, lang)}</button>` : ''}
-              <button type="button" class="button sm primary" id="ds-apply-btn" ${result.status === 'converged' ? '' : 'disabled'}>${tr('이 조건을 R-101에 즉시 반영', 'Apply to R-101', lang)}</button>
+              <button type="button" class="button sm primary" id="ds-apply-btn" ${result.status === 'converged' && !stale && !disabled ? '' : 'disabled'}>${tr('이 조건을 R-101에 즉시 반영', 'Apply to R-101', lang)}</button>
               <button type="button" class="button sm" id="ds-export-csv-btn">${tr('추적 CSV', 'Trace CSV', lang)}</button>
             </div>
           </div>
@@ -734,19 +749,28 @@ export function renderScenarioBoard(opts: {
               <thead>
                 <tr>
                   <th>${tr('지표', 'Metric', lang)}</th>
-                  ${scenarios.map((s, i) => `
+                  ${scenarios.map((s, i) => {
+                    const trainTag = s.train && s.train.total_units > 1
+                      ? ` · ${s.train.total_units}${tr('기', 'u')} ${s.train.topology === 'series' ? tr('직렬', 'series') : tr('병렬', 'parallel')}`
+                      : '';
+                    return `
                     <th class="num-col">
                       <div class="sc-col-head">
                         <span>${i === 0 ? tr('★ 기준 · ', '★ Base · ', lang) : ''}${esc(s.label)}</span>
-                        <span class="sc-col-sub">${esc(lang === 'en' ? (s.product_name_en || s.product_id) : s.product_name_ko)} · ${esc(s.reactor_type)}</span>
+                        <span class="sc-col-sub">${esc(lang === 'en' ? (s.product_name_en || s.product_id) : s.product_name_ko)} · ${esc(s.reactor_type)}${esc(trainTag)}</span>
                       </div>
-                    </th>`).join('')}
+                    </th>`;
+                  }).join('')}
                 </tr>
               </thead>
               <tbody>
                 <tr>
                   <td><strong>${tr('주 생성물 수율', 'Primary Yield', lang)}</strong></td>
                   ${scenarios.map((s, i) => `<td class="num-col"><strong>${fmt(s.primary_value)}</strong> ${esc(s.primary_unit)} ${i > 0 && base && s.primary_unit === base.primary_unit ? deltaStr(s.primary_value, base.primary_value) : ''}</td>`).join('')}
+                </tr>
+                <tr>
+                  <td><strong>${tr('연간 환산 생산량 (kt/yr)', 'Annual Capacity (kt/yr)', lang)}</strong></td>
+                  ${scenarios.map((s, i) => `<td class="num-col">${fin(s.annual_kt_yr) ? `<strong>${fmt(s.annual_kt_yr, 2)}</strong> kt/yr` : '—'} ${i > 0 && base ? deltaStr(s.annual_kt_yr, base.annual_kt_yr, 2) : ''}</td>`).join('')}
                 </tr>
                 <tr>
                   <td><strong>${tr('지속 학습 보정값', 'Calibrated Estimate', lang)}</strong></td>

@@ -220,9 +220,19 @@ def validate_process_measurement(row):
         if composition:
             if not schema.get("supports_composition"):
                 raise ValueError(f"모델 '{model_id}'은(는) composition 입력을 지원하지 않습니다.")
+            allowed_species = {
+                c["id"] for c in (schema.get("feed_components") or [])
+                if isinstance(c, dict) and c.get("id")
+            }
+            if allowed_species:
+                unknown_species = set(composition) - allowed_species
+                if unknown_species:
+                    raise ValueError("지원하지 않는 원료 성분: " + ", ".join(sorted(unknown_species)))
             comp_vals = [_finite(v, f"composition.{k}", 0, 100) for k, v in composition.items()]
             if abs(sum(comp_vals) - 100.0) > 1e-4:
                 raise ValueError("composition 합계는 100%여야 합니다.")
+            if hasattr(model, "validate") and callable(model.validate):
+                model.validate(merged_params, composition)
 
     observed = row.get("observed_yields")
     if not isinstance(observed, dict) or not observed:
@@ -478,7 +488,8 @@ class DataLibrary:
         measured_count = 0
         eligible_count = 0
         with self._connection() as connection:
-            rows = connection.execute("SELECT kind, record_json FROM records WHERE kind IN ('simulation','measured')").fetchall()
+            rows = connection.execute("SELECT kind, record_json FROM records WHERE kind IN ('simulation','measured') ORDER BY created_at DESC,id").fetchall()
+        seen_identities: set[str] = set()
         for kind, raw in rows:
             rec = json.loads(raw)
             r_prod, r_model = self._record_identity_tags(rec)
@@ -491,10 +502,25 @@ class DataLibrary:
                 sim_count += 1
             elif kind == "measured":
                 measured_count += 1
+                prov = rec.get("provenance") or {}
+                identity = prov.get("measurement_identity") or rec["id"]
+                if identity in seen_identities:
+                    continue
+                seen_identities.add(identity)
                 if rec.get("training_eligible") and rec.get("compatible"):
-                    if rec.get("provenance", {}).get("origin") == "chemical_process_measurement":
+                    if prov.get("origin") == "chemical_process_measurement":
                         try:
                             validate_stored_target(rec)
+                            row = {
+                                **(rec.get("payload") or {}),
+                                "source": rec.get("source"),
+                                "group_id": rec.get("group_id"),
+                                "label": rec.get("label"),
+                            }
+                            for key in ("rights_confirmed", "use_for_training", "citation", "uncertainty"):
+                                if key in prov:
+                                    row[key] = prov[key]
+                            validate_process_measurement(row)
                         except ValueError:
                             continue
                     eligible_count += 1
@@ -742,6 +768,7 @@ class DataLibrary:
         if not isinstance(records, list) or len(records) > 100000:
             raise ValueError("백업의 자료 목록이 잘못됐습니다.")
         validated = []
+        incompatible_legacy: list[dict[str, str]] = []
         for original in records:
             if not isinstance(original, dict) or original.get("kind") not in KINDS:
                 raise ValueError("백업에 지원하지 않는 자료 종류가 있습니다.")
@@ -749,14 +776,37 @@ class DataLibrary:
             if _digest(_content(original)) != original.get("content_sha256") or original.get("id") != original["kind"] + "_" + original["content_sha256"]:
                 raise ValueError("백업 자료의 체크섬이 다릅니다.")
             if original["kind"] == "measured":
+                prov = original.get("provenance") if isinstance(original.get("provenance"), dict) else {}
                 row = {**original["payload"], "source": original["source"], "group_id": original["group_id"], "label": original["label"]}
-                row.update({key: original["provenance"].get(key) for key in ("rights_confirmed", "use_for_training", "citation", "uncertainty")})
-                if original.get("provenance", {}).get("origin") == "chemical_process_measurement":
-                    checked = validate_process_measurement(row)
+                row.update({key: prov.get(key) for key in ("rights_confirmed", "use_for_training", "citation", "uncertainty")})
+                if prov.get("origin") == "chemical_process_measurement":
+                    try:
+                        checked = validate_process_measurement(row)
+                    except ValueError as legacy_exc:
+                        # Preserve unmodified historical records written by older permissive versions
+                        # without letting a single incompatible legacy row block restoring valid data.
+                        # Forged permission flags or missing identifiers are still rejected atomically.
+                        payload = original.get("payload")
+                        rights = prov.get("rights_confirmed")
+                        use_train = prov.get("use_for_training")
+                        if (
+                            not isinstance(payload, dict)
+                            or not payload.get("product_id")
+                            or not payload.get("model_id")
+                            or not isinstance(rights, bool)
+                            or not isinstance(use_train, bool)
+                            or original.get("training_eligible") is not (rights and use_train)
+                            or not isinstance(original.get("compatible"), bool)
+                        ):
+                            raise ValueError("실측 백업의 학습 권한·조건 기록이 일치하지 않습니다.") from legacy_exc
+                        incompatible_legacy.append({"id": original["id"], "reason": str(legacy_exc)})
+                    else:
+                        if checked["content_sha256"] != original["content_sha256"]:
+                            raise ValueError("실측 백업의 학습 권한·조건 기록이 일치하지 않습니다.")
                 else:
                     checked = validate_measurement(row)
-                if checked["content_sha256"] != original["content_sha256"]:
-                    raise ValueError("실측 백업의 학습 권한·조건 기록이 일치하지 않습니다.")
+                    if checked["content_sha256"] != original["content_sha256"]:
+                        raise ValueError("실측 백업의 학습 권한·조건 기록이 일치하지 않습니다.")
             elif original.get("training_eligible") or original.get("compatible"):
                 raise ValueError("시뮬레이션·검산·범위 밖 관측을 학습 실측으로 복구할 수 없습니다.")
             _json(original)
@@ -801,7 +851,8 @@ class DataLibrary:
             for baseline in archival_baselines:
                 archive_id = _digest({key: baseline[key] for key in ("record_id", "fingerprint", "prediction")})
                 connection.execute("INSERT OR IGNORE INTO archival_baselines VALUES(?,?,?,?)", (archive_id, baseline["record_id"], baseline["fingerprint"], _json(baseline["prediction"])))
-        self.record_event("backup_restored", {"inserted": inserted, "duplicates": len(validated) - inserted, "models_archived": len(imported_models), "settings_activated": False})
+        self.record_event("backup_restored", {"inserted": inserted, "duplicates": len(validated) - inserted, "models_archived": len(imported_models), "settings_activated": False, "incompatible_legacy_records": len(incompatible_legacy)})
         return {"inserted": inserted, "duplicates": len(validated) - inserted, "models_archived": len(imported_models),
                 "record_ids": [record["id"] for record in validated], "automatic_activation": False,
-                "events_preserved": len(events), "baselines_archived_untrusted": len(archival_baselines)}
+                "events_preserved": len(events), "baselines_archived_untrusted": len(archival_baselines),
+                "incompatible_legacy_records": incompatible_legacy}

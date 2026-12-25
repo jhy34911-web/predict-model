@@ -477,7 +477,15 @@ class EthaneCrackingPFRModel:
             raise ValueError("입구 온도가 출구 온도보다 높을 수 없습니다.")
         comp = ETHANE_DEFAULT_COMPOSITION if composition is None else composition
         if isinstance(comp, list):
-            comp = {row["species"]: row["weight_pct"] for row in comp}
+            normalized: dict[str, Any] = {}
+            for row in comp:
+                if not isinstance(row, dict) or set(row) != {"species", "weight_pct"}:
+                    raise ValueError("조성 행은 species와 weight_pct를 포함해야 합니다.")
+                species = row["species"]
+                if not isinstance(species, str) or species in normalized:
+                    raise ValueError("조성 성분명이 잘못됐거나 중복됐습니다.")
+                normalized[species] = row["weight_pct"]
+            comp = normalized
         if not isinstance(comp, dict) or not comp:
             raise ValueError("원료 조성은 성분명: 질량% 객체여야 합니다.")
         if set(comp) - set(ETHANE_FEED_LABELS):

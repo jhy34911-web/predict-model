@@ -342,6 +342,20 @@ def _select_ridge_config(
     return best_cfg
 
 
+def _stored_process_row(rec: dict[str, Any]) -> dict[str, Any]:
+    prov = rec.get("provenance") or {}
+    row = {
+        **(rec.get("payload") or {}),
+        "source": rec.get("source"),
+        "group_id": rec.get("group_id"),
+        "label": rec.get("label"),
+    }
+    for key in ("rights_confirmed", "use_for_training", "citation", "uncertainty"):
+        if key in prov:
+            row[key] = prov[key]
+    return row
+
+
 def _collect_process_measurements(
     library,
     product_id: str | None = None,
@@ -349,6 +363,8 @@ def _collect_process_measurements(
     excluded: list[str] | None = None,
 ) -> list[dict[str, Any]]:
     """Return deduplicated, training-eligible multi-chemical measurements from DataLibrary."""
+    from .data_library import validate_process_measurement
+
     records = library.list_records(kind="measured", limit=10000, product_id=product_id, model_id=model_id)
     seen: set[str] = set()
     accepted: list[dict[str, Any]] = []
@@ -363,6 +379,7 @@ def _collect_process_measurements(
         if rec.get("training_eligible") is True and rec.get("compatible") is True:
             try:
                 validate_stored_target(rec)
+                validate_process_measurement(_stored_process_row(rec))
             except ValueError as exc:
                 if excluded is not None:
                     excluded.append(f"{rec['id']}: {exc}")
@@ -561,19 +578,58 @@ def _evaluate_incumbent_unseen(
     return float(np.mean(errs)), len(unseen), ood_count
 
 
+def _active_model_evidence_valid(
+    library,
+    model: dict[str, Any] | None,
+    *,
+    expected_fp: dict[str, str] | None = None,
+    eligible_ids: set[str] | None = None,
+) -> bool:
+    """Return True iff an approved continual model matches current code AND all its training evidence remains admitted."""
+    if not model or model.get("status") != "approved":
+        return False
+    mid = model.get("model_id")
+    pid = model.get("product_id")
+    if not mid or not pid:
+        return False
+    fp = expected_fp if expected_fp is not None else continual_fingerprint(mid)
+    if model.get("fingerprints") != fp:
+        return False
+    if "train_record_ids" in model:
+        evidence = set(model.get("train_record_ids") or [])
+        if not evidence:
+            return False
+        admitted = (
+            eligible_ids
+            if eligible_ids is not None
+            else {r["id"] for r in _collect_process_measurements(library, product_id=pid, model_id=mid)}
+        )
+        if not evidence.issubset(admitted):
+            return False
+    return True
+
+
 def train_continual_model(library, product_id: str, model_id: str) -> dict[str, Any]:
     """Run continual residual self-learning for (product_id, model_id) using all existing + new measurements."""
     key = _model_key(product_id, model_id)
     fp = continual_fingerprint(model_id)
     incompatible = []
     records = _collect_process_measurements(library, product_id=product_id, model_id=model_id, excluded=incompatible)
+    eligible_ids = {r["id"] for r in records}
     active_map: dict[str, Any] = dict(library.get_setting(SETTINGS_ACTIVE_KEY, {}) or {})
     reports_map: dict[str, Any] = dict(library.get_setting(SETTINGS_REPORTS_KEY, {}) or {})
     history_list: list[dict[str, Any]] = list(library.get_setting(SETTINGS_HISTORY_KEY, []) or [])
     previous = active_map.get(key)
-    # Older calibrations may contain now-incompatible targets. Retain their
-    # version sequence, but never score against them or mark them active.
-    incumbent = previous if previous and previous.get("fingerprints") == fp else None
+    # Older or consent-withdrawn calibrations retain their version sequence in
+    # `previous`, but are immediately revoked and never kept active.
+    incumbent = (
+        previous
+        if previous and _active_model_evidence_valid(library, previous, expected_fp=fp, eligible_ids=eligible_ids)
+        else None
+    )
+    if previous is not None and incumbent is None:
+        active_map.pop(key, None)
+        library.set_setting(SETTINGS_ACTIVE_KEY, active_map)
 
     samples, feature_names, domain_dim, required_reactor_basis, primary_key, primary_unit, excluded = _pair_and_collapse_samples(
         library, product_id, model_id, records, fp
@@ -869,11 +925,16 @@ def train_all_continual_models(library, *, target_pairs: list[tuple[str, str]] |
     """Train/update continual residual models across all (or specified) (product_id, model_id) pairs."""
     if target_pairs is None:
         all_meas = _collect_process_measurements(library)
-        pairs = sorted({
+        active_map = library.get_setting(SETTINGS_ACTIVE_KEY, {}) or {}
+        pair_set = {
             (r["payload"]["product_id"], r["payload"]["model_id"])
             for r in all_meas
             if r.get("payload", {}).get("product_id") and r.get("payload", {}).get("model_id")
-        })
+        }
+        for m in active_map.values():
+            if isinstance(m, dict) and m.get("product_id") and m.get("model_id"):
+                pair_set.add((m["product_id"], m["model_id"]))
+        pairs = sorted(pair_set)
     else:
         pairs = sorted(set(target_pairs))
 
@@ -889,9 +950,7 @@ def train_all_continual_models(library, *, target_pairs: list[tuple[str, str]] |
 def get_active_continual_model(library, product_id: str, model_id: str) -> dict[str, Any] | None:
     active_map = library.get_setting(SETTINGS_ACTIVE_KEY, {}) or {}
     model = active_map.get(_model_key(product_id, model_id))
-    if not model or model.get("status") != "approved":
-        return None
-    if model.get("fingerprints") != continual_fingerprint(model_id):
+    if not _active_model_evidence_valid(library, model):
         return None
     return model
 
@@ -1005,10 +1064,13 @@ def continual_learning_status(library, *, product_id: str | None = None, model_i
     all_meas = _collect_process_measurements(library, product_id=product_id, model_id=model_id)
 
     per_pair_counts: dict[str, int] = defaultdict(int)
+    per_pair_ids: dict[str, set[str]] = defaultdict(set)
     for rec in all_meas:
         p = rec.get("payload") or {}
         if p.get("product_id") and p.get("model_id"):
-            per_pair_counts[_model_key(p["product_id"], p["model_id"])] += 1
+            pair_key = _model_key(p["product_id"], p["model_id"])
+            per_pair_counts[pair_key] += 1
+            per_pair_ids[pair_key].add(rec["id"])
 
     active_models = []
     for k, m in sorted(active_map.items()):
@@ -1016,8 +1078,7 @@ def continual_learning_status(library, *, product_id: str | None = None, model_i
             continue
         if model_id and m.get("model_id") != model_id:
             continue
-        fp_valid = m.get("fingerprints") == continual_fingerprint(m["model_id"])
-        if not fp_valid:
+        if not _active_model_evidence_valid(library, m, eligible_ids=per_pair_ids.get(k, set())):
             continue
         active_models.append({
             "id": m["id"],
@@ -1029,7 +1090,7 @@ def continual_learning_status(library, *, product_id: str | None = None, model_i
             "trained_at": m["trained_at"],
             "counts": m["counts"],
             "validation": m["validation"],
-            "fingerprint_valid": fp_valid,
+            "fingerprint_valid": True,
         })
 
     reports = []

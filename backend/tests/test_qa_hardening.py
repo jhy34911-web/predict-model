@@ -387,3 +387,271 @@ def test_compute_settings_rejects_bad_ports_and_blocks_redirects_and_proxies(mon
         redir_srv.server_close()
         target_srv.server_close()
 
+
+def test_design_spec_finds_interior_peak_ethylene_73_57_wt_pct():
+    resp = client.post(
+        "/api/platform/design-spec",
+        json={
+            "product_id": "ethylene",
+            "model_id": "ethane_steam_cracking_pfr",
+            "target_value": 73.57,
+            "manipulated_variable": "cot_c",
+        },
+    )
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["status"] == "converged", body
+    assert abs(body["achieved_value"] - 73.57) <= 0.05
+    assert 930.0 <= body["solution_value"] <= 945.0
+
+
+def test_withdrawn_consent_immediately_revokes_active_continual_calibration(tmp_path):
+    from backend.continual_learning import (
+        apply_continual_calibration,
+        continual_learning_status,
+        train_continual_model,
+    )
+    from backend.data_library import DataLibrary
+    from backend.measurement_targets import measurement_target
+    from backend.process_models import get_model
+
+    lib = DataLibrary(tmp_path / "revoke-test")
+    model = get_model("meg_hydration_pfr")
+    sch = model.schema(product_id="meg")
+    tgt = measurement_target("meg", "meg_hydration_pfr")
+
+    rows = []
+    for temp, grp in [(155, "g1"), (180, "g1"), (160, "g2"), (175, "g2"), (165, "g3"), (170, "g3")]:
+        params = {**sch["defaults"], "temperature_c": float(temp)}
+        base_y = model.predict(params, product_id="meg")["primary_metric"]["value"]
+        rows.append({
+            "product_id": "meg",
+            "model_id": "meg_hydration_pfr",
+            "parameters": params,
+            "composition": {},
+            "observed_yields": {tgt.key: round(base_y + 4.0, 3)},
+            "group_id": grp,
+            "source": f"plant_{grp}",
+            "observed_date": "2026-01-01",
+            "yield_basis": tgt.basis,
+            "rights_confirmed": True,
+            "use_for_training": True,
+        })
+    lib.import_process_measurements(rows)
+    rep = train_continual_model(lib, "meg", "meg_hydration_pfr")
+    assert rep["decision"] == "promote", rep
+
+    probe = model.predict({**sch["defaults"], "temperature_c": 168.0}, product_id="meg")
+    assert apply_continual_calibration(lib, probe)["status"] == "applied"
+    assert continual_learning_status(lib, product_id="meg")["active_calibrated_models_count"] == 1
+
+    # Withdraw training consent for all rows
+    lib.import_process_measurements([{**r, "use_for_training": False} for r in rows])
+    assert apply_continual_calibration(lib, probe)["status"] == "not_applicable"
+    assert continual_learning_status(lib, product_id="meg")["active_calibrated_models_count"] == 0
+    assert lib.model_evidence("meg_hydration_pfr", "meg")["training_eligible_count"] == 0
+
+
+def test_prompt_pass3_safety_units_context_fixed_conditions_and_parsing():
+    # Bug #5: Korean prohibition "저장해서는 안 돼" must not register a measurement
+    before = client.get("/api/library/summary").json()["counts"]["measured"]
+    r_no_save = client.post(
+        "/api/platform/prompt",
+        json={"prompt": "초산에틸 BR 75도 60분 실측 수율 52.9 wt% 저장해서는 안 돼"},
+    )
+    assert r_no_save.status_code == 200, r_no_save.text
+    assert r_no_save.json()["intent"] == "compare_measurement"
+    assert client.get("/api/library/summary").json()["counts"]["measured"] == before
+
+    # Bug #6: Mismatched yield unit (wt% on mol% MEG model) rejected in Design Spec prompt
+    r_unit = client.post("/api/platform/prompt", json={"prompt": "MEG 목표 80 wt% 역산해줘"})
+    assert r_unit.status_code == 422, r_unit.text
+    assert "wt%" in r_unit.json()["detail"] and "mol%" in r_unit.json()["detail"]
+
+    # Bug #8: Editing only temperature preserves active workbench context parameters
+    r_ctx = client.post(
+        "/api/platform/prompt",
+        json={
+            "prompt": "온도만 180도로 바꿔줘",
+            "context": {
+                "product_id": "meg",
+                "reactor_type": "PFR",
+                "model_id": "meg_hydration_pfr",
+                "parameters": {
+                    "temperature_c": 160.0,
+                    "water_to_eo_ratio": 12.0,
+                    "residence_time_min": 45.0,
+                    "eo_feed_kg_h": 2200.0,
+                },
+            },
+        },
+    )
+    assert r_ctx.status_code == 200, r_ctx.text
+    p_ctx = r_ctx.json()["data"]["prediction"]["parameters"]
+    assert p_ctx["temperature_c"] == 180.0
+    assert p_ctx["residence_time_min"] == 45.0
+    assert p_ctx["eo_feed_kg_h"] == 2200.0
+    assert p_ctx["water_to_eo_ratio"] == 12.0
+
+    # Bug #9: Fixed temperature (75°C) must stay fixed while solving batch_time_min
+    r_fix = client.post(
+        "/api/platform/prompt",
+        json={"prompt": "초산에틸 75°C 고정 후 목표 수율 50% 반응시간 역산해줘"},
+    )
+    assert r_fix.status_code == 200, r_fix.text
+    d_fix = r_fix.json()
+    assert d_fix["intent"] == "design_spec"
+    assert d_fix["understood"]["manipulated_variable"] == "batch_time_min"
+    assert d_fix["data"]["design_spec"]["status"] == "converged"
+    assert d_fix["data"]["design_spec"]["prediction"]["parameters"]["temperature_c"] == 75.0
+
+    # Bug #10: Ammonia inert_mole_pct 10% vs 2% produces distinct required pressure (~210.9 vs ~127.5 bar)
+    r_i2 = client.post(
+        "/api/platform/prompt",
+        json={"prompt": "암모니아 불활성 2% 조건에서 목표 수율 20% 만들려면 압력 몇 bar여야 해?"},
+    )
+    r_i10 = client.post(
+        "/api/platform/prompt",
+        json={"prompt": "암모니아 불활성 10% 조건에서 목표 수율 20% 만들려면 압력 몇 bar여야 해?"},
+    )
+    assert r_i2.status_code == 200 and r_i10.status_code == 200
+    assert abs(r_i2.json()["data"]["design_spec"]["solution_value"] - 127.46) < 0.6
+    assert abs(r_i10.json()["data"]["design_spec"]["solution_value"] - 210.93) < 0.6
+
+    # Bug #11: Negative temperature sign (−75°C / -75°C) must be preserved and rejected
+    assert client.post("/api/platform/prompt", json={"prompt": "초산에틸 BR −75°C 60분 예측해줘"}).status_code == 422
+    assert client.post(
+        "/api/platform/prompt",
+        json={"prompt": "초산에틸 BR −75°C 60분 실측 수율 52.9 wt% 그룹 neg_t로 등록해줘"},
+    ).status_code == 422
+
+    # Bug #12: Inlet temperature alone must not overwrite outlet temperature
+    r_in = client.post("/api/platform/prompt", json={"prompt": "암모니아 입구 온도 420도 예측해줘"})
+    assert r_in.status_code == 200, r_in.text
+    p_in = r_in.json()["data"]["prediction"]["parameters"]
+    assert p_in["inlet_temperature_c"] == 420.0
+    assert p_in["outlet_temperature_c"] != 420.0
+
+    # Bug #13: Tight comma-separated temperatures "150,170,190도 비교" trigger 3-point sweep
+    r_sw = client.post("/api/platform/prompt", json={"prompt": "MEG 150,170,190도 비교해줘"})
+    assert r_sw.status_code == 200, r_sw.text
+    assert r_sw.json()["intent"] == "sweep"
+    assert r_sw.json()["understood"]["values"] == [150.0, 170.0, 190.0]
+
+    # Bug #14: Negated GPU command "GPU 켜지 마" must not enable GPU
+    client.patch("/api/platform/compute/settings", json={"mode": "cpu", "gpu_enabled": False})
+    r_gpu = client.post("/api/platform/prompt", json={"prompt": "GPU 켜지 마"})
+    assert r_gpu.status_code == 200, r_gpu.text
+    assert r_gpu.json()["intent"] == "compute_status"
+    assert client.get("/api/platform/compute/status").json()["settings"]["gpu_enabled"] is False
+
+    # Bug #18: Disabling auto_train skips continual retraining during natural-language registration
+    client.patch("/api/learning/settings", json={"auto_train": False})
+    r_at = client.post(
+        "/api/platform/prompt",
+        json={"prompt": "초산에틸 BR 75도 60분 실측 수율 52.8 wt% 그룹 auto_off_qa로 등록하고 재학습해줘"},
+    )
+    assert r_at.status_code == 200, r_at.text
+    d_at = r_at.json()
+    assert d_at["intent"] == "record_measurement"
+    assert d_at["data"]["learning_report"] is None
+    assert not any("train_continual_model" in a for a in d_at["actions_taken"])
+
+
+def test_composition_duplicates_measurement_parity_and_legacy_backup_restore(tmp_path):
+    from backend.data_library import DataLibrary, _record
+    from backend.measurement_targets import measurement_target
+    from backend.process_models import get_model
+
+    # Bug #15: Duplicate feed composition species rejected in ethane cracking predict
+    r_dup = client.post(
+        "/api/platform/predict",
+        json={
+            "product_id": "ethylene",
+            "model_id": "ethane_steam_cracking_pfr",
+            "composition": [
+                {"species": "C2H6", "weight_pct": 80},
+                {"species": "C2H6", "weight_pct": 40},
+                {"species": "C3H8", "weight_pct": 20},
+            ],
+        },
+    )
+    assert r_dup.status_code == 422, r_dup.text
+
+    # Bug #16: Feed species rejected by predict are also rejected by measurement import
+    eth_tgt = measurement_target("ethylene", "ethane_steam_cracking_pfr")
+    eth_defaults = get_model("ethane_steam_cracking_pfr").schema(product_id="ethylene")["defaults"]
+    r_bad_sp = client.post(
+        "/api/platform/library/import",
+        json={
+            "records": [{
+                "product_id": "ethylene",
+                "model_id": "ethane_steam_cracking_pfr",
+                "parameters": eth_defaults,
+                "composition": {"C2H6": 90.0, "FAKE_SPECIES": 10.0},
+                "observed_yields": {eth_tgt.key: 52.0},
+                "group_id": "g_bad_sp",
+                "source": "qa",
+                "observed_date": "2026-01-01",
+                "yield_basis": eth_tgt.basis,
+                "rights_confirmed": True,
+                "use_for_training": True,
+            }]
+        },
+    )
+    assert r_bad_sp.status_code == 422, r_bad_sp.text
+
+    # Bug #17: A single legacy incompatible measurement in a valid backup must not block restoring valid records
+    meg_tgt = measurement_target("meg", "meg_hydration_pfr")
+    meg_defaults = get_model("meg_hydration_pfr").schema(product_id="meg")["defaults"]
+    orig = DataLibrary(tmp_path / "orig_backup")
+    orig.import_process_measurements([{
+        "product_id": "meg",
+        "model_id": "meg_hydration_pfr",
+        "parameters": meg_defaults,
+        "composition": {},
+        "observed_yields": {meg_tgt.key: 88.0},
+        "group_id": "g_good",
+        "source": "plant",
+        "observed_date": "2026-01-01",
+        "yield_basis": meg_tgt.basis,
+        "rights_confirmed": True,
+        "use_for_training": True,
+    }])
+    legacy_rec = _record(
+        "measured",
+        {
+            "product_id": "ethylene",
+            "model_id": "ethane_steam_cracking_pfr",
+            "parameters": eth_defaults,
+            "composition": {"C2H6": 90.0, "LEGACY_X": 10.0},
+            "observed_yields": {eth_tgt.key: 52.0},
+            "observed_date": "2025-01-01",
+            "yield_basis": eth_tgt.basis,
+        },
+        label="legacy row",
+        group_id="legacy_g",
+        source="legacy",
+        provenance={
+            "origin": "chemical_process_measurement",
+            "measurement_identity": "legacy_id_1",
+            "rights_confirmed": True,
+            "use_for_training": True,
+            "citation": "",
+            "uncertainty": None,
+        },
+        training_eligible=True,
+        compatible=True,
+    )
+    with orig._connection() as conn:
+        orig._insert(conn, legacy_rec)
+    backup = orig.export_library()
+
+    restored = DataLibrary(tmp_path / "restored_backup")
+    info = restored.restore_records(backup)
+    assert len(info["incompatible_legacy_records"]) == 1
+    assert "LEGACY_X" in info["incompatible_legacy_records"][0]["reason"]
+    assert restored.model_evidence("meg_hydration_pfr", "meg")["training_eligible_count"] == 1
+    assert restored.model_evidence("ethane_steam_cracking_pfr", "ethylene")["training_eligible_count"] == 0
+
+

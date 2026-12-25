@@ -36,6 +36,7 @@ import {
   renderScenarioBoard,
   type PaletteItem,
   type PinnedScenario,
+  type PinnedTrainMeta,
 } from './engineering';
 import {
   renderReactorGuideModal,
@@ -188,6 +189,7 @@ const state = {
   trainUnits: [{ tag: 'R-101A', status: 'online' as 'online' | 'standby', temp_delta_c: 0, load_pct: 100 }],
   selectedUnitIndex: 0,
   trainResult: null as Json | null,
+  trainResultSignature: '',
   trainBusy: false,
   trainError: '',
 
@@ -200,6 +202,7 @@ const state = {
   designSpecMax: '',
   designSpecTol: '0.05',
   designSpecResult: null as Json | null,
+  designSpecSignature: '',
   designSpecBusy: false,
   designSpecError: '',
 
@@ -352,6 +355,86 @@ function resultIsStale() {
   });
 }
 
+function trainSignature() {
+  return JSON.stringify({
+    base: inputSignature(state.params, state.composition),
+    topology: state.trainTopology,
+    feed_scaling_mode: state.trainFeedMode,
+    units: state.trainUnits.map(u => ({
+      tag: u.tag,
+      status: u.status,
+      temp_delta_c: Number.isFinite(u.temp_delta_c) ? u.temp_delta_c : null,
+      load_pct: Number.isFinite(u.load_pct) ? u.load_pct : null,
+    })),
+  });
+}
+
+function trainResultIsStale() {
+  if (state.trainUnits.length <= 1) return false;
+  if (!state.trainResult) return true;
+  return trainSignature() !== state.trainResultSignature;
+}
+
+function canPinScenario() {
+  if (calculationBusy() || !state.recommendation || !state.activeSchema) return false;
+  if (state.trainUnits.length > 1) {
+    return Boolean(state.trainResult?.summary) && !trainResultIsStale();
+  }
+  return Boolean(state.result) && !resultIsStale();
+}
+
+function currentDesignSpecSignature() {
+  return JSON.stringify({
+    base: inputSignature(state.params, state.composition),
+    target_metric: state.designSpecTargetMetric || _availableMetrics()[0]?.key || '',
+    target_value: state.designSpecTargetValue.trim(),
+    manip_var: state.designSpecManipVar,
+    min_bound: state.designSpecMin.trim(),
+    max_bound: state.designSpecMax.trim(),
+    tolerance: state.designSpecTol.trim() || '0.05',
+  });
+}
+
+function designSpecIsStale() {
+  if (!state.designSpecResult) return false;
+  return currentDesignSpecSignature() !== state.designSpecSignature;
+}
+
+function updateDesignSpecStatus() {
+  const res = state.designSpecResult;
+  const stale = designSpecIsStale();
+  const applyBtn = document.querySelector<HTMLButtonElement>('#ds-apply-btn');
+  if (applyBtn) {
+    applyBtn.disabled = !res || res.status !== 'converged' || stale || calculationBusy();
+    applyBtn.title = stale
+      ? tr('목표값 또는 조건이 변경되었습니다. 다시 역산한 뒤 반영하세요.', 'Target or inputs changed. Re-run Design Spec before applying.')
+      : '';
+  }
+  const tag = document.querySelector<HTMLElement>('#ds-status-tag');
+  if (tag && res) {
+    tag.textContent = stale
+      ? 'INPUT MODIFIED'
+      : res.status === 'converged'
+        ? 'CONVERGED'
+        : res.status === 'unattainable_target'
+          ? 'OUT OF ENVELOPE'
+          : 'PARTIAL';
+  }
+  const warn = document.querySelector<HTMLElement>('#ds-stale-note');
+  if (warn) {
+    warn.style.display = stale ? '' : 'none';
+  }
+}
+
+function clearQuickMeasurementDraft() {
+  if (state.quickMeasYield || state.quickMeasError) {
+    state.quickMeasYield = '';
+    state.quickMeasError = '';
+  }
+  const inp = document.querySelector<HTMLInputElement>('#quick-meas-yield');
+  if (inp && inp.value) inp.value = '';
+}
+
 function resultStatus() {
   return state.busy
     ? tr('선택한 최적 모델로 수치 적분/계산 중', 'Solving kinetics with selected model…')
@@ -364,23 +447,42 @@ function resultStatus() {
 
 function updateResultStatus() {
   const node = document.querySelector('#result-status');
-  const stale = !state.result || state.busy || resultIsStale();
+  const singleStale = !state.result || state.busy || resultIsStale();
+  const multiActive = state.trainUnits.length > 1;
+  const pfdStale = multiActive ? (state.trainBusy || trainResultIsStale()) : singleStale;
+  const pinDisabled = !canPinScenario();
+  document.querySelectorAll<HTMLButtonElement>('#heading-pin-scenario, #pin-scenario-btn').forEach(button => {
+    button.disabled = pinDisabled;
+    button.title = pinDisabled ? tr('현재 조건·트레인을 다시 계산한 뒤 고정하세요.', 'Solve the updated conditions/train before pinning.') : '';
+  });
   document.querySelectorAll<HTMLButtonElement>(
-    '#heading-pin-scenario, #pin-scenario-btn, #set-baseline, #quick-measurement-form button[type="submit"]',
+    '#set-baseline, #quick-measurement-form button[type="submit"]',
   ).forEach(button => {
-    button.disabled = stale || calculationBusy();
-    button.title = stale ? tr('운전 조건을 다시 계산한 뒤 저장하세요.', 'Run the updated conditions before saving.') : '';
+    button.disabled = singleStale || calculationBusy();
+    button.title = singleStale ? tr('운전 조건을 다시 계산한 뒤 저장하세요.', 'Run the updated conditions before saving.') : '';
   });
   if (node) {
-    node.classList.toggle('pending', stale);
+    node.classList.toggle('pending', singleStale);
     node.innerHTML = `<i></i>${escape(resultStatus())}`;
   }
+  const solving = state.busy || state.trainBusy;
   const led = document.querySelector('#ribbon-sim-led');
   if (led) {
-    led.classList.toggle('is-busy', state.busy);
-    led.classList.toggle('is-stale', !state.busy && stale);
-    led.innerHTML = `<i></i>${state.busy ? 'SOLVING…' : !stale ? 'CONVERGED' : state.result ? 'MODIFIED' : 'READY'}`;
+    led.classList.toggle('is-busy', solving);
+    led.classList.toggle('is-stale', !solving && pfdStale);
+    led.innerHTML = `<i></i>${solving ? 'SOLVING…' : !pfdStale ? 'CONVERGED' : (state.result || state.trainResult) ? 'MODIFIED' : 'READY'}`;
   }
+  const pfdTag = document.querySelector<HTMLElement>('#pfd-led-tag');
+  if (pfdTag) {
+    const pfdConverged = !solving && !pfdStale && !state.trainError;
+    const pfdColor = solving ? '#0f4c81' : pfdConverged ? '#16a34a' : '#d97706';
+    const pfdLabel = solving ? 'SOLVING' : pfdConverged ? 'CONVERGED' : state.trainError ? 'ERROR' : (state.result || state.trainResult) ? 'INPUT MODIFIED' : 'READY';
+    pfdTag.textContent = `● ${pfdLabel}`;
+    pfdTag.style.color = pfdColor;
+    pfdTag.style.borderColor = `${pfdColor}44`;
+    pfdTag.style.background = `${pfdColor}12`;
+  }
+  updateDesignSpecStatus();
 }
 
 function categoryLabel(category: string) {
@@ -813,7 +915,7 @@ function renderChartProfile() {
 }
 
 function _extractOperatingSnapshot() {
-  const p = (state.result?.parameters || state.params || {}) as Record<string, unknown>;
+  const p = ((!resultIsStale() && state.result?.parameters) ? state.result.parameters : state.params || {}) as Record<string, unknown>;
   const num = (keys: string[]): number | null => {
     for (const k of keys) {
       const raw = p[k];
@@ -869,31 +971,35 @@ function renderProcessFlowsheet() {
   const balance = state.result?.balance || {};
   const train = state.trainResult;
   const trainSummary = train?.summary;
-  const isMulti = state.trainUnits.length > 1 || (train && train.units?.length > 1);
-  const useTrain = Boolean(trainSummary) && state.trainUnits.length > 1;
+  const isMulti = state.trainUnits.length > 1;
+  const trainStale = isMulti && trainResultIsStale();
+  const singleStale = !isMulti && (!state.result || resultIsStale());
+  const useTrain = Boolean(trainSummary) && isMulti && !trainStale;
+  const useSingle = Boolean(state.result) && !isMulti && !singleStale;
 
   const displayInMass = useTrain
     ? trainSummary.total_inlet_mass_kg_h
-    : (balance.inlet_mass_kg_h ?? balance.wet_inlet_mass_kg_h ?? snap.feed);
+    : (useSingle ? (balance.inlet_mass_kg_h ?? balance.wet_inlet_mass_kg_h ?? snap.feed) : snap.feed);
   const displayOutMass = useTrain
     ? trainSummary.total_outlet_mass_kg_h
-    : (balance.outlet_mass_kg_h ?? balance.wet_outlet_mass_kg_h);
-  const displayYield = useTrain ? trainSummary.blended_primary_yield : pm?.value;
-  const displayUnit = (useTrain ? trainSummary.unit : pm?.unit) || 'wt%';
-  const displayMassErr = useTrain ? trainSummary.plant_mass_balance_error_pct : balance.mass_balance_error_pct;
-  const singleHmb = isMulti ? null : state.result?.hmb_analysis;
+    : (useSingle ? (balance.outlet_mass_kg_h ?? balance.wet_outlet_mass_kg_h) : null);
+  const displayYield = useTrain ? trainSummary.blended_primary_yield : (useSingle ? pm?.value : null);
+  const displayUnit = (useTrain ? trainSummary.unit : (trainSummary?.unit || pm?.unit)) || 'wt%';
+  const displayMassErr = useTrain ? trainSummary.plant_mass_balance_error_pct : (useSingle ? balance.mass_balance_error_pct : null);
+  const singleHmb = useSingle ? state.result?.hmb_analysis : null;
   const annualKt = useTrain ? trainSummary.annual_capacity_kt_yr : singleHmb?.product_capacity_kt_yr;
   const totalProdKgH = useTrain ? trainSummary.total_primary_product_kg_h : singleHmb?.product_rate_kg_h;
 
-  const converged = Boolean(state.result) && (!isMulti || useTrain) && !state.trainError
-    && !state.busy && !state.trainBusy && !resultIsStale();
+  const converged = isMulti
+    ? (useTrain && !state.trainError && !state.busy && !state.trainBusy)
+    : (useSingle && !state.trainError && !state.busy && !state.trainBusy);
   const ledColor = (state.busy || state.trainBusy) ? '#0f4c81' : converged ? '#16a34a' : '#d97706';
-  const ledLabel = (state.busy || state.trainBusy) ? 'SOLVING' : converged ? 'CONVERGED' : state.trainError ? 'ERROR' : state.result ? 'INPUT MODIFIED' : 'READY';
+  const ledLabel = (state.busy || state.trainBusy) ? 'SOLVING' : converged ? 'CONVERGED' : state.trainError ? 'ERROR' : (state.result || state.trainResult) ? 'INPUT MODIFIED' : 'READY';
 
   const equipImg = equipmentImageFor(rt);
   const onlineCount = state.trainUnits.filter(u => u.status === 'online').length;
   const standbyCount = state.trainUnits.length - onlineCount;
-  const unitResults: Json[] = (train && train.units && train.units.length === state.trainUnits.length) ? train.units : [];
+  const unitResults: Json[] = (useTrain && train && train.units && train.units.length === state.trainUnits.length) ? train.units : [];
 
   const selIdx = Math.min(state.selectedUnitIndex, state.trainUnits.length - 1);
   const selUnit = state.trainUnits[selIdx] || state.trainUnits[0];
@@ -908,17 +1014,17 @@ function renderProcessFlowsheet() {
 
   const renderUnitCard = (u: typeof state.trainUnits[number], idx: number) => {
     const ur = unitResults[idx];
-    const singleYield = (!isMulti && pm && finite(pm.value)) ? pm.value : null;
+    const singleYield = (useSingle && pm && finite(pm.value)) ? pm.value : null;
     const unitYield = u.status === 'standby' ? null : (ur && finite(ur.primary_yield) ? ur.primary_yield : singleYield);
     const unitTemp = ur && finite(ur.operating_temperature_c)
       ? ur.operating_temperature_c
-      : (snap.tOut !== null ? snap.tOut + u.temp_delta_c : null);
+      : (snap.tOut !== null && Number.isFinite(u.temp_delta_c) ? snap.tOut + u.temp_delta_c : snap.tOut);
     const stageGain = (state.trainTopology === 'series' && ur && finite(ur.stage_gain)) ? ur.stage_gain : null;
     const unitFeed = u.status === 'standby'
       ? 0
-      : (ur && finite(ur.feed_rate_kg_h) ? ur.feed_rate_kg_h : (!isMulti ? displayInMass : null));
+      : (ur && finite(ur.feed_rate_kg_h) ? ur.feed_rate_kg_h : (useSingle ? displayInMass : null));
     const isSel = idx === selIdx && state.trainUnits.length > 1;
-    const deltaStr = u.temp_delta_c !== 0 ? ` (${u.temp_delta_c > 0 ? '+' : ''}${u.temp_delta_c}°C)` : '';
+    const deltaStr = Number.isFinite(u.temp_delta_c) && u.temp_delta_c !== 0 ? ` (${u.temp_delta_c > 0 ? '+' : ''}${u.temp_delta_c}°C)` : '';
 
     return `
       <button type="button" class="pfd-unit-card ${u.status === 'standby' ? 'standby' : ''} ${isSel ? 'selected' : ''}" data-select-unit="${idx}" title="${escape(tr(`클릭해 ${u.tag} 개별 운전 조건 편집`, `Click to edit ${u.tag} operating conditions`))}">
@@ -971,7 +1077,7 @@ function renderProcessFlowsheet() {
         </div>
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
           <button type="button" class="button sm rg-pfd-btn" data-open-guide="${escape(rt)}" title="${tr('현재 반응기 및 앞뒤 설비 설명 보기', 'Explain active reactor and PFD skids')}">${icon('info')}${tr('반응기 · 설비 설명', 'Equipment Guide')}</button>
-          <span class="panel-tag" style="color:${ledColor};border-color:${ledColor}44;background:${ledColor}12">● ${ledLabel}</span>
+          <span class="panel-tag" id="pfd-led-tag" style="color:${ledColor};border-color:${ledColor}44;background:${ledColor}12">● ${ledLabel}</span>
         </div>
       </div>
 
@@ -1648,10 +1754,14 @@ function renderWorkbench() {
   const prod = state.recommendation?.product;
   const availMetrics = _availableMetrics();
   const snap = _extractOperatingSnapshot();
+  const isMulti = state.trainUnits.length > 1;
+  const useTrain = isMulti && Boolean(state.trainResult?.summary) && !trainResultIsStale();
   const pm = state.result?.primary_metric;
   const bal = state.result?.balance || {};
-  const inMass = bal.inlet_mass_kg_h ?? bal.wet_inlet_mass_kg_h ?? snap.feed;
-  const massErr = bal.mass_balance_error_pct;
+  const heroYield = useTrain ? state.trainResult!.summary.blended_primary_yield : (!resultIsStale() ? pm?.value : null);
+  const heroUnit = (useTrain ? state.trainResult!.summary.unit : pm?.unit) || 'wt%';
+  const inMass = useTrain ? state.trainResult!.summary.total_inlet_mass_kg_h : (bal.inlet_mass_kg_h ?? bal.wet_inlet_mass_kg_h ?? snap.feed);
+  const massErr = useTrain ? state.trainResult!.summary.plant_mass_balance_error_pct : (!resultIsStale() ? bal.mass_balance_error_pct : null);
   return `
     ${renderStepBar()}
     <header class="heading">
@@ -1661,15 +1771,15 @@ function renderWorkbench() {
         <p>${escape(productSummary(prod?.id, prod?.summary))}</p>
       </div>
       <div class="heading-actions">
-        <button class="button primary" id="heading-pin-scenario" ${!state.result || calculationBusy() ? 'disabled' : ''}>${tr('📌 시나리오 고정', '📌 Pin Scenario')}</button>
-        <button class="button" id="set-baseline" ${!state.result || calculationBusy() ? 'disabled' : ''}>${icon('compare')}${state.baseline ? tr('기준 결과 다시 저장', 'Update Baseline') : tr('현재 결과를 기준으로', 'Set as Baseline')}</button>
+        <button class="button primary" id="heading-pin-scenario" ${canPinScenario() ? '' : 'disabled'}>${tr('📌 시나리오 고정', '📌 Pin Scenario')}</button>
+        <button class="button" id="set-baseline" ${!state.result || resultIsStale() || calculationBusy() ? 'disabled' : ''}>${icon('compare')}${state.baseline ? tr('기준 결과 다시 저장', 'Update Baseline') : tr('현재 결과를 기준으로', 'Set as Baseline')}</button>
         <button class="button" id="export-result" ${!state.result ? 'disabled' : ''}>${icon('download')}${tr('결과 JSON 내보내기', 'Export JSON')}</button>
       </div>
     </header>
     <div class="telemetry-strip" aria-label="${tr('핵심 운전 텔레메트리', 'Live process telemetry')}">
       <div class="tel-cell is-hero">
-        <span>${tr('주 생성물 수율', 'Primary Yield')}</span>
-        <strong>${pm && finite(pm.value) ? fixed(pm.value, 2) : '—'}<small>${escape(pm?.unit || 'wt%')}</small></strong>
+        <span>${useTrain ? tr(`트레인 혼합 수율 (${state.trainUnits.length}기)`, `Blended Yield (${state.trainUnits.length}u)`) : tr('주 생성물 수율', 'Primary Yield')}</span>
+        <strong>${finite(heroYield) ? fixed(heroYield, 2) : '—'}<small>${escape(heroUnit)}</small></strong>
       </div>
       <div class="tel-cell">
         <span>${tr('반응 온도 (OUT)', 'Temp (OUT)')}</span>
@@ -1696,7 +1806,7 @@ function renderWorkbench() {
     ${renderLearnedEstimate()}
     ${renderScenarioBoard({
       scenarios: state.scenarios,
-      canPin: Boolean(state.result) && !calculationBusy(),
+      canPin: canPinScenario(),
       showCode: state.snippetMode,
       snippetPayload: _currentPredictPayload(),
       notice: state.scenarioNotice,
@@ -1714,6 +1824,7 @@ function renderWorkbench() {
       busy: state.designSpecBusy,
       error: state.designSpecError,
       result: state.designSpecResult,
+      stale: designSpecIsStale(),
       disabled: calculationBusy(),
     })}
     ${renderCaseStudyPanel({
@@ -1757,9 +1868,14 @@ function render() {
     'FLOWLAB · Chemical Process Simulation & Yield Workbench',
   );
   const activeProd = state.view === 'workbench' ? state.recommendation?.product : state.envData?.product;
-  const isSolved = state.view === 'workbench' && Boolean(state.result) && !state.busy && !resultIsStale();
-  const ledClass = state.busy ? 'is-busy' : isSolved ? '' : 'is-stale';
-  const ledText = state.busy ? 'SOLVING…' : isSolved ? 'CONVERGED' : state.result ? 'MODIFIED' : 'READY';
+  const solving = state.busy || state.trainBusy;
+  const isSolved = state.view === 'workbench' && !solving && (
+    state.trainUnits.length > 1
+      ? (Boolean(state.trainResult) && !trainResultIsStale() && !state.trainError)
+      : (Boolean(state.result) && !resultIsStale())
+  );
+  const ledClass = solving ? 'is-busy' : isSolved ? '' : 'is-stale';
+  const ledText = solving ? 'SOLVING…' : isSolved ? 'CONVERGED' : (state.result || state.trainResult) ? 'MODIFIED' : 'READY';
   const massErr = state.result?.balance?.mass_balance_error_pct;
   const activeRt = state.result?.reactor_type || state.activeSchema?.reactor_type || '';
 
@@ -2013,6 +2129,7 @@ function applyCandidateModel(candidate: CandidateModel, overrideParams?: Record<
   state.trainUnits = [{ tag: 'R-101A', status: 'online', temp_delta_c: 0, load_pct: 100 }];
   state.selectedUnitIndex = 0;
   state.trainResult = null;
+  state.trainResultSignature = '';
   state.trainError = '';
   state.quickMeasYield = '';
   state.quickMeasNotice = '';
@@ -2024,6 +2141,7 @@ function applyCandidateModel(candidate: CandidateModel, overrideParams?: Record<
   // Reset & initialize modern engineering suite defaults
   state.showAllSpecies = false;
   state.designSpecResult = null;
+  state.designSpecSignature = '';
   state.designSpecError = '';
   state.caseStudyResult = null;
   state.caseStudyError = '';
@@ -2056,10 +2174,46 @@ function applyCandidateModel(candidate: CandidateModel, overrideParams?: Record<
   state.caseStudyTargetMetric = '';
 }
 
+function foldSingleUnitOffsetsIntoParams() {
+  if (state.trainUnits.length !== 1 || !state.activeSchema) return;
+  const u0 = state.trainUnits[0];
+  const bounds = state.activeSchema.bounds || {};
+  const tempKey = ['cot_c', 'outlet_temperature_c', 'temperature_c'].find(
+    k => k in bounds && finite(Number(state.params[k])),
+  );
+  if (tempKey && Number.isFinite(u0.temp_delta_c) && u0.temp_delta_c !== 0) {
+    const b = bounds[tempKey];
+    const nextTemp = Number((Number(state.params[tempKey]) + u0.temp_delta_c).toFixed(4));
+    if (nextTemp >= b.min && nextTemp <= b.max) {
+      state.params[tempKey] = nextTemp;
+    }
+  }
+  const feedKey = ['feed_rate_kg_h', 'eo_feed_kg_h', 'initial_charge_kg', 'initial_eo_kg', 'initial_syngas_kg', 'initial_propane_kg']
+    .find(k => k in bounds && finite(Number(state.params[k])));
+  if (
+    feedKey
+    && state.trainTopology === 'parallel'
+    && state.trainFeedMode === 'per_unit_base'
+    && Number.isFinite(u0.load_pct)
+    && u0.load_pct > 0
+    && Math.abs(u0.load_pct - 100) > 1e-6
+  ) {
+    const b = bounds[feedKey];
+    const nextFeed = Number((Number(state.params[feedKey]) * (u0.load_pct / 100)).toFixed(4));
+    if (nextFeed >= b.min && nextFeed <= b.max) {
+      state.params[feedKey] = nextFeed;
+    }
+  }
+  u0.temp_delta_c = 0;
+  u0.load_pct = 100;
+  u0.status = 'online';
+}
+
 async function runPlantTrain() {
   if (calculationBusy() || !state.recommendation || !state.activeSchema) return;
   if (state.trainUnits.length <= 1) {
     state.trainResult = null;
+    state.trainResultSignature = '';
     state.trainError = '';
     render();
     return;
@@ -2090,7 +2244,9 @@ async function runPlantTrain() {
       return;
     }
   }
+  const sig = trainSignature();
   state.trainResult = null;
+  state.trainResultSignature = '';
   state.trainBusy = true;
   state.trainError = '';
   render();
@@ -2112,6 +2268,7 @@ async function runPlantTrain() {
       body.composition = Object.entries(state.composition).map(([species, weight_pct]) => ({ species, weight_pct }));
     }
     state.trainResult = await request('/api/platform/plant-train', body);
+    state.trainResultSignature = sig;
   } catch (err) {
     state.trainError = err instanceof Error ? err.message : String(err);
   } finally {
@@ -2127,8 +2284,12 @@ function applyTrainPreset(preset: string) {
     state.trainUnits = [{ tag: 'R-101A', status: 'online', temp_delta_c: 0, load_pct: 100 }];
     state.selectedUnitIndex = 0;
     state.trainResult = null;
+    state.trainResultSignature = '';
     state.trainError = '';
     render();
+    if (!state.result || resultIsStale()) {
+      void runPrediction();
+    }
     return;
   }
   if (preset === 'parallel4') {
@@ -2160,6 +2321,7 @@ function applyTrainPreset(preset: string) {
     state.selectedUnitIndex = 0;
   }
   state.trainResult = null;
+  state.trainResultSignature = '';
   render();
   void runPlantTrain();
 }
@@ -2174,7 +2336,11 @@ async function runPrediction() {
       return;
     }
   }
+  if (resultIsStale()) {
+    clearQuickMeasurementDraft();
+  }
   state.trainResult = null;
+  state.trainResultSignature = '';
   state.busy = true;
   state.error = '';
   state.launcherError = '';
@@ -2534,6 +2700,36 @@ function sanitizeStoredScenario(raw: unknown): PinnedScenario | null {
     if (typeof v === 'number' && Number.isFinite(v)) composition[k] = v;
   }
   const rawCalVer = optNum('calibrated_version');
+  let train: PinnedTrainMeta | null = null;
+  if (r.train && typeof r.train === 'object' && !Array.isArray(r.train)) {
+    const trObj = r.train as Record<string, unknown>;
+    const topo = trObj.topology === 'series' ? 'series' : trObj.topology === 'parallel' ? 'parallel' : null;
+    const mode = trObj.feed_scaling_mode === 'split_total' ? 'split_total' : trObj.feed_scaling_mode === 'per_unit_base' ? 'per_unit_base' : null;
+    const rawUnits = Array.isArray(trObj.units) ? trObj.units : [];
+    const units = rawUnits
+      .map(u => {
+        if (!u || typeof u !== 'object' || Array.isArray(u)) return null;
+        const uo = u as Record<string, unknown>;
+        const tag = typeof uo.tag === 'string' && uo.tag.trim() ? uo.tag.trim() : '';
+        const status = uo.status === 'standby' ? 'standby' as const : uo.status === 'online' ? 'online' as const : null;
+        const temp_delta_c = typeof uo.temp_delta_c === 'number' && Number.isFinite(uo.temp_delta_c) ? uo.temp_delta_c : null;
+        const load_pct = typeof uo.load_pct === 'number' && Number.isFinite(uo.load_pct) ? uo.load_pct : null;
+        if (!tag || !status || temp_delta_c === null || load_pct === null) return null;
+        return { tag, status, temp_delta_c, load_pct };
+      })
+      .filter((u): u is PinnedTrainMeta['units'][number] => u !== null);
+    if (topo && mode && units.length > 1) {
+      const online = units.filter(u => u.status === 'online').length;
+      train = {
+        topology: topo,
+        feed_scaling_mode: mode,
+        total_units: units.length,
+        online_units: online,
+        standby_units: units.length - online,
+        units,
+      };
+    }
+  }
   return {
     id,
     label,
@@ -2563,6 +2759,7 @@ function sanitizeStoredScenario(raw: unknown): PinnedScenario | null {
     heat_duty_method: str('heat_duty_method'),
     calibrated_value: optNum('calibrated_value'),
     calibrated_version: rawCalVer !== null ? Math.trunc(rawCalVer) : null,
+    train,
   };
 }
 
@@ -2593,56 +2790,127 @@ function saveScenariosToStorage() {
 }
 
 function pinCurrentScenario() {
-  if (state.view !== 'workbench' || !state.result || !state.recommendation || !state.activeSchema || calculationBusy() || resultIsStale()) {
+  if (state.view !== 'workbench' || !state.recommendation || !state.activeSchema || !canPinScenario()) {
     render();
     return;
   }
   const prod = state.recommendation.product;
-  const hmb = state.result.hmb_analysis || {};
-  const pm = state.result.primary_metric || {};
-  const est = state.result.learned_estimate;
-  const convKey = Object.keys(state.result.metrics || {}).find(k => k.includes('conversion') && finite(state.result?.metrics[k]));
+  const isTrainSnap = state.trainUnits.length > 1 && Boolean(state.trainResult?.summary) && !trainResultIsStale();
   const nextIdx = state.scenarios.length + 1;
-  // Snapshot inputs and outputs from the same successful solver response.
-  const { parameters, composition } = state.result;
-  const keyTemp = parameters.cot_c ?? parameters.outlet_temperature_c ?? parameters.temperature_c;
-  const keyP = parameters.pressure_bar;
-  const autoTag = [
-    `Case ${String.fromCharCode(64 + Math.min(nextIdx, 26))}`,
-    keyTemp !== undefined ? `${keyTemp}°C` : '',
-    keyP !== undefined ? `${keyP}bar` : '',
-  ].filter(Boolean).join(' · ');
 
-  const snap: PinnedScenario = {
-    id: `sc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-    label: autoTag,
-    pinned_at: new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }),
-    product_id: prod.id,
-    product_name_ko: prod.name_ko,
-    product_name_en: prod.name_en,
-    formula: prod.formula,
-    model_id: state.activeModelId,
-    model_short_name: state.activeSchema.short_name,
-    reactor_type: state.result.reactor_type || state.activeSchema.reactor_type || 'PFR',
-    parameters: { ...parameters },
-    composition: { ...composition },
-    primary_key: String(pm.key || ''),
-    primary_label: String(pm.label || ''),
-    primary_value: Number(pm.value || 0),
-    primary_unit: String(pm.unit || 'wt%'),
-    conversion_value: convKey ? Number(state.result.metrics[convKey]) : null,
-    conversion_label: convKey || '',
-    heat_duty_mw: finite(hmb.heat_duty_mw) ? hmb.heat_duty_mw : null,
-    heat_duty_mj_batch: finite(hmb.heat_duty_mj_batch) ? hmb.heat_duty_mj_batch : null,
-    is_batch: Boolean(hmb.is_batch),
-    specific_gj_per_t: finite(hmb.specific_heat_duty_gj_per_t) ? hmb.specific_heat_duty_gj_per_t : null,
-    feed_to_product_t_per_t: finite(hmb.feed_to_product_t_per_t) ? hmb.feed_to_product_t_per_t : null,
-    annual_kt_yr: finite(hmb.product_capacity_kt_yr) ? hmb.product_capacity_kt_yr : null,
-    direct_co2_kg_per_t: finite(hmb.direct_co2_kg_per_t_product) ? hmb.direct_co2_kg_per_t_product : null,
-    heat_duty_method: String(hmb.heat_duty_method || ''),
-    calibrated_value: est?.status === 'applied' && finite(est.calibrated_value) ? est.calibrated_value : null,
-    calibrated_version: est?.status === 'applied' ? Number(est.version || 0) : null,
-  };
+  let snap: PinnedScenario;
+  if (isTrainSnap) {
+    const trRes = state.trainResult!;
+    const trSum = trRes.summary || {};
+    const trPm = trRes.primary_metric || state.result?.primary_metric || {};
+    const parameters = { ...state.params };
+    const composition = { ...state.composition };
+    const keyTemp = parameters.cot_c ?? parameters.outlet_temperature_c ?? parameters.temperature_c;
+    const keyP = parameters.pressure_bar;
+    const trainBadge = `${state.trainUnits.length}${tr('기', 'u')} ${state.trainTopology === 'series' ? tr('직렬', 'Series') : tr('병렬', 'Parallel')}`;
+    const autoTag = [
+      `Case ${String.fromCharCode(64 + Math.min(nextIdx, 26))}`,
+      keyTemp !== undefined ? `${keyTemp}°C` : '',
+      keyP !== undefined ? `${keyP}bar` : '',
+      trainBadge,
+    ].filter(Boolean).join(' · ');
+
+    const trainMeta: PinnedTrainMeta = {
+      topology: state.trainTopology,
+      feed_scaling_mode: state.trainFeedMode,
+      total_units: state.trainUnits.length,
+      online_units: Number(trSum.online_units ?? state.trainUnits.filter(u => u.status === 'online').length),
+      standby_units: Number(trSum.standby_units ?? state.trainUnits.filter(u => u.status === 'standby').length),
+      units: state.trainUnits.map(u => ({
+        tag: u.tag,
+        status: u.status,
+        temp_delta_c: u.temp_delta_c,
+        load_pct: u.load_pct,
+      })),
+    };
+
+    snap = {
+      id: `sc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      label: autoTag,
+      pinned_at: new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }),
+      product_id: prod.id,
+      product_name_ko: prod.name_ko,
+      product_name_en: prod.name_en,
+      formula: prod.formula,
+      model_id: state.activeModelId,
+      model_short_name: state.activeSchema.short_name,
+      reactor_type: trRes.reactor_type || state.activeSchema.reactor_type || 'PFR',
+      parameters,
+      composition,
+      primary_key: String(trPm.key || ''),
+      primary_label: String(trPm.label || ''),
+      primary_value: Number(trSum.blended_primary_yield ?? trPm.value ?? 0),
+      primary_unit: String(trSum.unit || trPm.unit || 'wt%'),
+      conversion_value: finite(trSum.blended_conversion_pct) ? trSum.blended_conversion_pct : null,
+      conversion_label: String(trSum.conversion_label || ''),
+      heat_duty_mw: finite(trSum.heat_duty_mw) ? trSum.heat_duty_mw : null,
+      heat_duty_mj_batch: finite(trSum.heat_duty_mj_batch) ? trSum.heat_duty_mj_batch : null,
+      is_batch: Boolean(trSum.is_batch),
+      specific_gj_per_t: finite(trSum.specific_heat_duty_gj_per_t) ? trSum.specific_heat_duty_gj_per_t : null,
+      feed_to_product_t_per_t: finite(trSum.feed_to_product_t_per_t) ? trSum.feed_to_product_t_per_t : null,
+      annual_kt_yr: finite(trSum.annual_capacity_kt_yr) ? trSum.annual_capacity_kt_yr : null,
+      direct_co2_kg_per_t: finite(trSum.direct_co2_kg_per_t_product) ? trSum.direct_co2_kg_per_t_product : null,
+      heat_duty_method: String(trSum.heat_duty_method || ''),
+      calibrated_value: finite(trSum.blended_calibrated_yield) ? trSum.blended_calibrated_yield : null,
+      calibrated_version: null,
+      train: trainMeta,
+    };
+  } else {
+    if (!state.result) {
+      render();
+      return;
+    }
+    const hmb = state.result.hmb_analysis || {};
+    const pm = state.result.primary_metric || {};
+    const est = state.result.learned_estimate;
+    const convKey = Object.keys(state.result.metrics || {}).find(k => k.includes('conversion') && finite(state.result?.metrics[k]));
+    // Snapshot inputs and outputs from the same successful solver response.
+    const { parameters, composition } = state.result;
+    const keyTemp = parameters.cot_c ?? parameters.outlet_temperature_c ?? parameters.temperature_c;
+    const keyP = parameters.pressure_bar;
+    const autoTag = [
+      `Case ${String.fromCharCode(64 + Math.min(nextIdx, 26))}`,
+      keyTemp !== undefined ? `${keyTemp}°C` : '',
+      keyP !== undefined ? `${keyP}bar` : '',
+    ].filter(Boolean).join(' · ');
+
+    snap = {
+      id: `sc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      label: autoTag,
+      pinned_at: new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }),
+      product_id: prod.id,
+      product_name_ko: prod.name_ko,
+      product_name_en: prod.name_en,
+      formula: prod.formula,
+      model_id: state.activeModelId,
+      model_short_name: state.activeSchema.short_name,
+      reactor_type: state.result.reactor_type || state.activeSchema.reactor_type || 'PFR',
+      parameters: { ...parameters },
+      composition: { ...composition },
+      primary_key: String(pm.key || ''),
+      primary_label: String(pm.label || ''),
+      primary_value: Number(pm.value || 0),
+      primary_unit: String(pm.unit || 'wt%'),
+      conversion_value: convKey ? Number(state.result.metrics[convKey]) : null,
+      conversion_label: convKey || '',
+      heat_duty_mw: finite(hmb.heat_duty_mw) ? hmb.heat_duty_mw : null,
+      heat_duty_mj_batch: finite(hmb.heat_duty_mj_batch) ? hmb.heat_duty_mj_batch : null,
+      is_batch: Boolean(hmb.is_batch),
+      specific_gj_per_t: finite(hmb.specific_heat_duty_gj_per_t) ? hmb.specific_heat_duty_gj_per_t : null,
+      feed_to_product_t_per_t: finite(hmb.feed_to_product_t_per_t) ? hmb.feed_to_product_t_per_t : null,
+      annual_kt_yr: finite(hmb.product_capacity_kt_yr) ? hmb.product_capacity_kt_yr : null,
+      direct_co2_kg_per_t: finite(hmb.direct_co2_kg_per_t_product) ? hmb.direct_co2_kg_per_t_product : null,
+      heat_duty_method: String(hmb.heat_duty_method || ''),
+      calibrated_value: est?.status === 'applied' && finite(est.calibrated_value) ? est.calibrated_value : null,
+      calibrated_version: est?.status === 'applied' ? Number(est.version || 0) : null,
+      train: null,
+    };
+  }
 
   if (state.scenarios.length >= 4) {
     state.scenarios = [state.scenarios[0], ...state.scenarios.slice(2), snap];
@@ -2681,7 +2949,9 @@ async function runDesignSpec() {
   const tol = Number(state.designSpecTol || '0.05');
   const minB = state.designSpecMin.trim() ? Number(state.designSpecMin) : null;
   const maxB = state.designSpecMax.trim() ? Number(state.designSpecMax) : null;
+  const sig = currentDesignSpecSignature();
   state.designSpecResult = null;
+  state.designSpecSignature = '';
   state.designSpecBusy = true;
   state.designSpecError = '';
   render();
@@ -2696,6 +2966,7 @@ async function runDesignSpec() {
       tolerance: Number.isFinite(tol) && tol > 0 ? tol : 0.05,
     };
     state.designSpecResult = await request('/api/platform/design-spec', body);
+    state.designSpecSignature = sig;
   } catch (err) {
     state.designSpecError = err instanceof Error ? err.message : String(err);
   } finally {
@@ -2983,16 +3254,36 @@ function bind() {
   document.querySelectorAll<HTMLButtonElement>('[data-sc-load]').forEach(btn => btn.addEventListener('click', () => {
     const sc = state.scenarios.find(s => s.id === btn.dataset.scLoad);
     if (sc && !calculationBusy()) {
-      void selectEnvironmentAndModel(sc.product_id, sc.reactor_type, state.preference, sc.model_id, sc.parameters, sc.composition);
+      const savedTrain = sc.train && sc.train.units.length > 1 ? sc.train : null;
+      void selectEnvironmentAndModel(
+        sc.product_id,
+        sc.reactor_type,
+        state.preference,
+        sc.model_id,
+        sc.parameters,
+        sc.composition,
+        savedTrain
+          ? () => {
+              state.trainTopology = savedTrain.topology;
+              state.trainFeedMode = savedTrain.feed_scaling_mode;
+              state.trainUnits = savedTrain.units.map(u => ({ ...u }));
+              state.selectedUnitIndex = 0;
+              state.trainResult = null;
+              state.trainResultSignature = '';
+            }
+          : undefined,
+      );
     }
   }));
 
   // Design Spec / ADJUST events
   document.querySelector<HTMLSelectElement>('#ds-target-metric')?.addEventListener('change', e => {
     state.designSpecTargetMetric = (e.target as HTMLSelectElement).value;
+    updateDesignSpecStatus();
   });
   document.querySelector<HTMLInputElement>('#ds-target-value')?.addEventListener('input', e => {
     state.designSpecTargetValue = (e.target as HTMLInputElement).value;
+    updateDesignSpecStatus();
   });
   document.querySelector<HTMLSelectElement>('#ds-manip-var')?.addEventListener('change', e => {
     state.designSpecManipVar = (e.target as HTMLSelectElement).value;
@@ -3005,15 +3296,19 @@ function bind() {
       if (minEl) minEl.value = state.designSpecMin;
       if (maxEl) maxEl.value = state.designSpecMax;
     }
+    updateDesignSpecStatus();
   });
   document.querySelector<HTMLInputElement>('#ds-min-bound')?.addEventListener('input', e => {
     state.designSpecMin = (e.target as HTMLInputElement).value;
+    updateDesignSpecStatus();
   });
   document.querySelector<HTMLInputElement>('#ds-max-bound')?.addEventListener('input', e => {
     state.designSpecMax = (e.target as HTMLInputElement).value;
+    updateDesignSpecStatus();
   });
   document.querySelector<HTMLInputElement>('#ds-tolerance')?.addEventListener('input', e => {
     state.designSpecTol = (e.target as HTMLInputElement).value;
+    updateDesignSpecStatus();
   });
   document.querySelector('#design-spec-form')?.addEventListener('submit', e => {
     e.preventDefault();
@@ -3028,8 +3323,9 @@ function bind() {
   });
   document.querySelector('#ds-apply-btn')?.addEventListener('click', () => {
     const solParams = state.designSpecResult?.prediction?.parameters;
-    if (solParams && !calculationBusy()) {
+    if (solParams && !calculationBusy() && !designSpecIsStale() && state.designSpecResult?.status === 'converged') {
       state.params = { ...solParams };
+      clearQuickMeasurementDraft();
       syncActiveToolVariables();
       render();
       void runPrediction();
@@ -3085,6 +3381,7 @@ function bind() {
     const optParams = state.caseStudyResult?.optimal_cell?.parameters;
     if (optParams && !calculationBusy()) {
       state.params = { ...optParams };
+      clearQuickMeasurementDraft();
       syncActiveToolVariables();
       render();
       void runPrediction();
@@ -3097,6 +3394,7 @@ function bind() {
     const cell = state.caseStudyResult?.matrix?.[yi]?.[xi];
     if (cell?.parameters && !calculationBusy()) {
       state.params = { ...cell.parameters };
+      clearQuickMeasurementDraft();
       syncActiveToolVariables();
       render();
       void runPrediction();
@@ -3178,6 +3476,7 @@ function bind() {
       state.trainUnits.push({ tag: _defaultUnitTag(1, 'series'), status: 'online', temp_delta_c: 0, load_pct: 100 });
     }
     state.trainResult = null;
+    state.trainResultSignature = '';
     render();
     if (state.trainUnits.length > 1) void runPlantTrain();
   }));
@@ -3190,6 +3489,7 @@ function bind() {
     ];
     state.selectedUnitIndex = idx;
     state.trainResult = null;
+    state.trainResultSignature = '';
     render();
     void runPlantTrain();
   });
@@ -3201,12 +3501,26 @@ function bind() {
     }
     state.selectedUnitIndex = Math.min(state.selectedUnitIndex, state.trainUnits.length - 1);
     state.trainResult = null;
+    state.trainResultSignature = '';
+    if (state.trainUnits.length === 1) {
+      const prevSig = inputSignature(state.params, state.composition);
+      foldSingleUnitOffsetsIntoParams();
+      if (inputSignature(state.params, state.composition) !== prevSig) {
+        clearQuickMeasurementDraft();
+      }
+      render();
+      if (!state.result || resultIsStale()) {
+        void runPrediction();
+      }
+      return;
+    }
     render();
-    if (state.trainUnits.length > 1) void runPlantTrain();
+    void runPlantTrain();
   });
   document.querySelector<HTMLSelectElement>('#train-feed-mode')?.addEventListener('change', e => {
     state.trainFeedMode = (e.target as HTMLSelectElement).value as 'per_unit_base' | 'split_total';
     state.trainResult = null;
+    state.trainResultSignature = '';
     render();
     if (state.trainUnits.length > 1) void runPlantTrain();
   });
@@ -3230,21 +3544,34 @@ function bind() {
   }));
   document.querySelector<HTMLInputElement>('#unit-tag-input')?.addEventListener('input', e => {
     const u = state.trainUnits[state.selectedUnitIndex];
-    if (u) u.tag = (e.target as HTMLInputElement).value;
+    if (u) {
+      u.tag = (e.target as HTMLInputElement).value;
+      updateResultStatus();
+    }
   });
   document.querySelector<HTMLSelectElement>('#unit-status-select')?.addEventListener('change', e => {
     const u = state.trainUnits[state.selectedUnitIndex];
-    if (u) u.status = (e.target as HTMLSelectElement).value as 'online' | 'standby';
+    if (u) {
+      u.status = (e.target as HTMLSelectElement).value as 'online' | 'standby';
+      state.trainError = '';
+      render();
+    }
   });
   document.querySelector<HTMLInputElement>('#unit-temp-delta')?.addEventListener('input', e => {
     const u = state.trainUnits[state.selectedUnitIndex];
     const raw = (e.target as HTMLInputElement).value.trim();
-    if (u) u.temp_delta_c = raw === '' ? Number.NaN : Number(raw);
+    if (u) {
+      u.temp_delta_c = raw === '' ? Number.NaN : Number(raw);
+      updateResultStatus();
+    }
   });
   document.querySelector<HTMLInputElement>('#unit-load-pct')?.addEventListener('input', e => {
     const u = state.trainUnits[state.selectedUnitIndex];
     const raw = (e.target as HTMLInputElement).value.trim();
-    if (u) u.load_pct = raw === '' ? Number.NaN : Number(raw);
+    if (u) {
+      u.load_pct = raw === '' ? Number.NaN : Number(raw);
+      updateResultStatus();
+    }
   });
   document.querySelector('#unit-apply-run-btn')?.addEventListener('click', () => {
     void runPlantTrain();
@@ -3312,7 +3639,7 @@ function bind() {
     if (act.type === 'open_environment' && act.product_id) {
       void openEnvironmentStep(act.product_id);
     } else if (act.type === 'open_workbench' && act.product_id) {
-      void selectEnvironmentAndModel(act.product_id, act.reactor_type, state.preference, act.model_id, act.parameters).then(() => {
+      void selectEnvironmentAndModel(act.product_id, act.reactor_type, state.preference, act.model_id, act.parameters, act.composition).then(() => {
         if (act.scroll_target) {
           window.setTimeout(() => document.querySelector(act.scroll_target)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150);
         }
@@ -3390,6 +3717,7 @@ function bind() {
   document.querySelectorAll<HTMLInputElement | HTMLSelectElement>('[data-param]').forEach(input => input.addEventListener(input instanceof HTMLSelectElement ? 'change' : 'input', () => {
     const key = input.dataset.param!;
     state.params[key] = input instanceof HTMLSelectElement || !input.value ? input.value : Number(input.value);
+    clearQuickMeasurementDraft();
     if (key === 'reactor_basis') {
       syncActiveToolVariables();
       render();
@@ -3399,6 +3727,7 @@ function bind() {
   }));
   document.querySelectorAll<HTMLInputElement>('[data-species]').forEach(input => input.addEventListener('input', () => {
     state.composition[input.dataset.species!] = Number(input.value);
+    clearQuickMeasurementDraft();
     const total = Object.values(state.composition).reduce((sum, val) => sum + Number(val || 0), 0);
     const totalNode = document.querySelector('#composition-total');
     if (totalNode) {
