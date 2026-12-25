@@ -3,7 +3,7 @@ import { getPrefs, productLabelById, tr, tx } from './i18n';
 
 type Json = Record<string, any>;
 type LibraryRecord = { id: string; kind: string; label?: string; created_at?: string; training_eligible?: boolean; source?: string | Json; group_id?: string | null; payload?: Json; provenance?: Json };
-export type LibraryHooks = { onLoadCase?: (payload: Json) => void; onChange?: () => void };
+export type LibraryHooks = { onLoadCase?: (payload: Json) => boolean | Promise<boolean> | void; onChange?: () => void };
 
 const kindLabel = (k: string) => ({
   simulation: tr('공정 계산', 'Simulation'),
@@ -19,18 +19,21 @@ const productLabels: Record<string, string> = {
 };
 const state = {
   summary: null as Json | null, learning: null as Json | null, records: [] as LibraryRecord[], models: [] as Json[],
+  filteredTotal: null as number | null,
   kind: '', productFilter: '', offset: 0, selectedId: '', busy: false, loading: false, loaded: false, error: '', notice: '',
   fileName: '', fileText: '', restoreName: '', restoreText: '', hooks: {} as LibraryHooks,
 };
 let timer: ReturnType<typeof window.setTimeout> | undefined;
 let refreshInFlight: Promise<void> | null = null;
+let refreshQueued = false;
+let refreshVersion = 0;
 
 const escape = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]!));
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 const value = (input: unknown, digits = 3) => finite(input) ? input.toLocaleString('en-US', { maximumFractionDigits: digits }) : '—';
 const object = (input: unknown): Json => typeof input === 'object' && input !== null && !Array.isArray(input) ? input as Json : {};
 
-async function request(path: string, method = 'GET', body?: unknown): Promise<any> {
+async function requestWithMeta(path: string, method = 'GET', body?: unknown): Promise<{ data: any; headers: Headers }> {
   const controller = new AbortController();
   const isSlow = path.includes('/import') || path.includes('/restore');
   const timeout = window.setTimeout(() => controller.abort(), isSlow ? 260000 : 30000);
@@ -40,11 +43,15 @@ async function request(path: string, method = 'GET', body?: unknown): Promise<an
       body: body === undefined ? undefined : JSON.stringify(body) });
     const data = await response.json();
     if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail || data.message || `Request failed (${response.status})`));
-    return data;
+    return { data, headers: response.headers };
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') throw new Error(tr('자료 라이브러리 응답 시간이 초과됐습니다. 기존 자료와 선택한 파일은 유지됩니다.', 'Data library request timed out. Existing records and selected files are preserved.'));
     throw error;
   } finally { window.clearTimeout(timeout); }
+}
+
+async function request(path: string, method = 'GET', body?: unknown): Promise<any> {
+  return (await requestWithMeta(path, method, body)).data;
 }
 
 function running() {
@@ -148,7 +155,9 @@ function modelRegistry() {
 }
 
 function pagination() {
-  const total = state.kind ? state.summary?.counts?.[state.kind] : state.summary?.total;
+  const total = state.productFilter
+    ? state.filteredTotal
+    : (finite(state.filteredTotal) ? state.filteredTotal : (state.kind ? state.summary?.counts?.[state.kind] : state.summary?.total));
   const more = finite(total) ? state.offset + state.records.length < total : state.records.length === 100;
   return `<div class="library-pagination"><span>${state.records.length ? `${state.offset + 1}–${state.offset + state.records.length}` : '0'}${tr('건 표시', ' shown')}${finite(total) ? tr(` / 총 ${value(total, 0)}건`, ` / ${value(total, 0)} total`) : ''}</span><div><button class="button" id="library-prev" type="button" ${state.loading || state.offset === 0 ? 'disabled' : ''}>${tr('이전100건', 'Prev 100')}</button><button class="button" id="library-next" type="button" ${state.loading || !more ? 'disabled' : ''}>${tr('다음100건', 'Next 100')}</button></div></div>`;
 }
@@ -180,8 +189,12 @@ function schedulePoll() {
   if (running()) timer = window.setTimeout(() => { timer = undefined; void refreshLibrary(); }, 3000);
 }
 
-export function refreshLibrary(): Promise<void> {
-  if (refreshInFlight) return refreshInFlight;
+export function refreshLibrary(force = false): Promise<void> {
+  if (refreshInFlight && !force) {
+    refreshQueued = true;
+    return refreshInFlight;
+  }
+  const version = ++refreshVersion;
   state.loading = true;
   repaint();
   const params = new URLSearchParams({ limit: '100', offset: String(state.offset) });
@@ -189,14 +202,22 @@ export function refreshLibrary(): Promise<void> {
   if (state.productFilter) params.set('product_id', state.productFilter);
   const operation = (async () => {
     const results = await Promise.allSettled([
-      request('/api/library/summary'), request(`/api/library/records?${params.toString()}`), request('/api/learning/status'), request('/api/learning/models'),
+      request('/api/library/summary'),
+      requestWithMeta(`/api/library/records?${params.toString()}`),
+      request('/api/learning/status'),
+      request('/api/learning/models'),
     ]);
+    // Discard stale responses if a mutation or newer refresh superseded this fetch.
+    if (version !== refreshVersion) return;
     const failures: string[] = [];
     if (results[0].status === 'fulfilled') state.summary = results[0].value;
     else failures.push(results[0].reason instanceof Error ? results[0].reason.message : tr('자료 요약을 읽지 못했습니다.', 'Failed to load library summary.'));
     if (results[1].status === 'fulfilled') {
-      const data = results[1].value;
+      const { data, headers } = results[1].value;
       state.records = Array.isArray(data) ? data : Array.isArray(data.records) ? data.records : [];
+      const headerTotal = headers.get('x-total-count');
+      const parsedTotal = headerTotal !== null && headerTotal.trim() !== '' ? Number(headerTotal) : Number.NaN;
+      state.filteredTotal = Number.isFinite(parsedTotal) && parsedTotal >= 0 ? parsedTotal : null;
       state.loaded = true;
     } else failures.push(results[1].reason instanceof Error ? results[1].reason.message : tr('자료 목록을 읽지 못했습니다.', 'Failed to load library records.'));
     if (results[2].status === 'fulfilled') state.learning = results[2].value;
@@ -208,8 +229,17 @@ export function refreshLibrary(): Promise<void> {
     repaint();
     schedulePoll();
   })();
-  refreshInFlight = operation.finally(() => { refreshInFlight = null; });
-  return refreshInFlight;
+  const tracked = operation.finally(() => {
+    if (refreshInFlight === tracked) {
+      refreshInFlight = null;
+      if (refreshQueued) {
+        refreshQueued = false;
+        void refreshLibrary();
+      }
+    }
+  });
+  refreshInFlight = tracked;
+  return tracked;
 }
 
 function downloadTemplate() {
@@ -259,10 +289,12 @@ async function perform(action: () => Promise<any>, success: (result: Json) => st
   if (state.busy) return;
   state.busy = true; state.error = ''; state.notice = ''; repaint();
   try {
+    // Invalidate any pre-mutation GET so it can never revert the UI after action() succeeds.
+    refreshVersion += 1;
     const result = await action();
     state.notice = success(result);
     state.hooks.onChange?.();
-    await refreshLibrary();
+    await refreshLibrary(true);
   } catch (error) { state.error = error instanceof Error ? error.message : String(error); }
   finally { state.busy = false; repaint(); }
 }
@@ -359,10 +391,27 @@ export function bindLibrarySection(hooks: LibraryHooks = {}) {
       const payload = structuredClone(record.payload);
       if (!payload.product_id && record.provenance?.product_id) payload.product_id = record.provenance.product_id;
       if (!payload.model_id && record.provenance?.model_id) payload.model_id = record.provenance.model_id;
-      state.hooks.onLoadCase?.(payload);
-      state.notice = tr('보존한 조건을 운전 조건 입력에 불러왔습니다. 새 수율은 계산을 실행해 확인하세요.', 'Loaded saved conditions into inputs. Run the model to compute updated yields.');
-      repaint();
-      document.querySelector('#conditions')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      const accepted = state.hooks.onLoadCase?.(payload);
+      if (accepted === false) {
+        state.notice = '';
+        repaint();
+        return;
+      }
+      const finish = (ok: boolean | void) => {
+        if (ok === false) {
+          state.notice = '';
+          repaint();
+          return;
+        }
+        state.notice = tr('보존한 조건을 운전 조건 입력에 불러왔습니다. 새 수율은 계산을 실행해 확인하세요.', 'Loaded saved conditions into inputs. Run the model to compute updated yields.');
+        repaint();
+        document.querySelector('#conditions')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      };
+      if (accepted && typeof (accepted as Promise<boolean>).then === 'function') {
+        void (accepted as Promise<boolean>).then(finish);
+      } else {
+        finish(accepted as boolean | void);
+      }
     }
   }));
   schedulePoll();

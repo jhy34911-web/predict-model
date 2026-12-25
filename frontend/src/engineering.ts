@@ -58,7 +58,12 @@ export function downloadCsv(
   rows: (string | number | null | undefined)[][],
 ): void {
   const quote = (cell: string | number | null | undefined) => {
-    const s = cell === null || cell === undefined ? '' : String(cell);
+    if (cell === null || cell === undefined) return '';
+    let s = String(cell);
+    // Neutralize spreadsheet formula triggers on string cells while leaving numeric values (including negatives) intact.
+    if (typeof cell === 'string' && /^(?:[=@\t\r]|[+-](?!\s*\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$))/.test(s)) {
+      s = `'${s}`;
+    }
     return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   // UTF-8 BOM guarantees Korean characters open cleanly in Microsoft Excel without mojibake.
@@ -745,7 +750,7 @@ export function renderScenarioBoard(opts: {
                 </tr>
                 <tr>
                   <td><strong>${tr('지속 학습 보정값', 'Calibrated Estimate', lang)}</strong></td>
-                  ${scenarios.map(s => `<td class="num-col">${fin(s.calibrated_value) ? `<span style="color:var(--ok);font-weight:600">${fmt(s.calibrated_value)} ${esc(s.primary_unit)}</span> <small>(v${s.calibrated_version})</small>` : `<small style="color:var(--muted)">${tr('물리 기본값', 'Physics baseline', lang)}</small>`}</td>`).join('')}
+                  ${scenarios.map(s => `<td class="num-col">${fin(s.calibrated_value) ? `<span style="color:var(--ok);font-weight:600">${fmt(s.calibrated_value)} ${esc(s.primary_unit)}</span>${s.calibrated_version !== null && s.calibrated_version !== undefined ? ` <small>(v${esc(s.calibrated_version)})</small>` : ''}` : `<small style="color:var(--muted)">${tr('물리 기본값', 'Physics baseline', lang)}</small>`}</td>`).join('')}
                 </tr>
                 <tr>
                   <td><strong>${tr('전환율', 'Conversion', lang)}</strong></td>

@@ -175,6 +175,7 @@ def validate_process_measurement(row):
         raise ValueError(f"지원하지 않는 product_id입니다: {product_id}")
     model_id = _text(row.get("model_id"), "model_id", 128)
     target = measurement_target(product_id, model_id)
+    from .process_models import get_model
     parameters = row.get("parameters")
     if not isinstance(parameters, dict) or not parameters:
         raise ValueError("실제 운전 parameters를 명시해야 합니다.")
@@ -183,6 +184,46 @@ def validate_process_measurement(row):
     if not isinstance(composition, dict):
         raise ValueError("composition은 객체여야 합니다.")
     _json(composition)
+
+    model = get_model(model_id)
+    schema = model.schema(product_id=product_id)
+    bounds = schema.get("bounds") or {}
+    defaults = schema.get("defaults") or {}
+    allowed_params = set(bounds) | set(defaults)
+    unknown_params = set(parameters) - allowed_params
+    if unknown_params:
+        raise ValueError("지원하지 않는 운전 파라미터입니다: " + ", ".join(sorted(unknown_params)))
+    select_options = {
+        f["key"]: {opt["value"] for opt in f.get("options", [])}
+        for f in schema.get("parameter_fields", [])
+        if f.get("type") == "select" and f.get("options")
+    }
+    for key, val in parameters.items():
+        if key in select_options:
+            if not isinstance(val, str) or val not in select_options[key]:
+                raise ValueError(f"{key} 허용값이 아닙니다: {val}")
+        elif key in bounds:
+            b = bounds[key]
+            _finite(val, key, b["min"], b["max"])
+    merged_params = {**defaults, **parameters}
+    if model_id == "naphtha_steam_cracking_pfr":
+        validate_inputs(merged_params, composition if composition else None)
+    else:
+        if "inlet_temperature_c" in merged_params:
+            out_key = "cot_c" if "cot_c" in merged_params else ("outlet_temperature_c" if "outlet_temperature_c" in merged_params else None)
+            if out_key and float(merged_params[out_key]) < float(merged_params["inlet_temperature_c"]):
+                raise ValueError(f"{out_key}는 inlet_temperature_c 이상이어야 합니다.")
+        if model_id.startswith("methanol_synthesis"):
+            gas_sum = sum(float(merged_params.get(k, 0.0)) for k in ("h2_mole_pct", "co_mole_pct", "co2_mole_pct"))
+            if gas_sum > 100.0 + 1e-9:
+                raise ValueError("H2/CO/CO2 몰분율 합계는 100% 이하여야 합니다.")
+        if composition:
+            if not schema.get("supports_composition"):
+                raise ValueError(f"모델 '{model_id}'은(는) composition 입력을 지원하지 않습니다.")
+            comp_vals = [_finite(v, f"composition.{k}", 0, 100) for k, v in composition.items()]
+            if abs(sum(comp_vals) - 100.0) > 1e-4:
+                raise ValueError("composition 합계는 100%여야 합니다.")
+
     observed = row.get("observed_yields")
     if not isinstance(observed, dict) or not observed:
         raise ValueError("관측 수율 observed_yields를 1개 이상 명시해야 합니다.")
@@ -386,6 +427,31 @@ class DataLibrary:
             values = (kind, limit, offset) if kind else (limit, offset)
             rows = connection.execute("SELECT record_json FROM records" + where + " ORDER BY created_at DESC,id LIMIT ? OFFSET ?", values).fetchall()
         return [json.loads(row[0]) for row in rows]
+
+    def count_records(self, kind=None, product_id=None, model_id=None):
+        if kind is not None and kind not in KINDS:
+            raise ValueError("지원하지 않는 자료 종류입니다.")
+        where = " WHERE kind=?" if kind else ""
+        with self._connection() as connection:
+            if product_id or model_id:
+                rows = connection.execute(
+                    "SELECT record_json FROM records" + where,
+                    (kind,) if kind else (),
+                ).fetchall()
+                total = 0
+                for row in rows:
+                    r_prod, r_model = self._record_identity_tags(json.loads(row[0]))
+                    if product_id and r_prod != product_id:
+                        continue
+                    if model_id and r_model != model_id:
+                        continue
+                    total += 1
+                return total
+            row = connection.execute(
+                "SELECT COUNT(*) FROM records" + where,
+                (kind,) if kind else (),
+            ).fetchone()
+            return int(row[0]) if row else 0
 
     def eligible_measurements(self):
         # One physical observation cannot enter twice merely under a new group

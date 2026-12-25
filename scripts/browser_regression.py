@@ -113,6 +113,201 @@ def check_stream_units(page, base):
     expect(pressure.locator("td").nth(2)).to_have_text(f"{params['pressure_bar']:.3f}")
 
 
+def check_qa_hardening(page, base):
+    import json
+
+    predict = base + "/api/platform/predict"
+
+    # 1. Stored XSS via calibrated_version & [null] localStorage DoS
+    page.goto(base, wait_until="networkidle")
+    page.evaluate("""() => {
+        window.__xss_fired = false;
+        localStorage.setItem('flowlab_scenarios_v1', JSON.stringify([
+            {
+                id: 'x', label: 'A', product_id: 'ammonia', product_name_ko: 'NH3',
+                model_id: 'haber_bosch_kinetics_pfr',
+                reactor_type: 'PFR', primary_value: 10, primary_unit: 'wt%',
+                calibrated_value: 12.5,
+                calibrated_version: '1<img src=x onerror="window.__xss_fired=true">'
+            },
+            null,
+            'corrupt_string'
+        ]));
+    }""")
+    with page.expect_response(predict):
+        page.goto(base + "/?product=meg&reactor=PFR", wait_until="networkidle")
+    assert not page.evaluate("Boolean(window.__xss_fired)"), "Stored XSS fired via calibrated_version!"
+    # Corrupt entries must be sanitized out so workbench renders cleanly
+    stored_after = page.evaluate("JSON.parse(localStorage.getItem('flowlab_scenarios_v1') || '[]')")
+    assert all(isinstance(s, dict) and s.get("calibrated_version") is None for s in stored_after), stored_after
+    page.evaluate("localStorage.clear()")
+
+    # 2. Data Library filtered pagination (0 rows -> 0 total, Next disabled)
+    page.goto(base, wait_until="networkidle")
+    page.locator("#library-product").select_option("ammonia")
+    expect(page.locator(".library-pagination span").first).to_contain_text("0건 표시 / 총 0건")
+    expect(page.locator("#library-next")).to_be_disabled()
+
+    # 3. Stale trainUnits reset on product switch (Ethylene 2-unit +50C -> Ethyl Acetate BR)
+    with page.expect_response(predict):
+        page.goto(base + "/?product=ethylene&model=ethane_steam_cracking_pfr", wait_until="networkidle")
+    page.locator("#train-add-unit").click()
+    page.locator("#unit-temp-delta").fill("50")
+    page.locator("#unit-temp-delta").dispatch_event("input")
+    page.locator('[data-select-product="ethyl_acetate"]').click()
+    page.locator('[data-choose-env="BR"]').first.wait_for(state="visible")
+    with page.expect_response(predict):
+        page.locator('[data-choose-env="BR"]').first.click()
+    page.wait_for_timeout(400)
+    assert page.locator(".pfd-unit-card").count() == 1
+    assert page.locator("#process-flowsheet .error").count() == 0
+
+    # 4. Unit Inspector load=0 shows inline error instead of silently sending 100
+    with page.expect_response(predict):
+        page.goto(base + "/?product=meg&reactor=PFR", wait_until="networkidle")
+    page.locator("#train-add-unit").click()
+    page.locator("#unit-load-pct").fill("0")
+    page.locator("#unit-load-pct").dispatch_event("input")
+    page.locator("#unit-apply-run-btn").click()
+    expect(page.locator("#process-flowsheet .error")).to_be_visible()
+    page.locator('[data-train-preset="single"]').click()
+
+    # 5. Ctrl+K Command Palette while busy never traps modal and never fires concurrent predict
+    #    & Library Load Case during busy never shows contradictory green notice
+    page.evaluate("""() => {
+        const orig = window.fetch.bind(window);
+        window.__origFetch = orig;
+        window.fetch = (input, init) => {
+            const url = typeof input === 'string' ? input : input.url;
+            if (url.includes('/api/platform/case-study')) {
+                return new Promise(resolve => setTimeout(() => resolve(orig(input, init)), 1800));
+            }
+            return orig(input, init);
+        };
+    }""")
+    concurrent_preds = []
+    page.on("request", lambda r: concurrent_preds.append(r.url) if "/api/platform/predict" in r.url else None)
+    page.locator("#case-study-form button[type=submit]").click()
+    page.wait_for_timeout(150)
+    page.locator("#open-palette-btn").click()
+    page.locator("#cmd-backdrop input").first.fill("암모니아")
+    page.locator('[data-cmd-id="product:ammonia"]').click()
+    expect(page.locator("#cmd-backdrop")).to_have_count(0)
+    page.locator("#open-palette-btn").click()
+    page.locator('[data-cmd-id="action:run"]').click()
+    expect(page.locator("#cmd-backdrop")).to_have_count(0)
+    assert not concurrent_preds, f"Ctrl+K action:run fired concurrent predict: {concurrent_preds}"
+
+    load_btn = page.locator("[data-library-load]").first
+    if load_btn.count():
+        load_btn.click()
+        expect(page.locator(".library-notice")).to_have_count(0)
+        expect(page.locator(".error").first).to_be_visible()
+    page.wait_for_timeout(2000)
+
+    # 6. refreshLibrary() in-flight race never reverts auto_train toggle
+    page.evaluate("""() => {
+        const orig = window.__origFetch || window.fetch.bind(window);
+        window.__origFetch = orig;
+        window.__delayGet = true;
+        window.fetch = (input, init) => {
+            const url = typeof input === 'string' ? input : input.url;
+            const method = (init && init.method) || 'GET';
+            if (window.__delayGet && method === 'GET' && url.includes('/api/learning/status')) {
+                window.__delayGet = false;
+                return orig(input, init).then(resp => new Promise(res => setTimeout(() => res(resp), 1200)));
+            }
+            return orig(input, init);
+        };
+    }""")
+    page.locator("#library-refresh").click()
+    page.wait_for_timeout(100)
+    was_checked = page.locator("#library-auto-train").is_checked()
+    page.locator("#library-auto-train").click()
+    page.wait_for_timeout(1600)
+    assert page.locator("#library-auto-train").is_checked() != was_checked, "Stale refreshLibrary reverted auto_train!"
+
+    # 7. Step 3 workbench visibly displays launcherError on navigation failure
+    page.route("**/api/platform/products/ammonia/environments", lambda route: route.fulfill(
+        status=500, content_type="application/json", body=json.dumps({"detail": "Simulated workbench nav 500"}),
+    ))
+    page.locator('[data-select-product="ammonia"]').click()
+    expect(page.locator(".error", has_text="Simulated workbench nav 500")).to_be_visible()
+    page.unroute("**/api/platform/products/ammonia/environments")
+
+    # 8. Prompt console literature training does not render a broken sweep table
+    page.route("**/api/platform/prompt", lambda route: route.fulfill(
+        status=200, content_type="application/json",
+        body=json.dumps({
+            "intent": "import_literature_and_train",
+            "prompt": "공개 논문 데이터 불러와서 학습해줘",
+            "reply_ko": "테스트 문헌 학습 완료",
+            "actions_taken": ["import_and_train_literature_dataset(product_id=all)"],
+            "data": {"results": [{"product_id": "meg", "model_id": "meg_hydration_pfr", "decision": "promote"}]},
+            "ui_action": None,
+        }),
+    ))
+    page.locator("#prompt-command-input").fill("공개 논문 데이터 불러와서 학습해줘")
+    page.locator("#prompt-command-input").press("Enter")
+    expect(page.locator(".prompt-reply", has_text="테스트 문헌 학습 완료")).to_be_visible()
+    assert page.locator(".prompt-feed table").count() == 0, "Literature train misrendered as sweep table!"
+    page.unroute("**/api/platform/prompt")
+
+    # 9. Design Spec Apply to R-101 syncs active tool variables after reactor_basis reversion
+    with page.expect_response(predict, timeout=60000):
+        page.goto(base + "/?product=ethylene&reactor=PFR", wait_until="domcontentloaded")
+    page.wait_for_timeout(400)
+    page.route("**/api/platform/design-spec", lambda route: route.fulfill(
+        status=200, content_type="application/json",
+        body=json.dumps({
+            "status": "converged", "iterations": 2, "target_metric": "ethylene_yield_pct",
+            "target_label": "에틸렌 수율", "target_unit": "wt%", "target_value": 33.0,
+            "achieved_value": 33.0, "residual_error": 0.0, "manipulated_variable": "cot_c",
+            "manipulated_label": "출구 온도 (COT)", "manipulated_unit": "°C", "solution_value": 850.0,
+            "bounds_searched": {"min": 780, "max": 920},
+            "achievable_range": {"min_value": 20.0, "min_at": 780, "max_value": 38.0, "max_at": 920},
+            "prediction": {
+                "parameters": {
+                    "reactor_basis": "residence_time", "inlet_temperature_c": 600, "cot_c": 850,
+                    "pressure_bar": 1.8, "pressure_drop_bar": 0.4, "steam_ratio": 0.5,
+                    "residence_time_s": 0.35, "coil_length_m": 60, "feed_rate_kg_h": 1000, "tube_diameter_m": 0.09,
+                }
+            },
+            "trace": [{"step": 1, "phase": "solution", "x_value": 850.0, "y_value": 33.0, "residual": 0.0}],
+            "summary_ko": "수렴 완료",
+        }),
+    ))
+    page.locator("#ds-target-value").fill("33")
+    page.locator("#design-spec-form button[type=submit]").click()
+    expect(page.locator("#ds-apply-btn")).to_be_visible()
+    page.unroute("**/api/platform/design-spec")
+    page.locator("#reactor_basis").select_option("fixed_geometry")
+    page.locator("#ds-manip-var").select_option("coil_length_m")
+    # Mock predict for the Apply button so we don't wait another 10s for Cantera
+    page.route("**/api/platform/predict", lambda route: route.fulfill(
+        status=200, content_type="application/json",
+        body=json.dumps({
+            "status": "completed", "product_id": "ethylene", "model_id": "naphtha_steam_cracking_pfr",
+            "reactor_type": "PFR", "parameters": {"reactor_basis": "residence_time", "inlet_temperature_c": 600, "cot_c": 850, "pressure_bar": 1.8, "pressure_drop_bar": 0.4, "steam_ratio": 0.5, "residence_time_s": 0.35, "coil_length_m": 60, "feed_rate_kg_h": 1000, "tube_diameter_m": 0.09},
+            "primary_metric": {"key": "ethylene_yield_pct", "label": "에틸렌 수율", "value": 33.0, "unit": "wt%"},
+            "metrics": {"ethylene_yield_pct": 33.0}, "kpis": [], "balance": {"mass_balance_error_pct": 0.0, "wet_inlet_mass_kg_h": 1500, "wet_outlet_mass_kg_h": 1500},
+        }),
+    ))
+    page.locator("#ds-apply-btn").click()
+    page.wait_for_timeout(200)
+    page.unroute("**/api/platform/predict")
+    sent_ds_var = []
+    def capture_ds(route):
+        body = json.loads(route.request.post_data or "{}")
+        sent_ds_var.append(body.get("manipulated_variable"))
+        route.fulfill(status=200, content_type="application/json", body='{"status":"converged","iterations":1,"target_metric":"ethylene_yield_pct","target_label":"에틸렌 수율","target_unit":"wt%","target_value":33,"achieved_value":33,"residual_error":0,"manipulated_variable":"inlet_temperature_c","manipulated_label":"입구 온도","manipulated_unit":"°C","solution_value":600,"bounds_searched":{"min":500,"max":700},"achievable_range":{"min_value":30,"min_at":500,"max_value":35,"max_at":700},"trace":[],"summary_ko":"ok"}')
+    page.route("**/api/platform/design-spec", capture_ds)
+    page.locator("#design-spec-form button[type=submit]").click()
+    page.wait_for_timeout(200)
+    page.unroute("**/api/platform/design-spec")
+    assert sent_ds_var and sent_ds_var[0] != "coil_length_m", f"Desynced manipulated_variable sent: {sent_ds_var}"
+
+
 def main():
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
@@ -147,13 +342,14 @@ def main():
                     check_prompts(page, base)
                     check_scenarios(page, base)
                     check_stream_units(page, base)
+                    check_qa_hardening(page, base)
                     assert not errors, errors
                 finally:
                     browser.close()
         finally:
             server.terminate()
             server.wait(timeout=15)
-    print("브라우저 검증 통과 — 양식 입력, 실측 비교, MEG 시나리오 고정 및 재계산, 배치 단위와 입출구 압력")
+    print("브라우저 검증 통과 — 양식 입력, 실측 비교, MEG 시나리오 고정/보안, 배치 단위·압력, Ctrl+K/라이브러리/트레인/리액터 동기화")
 
 
 if __name__ == "__main__":
