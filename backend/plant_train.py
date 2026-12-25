@@ -10,7 +10,7 @@ from typing import Any
 from .continual_learning import apply_continual_calibration
 from .model_selector import recommend_model, resolve_product
 from .product_basis import FEED_KEYS, product_mass
-from .process_models import _TrainStage, _finite_number, get_model
+from .process_models import _TrainStage, _finite_number, get_model, predict_model
 
 
 TEMP_KEYS = ("cot_c", "outlet_temperature_c", "temperature_c")
@@ -100,7 +100,7 @@ def simulate_plant_train(
         nonlocal unique_solves
         key = _solve_key(selected_model_id, unit_params, composition)
         if key not in solve_cache:
-            res = model.predict(unit_params, composition, product_id=spec.id)
+            res = predict_model(model, unit_params, composition, product_id=spec.id, include_profile=False)
             res["learned_estimate"] = apply_continual_calibration(library, res)
             solve_cache[key] = res
             unique_solves += 1

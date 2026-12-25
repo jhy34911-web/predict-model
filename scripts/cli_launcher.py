@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
 import sys
 from pathlib import Path
@@ -37,6 +38,7 @@ from backend.continual_learning import (
 from backend.data_library import DataLibrary
 from backend.learning_service import LearningService
 from backend.model_selector import get_production_environments, list_products, recommend_model
+from backend.naphtha_model import SimulationBudgetExceeded
 from backend.process_models import get_model
 from backend.prompt_executor import EXAMPLE_PROMPTS, execute_prompt
 from backend.public_benchmarks import evaluate_against_benchmarks
@@ -141,6 +143,9 @@ def _prompt_parameters(schema: dict) -> tuple[dict, dict | None]:
                 break
             try:
                 val = float(raw)
+                if not math.isfinite(val):
+                    print("    ! 유한한 숫자를 입력해 주세요.")
+                    continue
                 if bound and not (bound["min"] <= val <= bound["max"]):
                     print(f"    ! 허용 범위({bound['min']:g}~{bound['max']:g}) 안의 숫자를 입력하세요.")
                     continue
@@ -160,8 +165,20 @@ def _prompt_parameters(schema: dict) -> tuple[dict, dict | None]:
             for c in schema["feed_components"]:
                 cid = c["id"]
                 dval = default_comp.get(cid, 0.0)
-                raw = input(f"    {c['label']} ({cid}) [{dval:g}]: ").strip()
-                comp[cid] = float(raw) if raw else float(dval)
+                while True:
+                    raw = input(f"    {c['label']} ({cid}) [{dval:g}]: ").strip()
+                    if not raw:
+                        comp[cid] = float(dval)
+                        break
+                    try:
+                        val = float(raw)
+                        if not math.isfinite(val) or val < 0.0 or val > 100.0:
+                            print("    ! 0~100 범위의 유한한 숫자를 입력하세요.")
+                            continue
+                        comp[cid] = val
+                        break
+                    except ValueError:
+                        print("    ! 올바른 숫자를 입력해 주세요.")
             composition = comp
         else:
             composition = default_comp
@@ -345,7 +362,11 @@ def interactive_loop(service: LearningService):
         if choice.lower() in ("g", "gpu", "compute", "연산장치"):
             st = _print_compute_status(library, force_refresh=True)
             cur_on = st["settings"]["gpu_enabled"]
-            ans = input(f"  1: GPU 가속 토글 (현재 {'ON' if cur_on else 'OFF'}) | 2: 속도 벤치마크 | Enter: 돌아가기 > ").strip()
+            try:
+                ans = input(f"  1: GPU 가속 토글 (현재 {'ON' if cur_on else 'OFF'}) | 2: 속도 벤치마크 | Enter: 돌아가기 > ").strip()
+            except (EOFError, KeyboardInterrupt):
+                print("\n종료합니다.")
+                return
             if ans == "1":
                 update_compute_settings(library, {"gpu_enabled": not cur_on, "mode": "auto" if not cur_on else "cpu"})
                 _print_compute_status(library, force_refresh=False)
@@ -355,7 +376,11 @@ def interactive_loop(service: LearningService):
             continue
         if choice.lower() in ("t", "train", "학습"):
             _print_continual_status(library)
-            do_train = input("  1: 기존 실측 전체 재학습 | 2: 검증된 공개 논문 데이터 불러와 지속 학습 | 3: 논문 정확도 테스트 결과 | Enter: 돌아가기 > ").strip()
+            try:
+                do_train = input("  1: 기존 실측 전체 재학습 | 2: 검증된 공개 논문 데이터 불러와 지속 학습 | 3: 논문 정확도 테스트 결과 | Enter: 돌아가기 > ").strip()
+            except (EOFError, KeyboardInterrupt):
+                print("\n종료합니다.")
+                return
             if do_train == "1":
                 res = train_all_continual_models(library)
                 print(f"  ▶ 재학습 완료: 검사 {res['updated_pairs']}개 모델, 신규 승인 {res['promoted_count']}개")
@@ -448,7 +473,11 @@ def interactive_loop(service: LearningService):
                 print(f"     · {reason}")
 
         if len(rec["candidates"]) > 1:
-            model_pick = input("\n사용할 모델 번호 [Enter=1번 최적 모델]: ").strip()
+            try:
+                model_pick = input("\n사용할 모델 번호 [Enter=1번 최적 모델]: ").strip()
+            except (EOFError, KeyboardInterrupt):
+                print("\n종료합니다.")
+                return
             chosen = rec["candidates"][int(model_pick) - 1] if model_pick.isdigit() and 1 <= int(model_pick) <= len(rec["candidates"]) else rec["recommended"]
         else:
             chosen = rec["recommended"]
@@ -456,7 +485,11 @@ def interactive_loop(service: LearningService):
         print(f"\n로드된 모델: {chosen['name']} ({chosen['reactor_type']})")
         print(f"적용 반응식: {chosen['equation_summary']}")
 
-        params, comp = _prompt_parameters(chosen["schema"])
+        try:
+            params, comp = _prompt_parameters(chosen["schema"])
+        except (EOFError, KeyboardInterrupt):
+            print("\n종료합니다.")
+            return
         print("\n계산을 실행하고 공개 문헌 대조 및 내부 데이터 라이브러리 저장 중...")
         try:
             result = run_single(
@@ -485,10 +518,27 @@ def _parse_param_override(item: str) -> tuple[str, float | str]:
     if "=" not in item:
         raise ValueError(f"--param 형식은 key=value여야 합니다: {item}")
     key, raw = item.split("=", 1)
+    key = key.strip()
+    raw = raw.strip()
+    if not key or not raw:
+        raise ValueError(f"--param 형식은 key=value여야 합니다: {item}")
     try:
-        return key.strip(), float(raw.strip())
-    except ValueError:
-        return key.strip(), raw.strip()
+        val = float(raw)
+        if not math.isfinite(val):
+            raise ValueError(f"--param '{key}' 값은 유한한 숫자여야 합니다: {raw}")
+        return key, val
+    except ValueError as exc:
+        if "유한한 숫자" in str(exc):
+            raise
+        return key, raw
+
+
+def _emit_cli_error(exc: Exception, *, as_json: bool) -> int:
+    if as_json:
+        print(json.dumps({"error": str(exc), "error_type": type(exc).__name__}, ensure_ascii=False, indent=2))
+    else:
+        print(f"오류: {exc}", file=sys.stderr)
+    return 1
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -561,7 +611,7 @@ def main(argv: list[str] | None = None) -> int:
                 _print_products(products)
             return 0
 
-        if args.prompt:
+        if args.prompt is not None:
             resp = execute_prompt(args.prompt, service=service)
             if args.as_json:
                 print(json.dumps(resp, ensure_ascii=False, indent=2, allow_nan=False))
@@ -570,7 +620,7 @@ def main(argv: list[str] | None = None) -> int:
                 _print_prompt_response(resp)
             return 0
 
-        if args.product:
+        if args.product is not None:
             overrides = dict(_parse_param_override(item) for item in args.param)
             result = run_single(
                 library,
@@ -590,6 +640,8 @@ def main(argv: list[str] | None = None) -> int:
 
         interactive_loop(service)
         return 0
+    except (ValueError, KeyError, RuntimeError, SimulationBudgetExceeded) as exc:
+        return _emit_cli_error(exc, as_json=args.as_json)
     finally:
         service.shutdown(wait=False)
 

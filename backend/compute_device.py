@@ -275,6 +275,24 @@ def get_compute_settings(library) -> dict[str, Any]:
     return merged
 
 
+def _validate_local_llm_url(raw_url: Any) -> str:
+    url = str(raw_url or "").strip()
+    parsed = urlparse(url)
+    if parsed.scheme not in ("http", "https") or parsed.hostname not in ("127.0.0.1", "localhost", "::1"):
+        raise ValueError("보안상 로컬 LLM 엔드포인트는 localhost 또는 127.0.0.1 주소만 허용됩니다.")
+    if parsed.username is not None or parsed.password is not None:
+        raise ValueError("로컬 LLM URL에는 인증 정보(user@host)를 포함할 수 없습니다.")
+    if parsed.query or parsed.fragment:
+        raise ValueError("로컬 LLM URL에는 쿼리 문자열이나 프래그먼트를 포함할 수 없습니다.")
+    try:
+        port = parsed.port
+    except ValueError as exc:
+        raise ValueError("로컬 LLM URL의 포트 번호는 1~65535 범위의 정수여야 합니다.") from exc
+    if port is not None and not (1 <= port <= 65535):
+        raise ValueError("로컬 LLM URL의 포트 번호는 1~65535 범위의 정수여야 합니다.")
+    return url.rstrip("/")
+
+
 def update_compute_settings(library, updates: dict[str, Any]) -> dict[str, Any]:
     current = get_compute_settings(library)
     allowed = set(DEFAULT_COMPUTE_SETTINGS)
@@ -291,11 +309,7 @@ def update_compute_settings(library, updates: dict[str, Any]) -> dict[str, Any]:
         raise ValueError("local_llm_enabled는 true 또는 false여야 합니다.")
     if not isinstance(merged["selected_device"], str) or not merged["selected_device"].strip():
         raise ValueError("selected_device는 비어 있을 수 없습니다.")
-    url = str(merged["local_llm_url"]).strip()
-    parsed = urlparse(url)
-    if parsed.scheme not in ("http", "https") or parsed.hostname not in ("127.0.0.1", "localhost", "::1"):
-        raise ValueError("보안상 로컬 LLM 엔드포인트는 localhost 또는 127.0.0.1 주소만 허용됩니다.")
-    merged["local_llm_url"] = url.rstrip("/")
+    merged["local_llm_url"] = _validate_local_llm_url(merged["local_llm_url"])
     merged["local_llm_model"] = str(merged["local_llm_model"]).strip() or "qwen2.5:7b"
 
     # Keep mode and gpu_enabled mutually consistent if user toggled one
@@ -522,17 +536,30 @@ def run_compute_benchmark(library) -> dict[str, Any]:
     }
 
 
+class _NoRedirectHandler(urllib_request.HTTPRedirectHandler):
+    """Block HTTP 3xx redirects so localhost LLM calls can never bounce to external hosts."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+_LOCAL_LLM_OPENER = urllib_request.build_opener(
+    urllib_request.ProxyHandler({}),
+    _NoRedirectHandler(),
+)
+
+
 def query_local_llm_for_prompt_hints(prompt: str, settings: dict[str, Any]) -> dict[str, Any] | None:
     """Optionally ask a user-enabled local GPU LLM (e.g. Ollama on RTX 5070) to extract structured JSON hints.
 
-    Strictly localhost-only, never fabricates physics yields, and fails silently to None
-    so the deterministic NLU parser always guarantees reliable execution.
+    Strictly localhost-only, never follows redirects or system proxies, never fabricates physics yields,
+    and fails silently to None so the deterministic NLU parser always guarantees reliable execution.
     """
     if not settings.get("local_llm_enabled"):
         return None
-    url = str(settings.get("local_llm_url", "")).rstrip("/")
-    parsed = urlparse(url)
-    if parsed.hostname not in ("127.0.0.1", "localhost", "::1"):
+    try:
+        url = _validate_local_llm_url(settings.get("local_llm_url", ""))
+    except ValueError:
         return None
     model_name = settings.get("local_llm_model", "qwen2.5:7b")
     system_prompt = (
@@ -557,7 +584,7 @@ def query_local_llm_for_prompt_hints(prompt: str, settings: dict[str, Any]) -> d
         method="POST",
     )
     try:
-        with urllib_request.urlopen(req, timeout=2.5) as resp:
+        with _LOCAL_LLM_OPENER.open(req, timeout=2.5) as resp:
             body = json.loads(resp.read().decode("utf-8"))
             content = body.get("message", {}).get("content", "")
             parsed_json = json.loads(content)

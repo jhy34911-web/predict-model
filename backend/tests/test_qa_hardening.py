@@ -180,3 +180,210 @@ def test_prompt_design_spec_picks_target_yield_over_earlier_inert_pct():
     assert body["intent"] == "design_spec"
     assert body["understood"]["target_value"] == 20.0
     assert body["understood"]["manipulated_variable"] == "pressure_bar"
+
+
+def test_cstr_and_equilibrium_skip_profile_for_aspen_tools():
+    import numpy as np
+    from backend.aspen_tools import run_case_study_2d, solve_design_spec, solve_recycle_loop
+    from backend.process_models import get_model
+
+    smr = get_model("smr_cstr")
+    full = smr.predict(product_id="hydrogen", include_profile=True)
+    fast = smr.predict(product_id="hydrogen", include_profile=False)
+    assert abs(full["primary_metric"]["value"] - fast["primary_metric"]["value"]) < 1e-9
+    assert len(full["chart_profile"]["points"]) > 15
+    assert len(fast["chart_profile"]["points"]) == 1
+
+    meoh_eq = get_model("methanol_synthesis_equilibrium")
+    eq_full = meoh_eq.predict(product_id="methanol", include_profile=True)
+    eq_fast = meoh_eq.predict(product_id="methanol", include_profile=False)
+    assert abs(eq_full["primary_metric"]["value"] - eq_fast["primary_metric"]["value"]) < 1e-9
+    assert len(eq_full["chart_profile"]["points"]) == 23
+    assert len(eq_fast["chart_profile"]["points"]) == 0
+
+    svc = learning_service()
+    sch = smr.schema(product_id="hydrogen")
+    bx = sch["bounds"]["temperature_c"]
+    by = sch["bounds"]["steam_to_carbon_ratio"]
+    vals_x = [round(float(v), 3) for v in np.linspace(bx["min"], bx["max"], 5)]
+    vals_y = [round(float(v), 3) for v in np.linspace(by["min"], by["max"], 5)]
+    cs = run_case_study_2d(
+        service=svc,
+        product_id="hydrogen",
+        model_id="smr_cstr",
+        var_x="temperature_c",
+        values_x=vals_x,
+        var_y="steam_to_carbon_ratio",
+        values_y=vals_y,
+    )
+    assert cs["stats"]["completed_cells"] == 25
+    assert all(c["status"] == "completed" for c in cs["flat_rows"])
+
+    target = round(full["primary_metric"]["value"] + 2.0, 2)
+    ds = solve_design_spec(
+        service=svc,
+        product_id="hydrogen",
+        model_id="smr_cstr",
+        target_value=target,
+        manipulated_variable="temperature_c",
+    )
+    assert ds["status"] == "converged"
+    assert abs(ds["residual_error"]) <= 0.05
+    assert len(ds["prediction"]["chart_profile"]["points"]) > 15
+
+    rc = solve_recycle_loop(service=svc, product_id="hydrogen", model_id="smr_cstr")
+    assert rc["status"] == "converged"
+    assert rc["recycle_to_fresh_ratio"] > 0
+
+
+def test_cli_launcher_errors_and_interactive_eof_never_traceback(tmp_path):
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2]
+    cli = str(root / "scripts/cli_launcher.py")
+    lib_dir = str(tmp_path / "cli-qa")
+
+    error_invocations = [
+        ["--prompt", "", "--json"],
+        ["--prompt", "   ", "--json"],
+        ["--prompt", "언옵테늄 예측해줘", "--json"],
+        ["--product", "", "--json"],
+        ["--product", "unobtainium", "--json"],
+        ["--product", "meg", "--param", "badformat", "--json"],
+        ["--product", "meg", "--param", "temperature_c=nan", "--json"],
+    ]
+    for extra in error_invocations:
+        proc = subprocess.run(
+            [sys.executable, cli, *extra, "--data-dir", lib_dir],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert proc.returncode != 0, f"Expected non-zero for {extra}, got 0: {proc.stdout}"
+        assert "Traceback" not in proc.stdout and "Traceback" not in proc.stderr, (
+            f"Raw traceback leaked for {extra}: {proc.stderr}"
+        )
+        payload = json.loads(proc.stdout)
+        assert payload.get("error") and payload.get("error_type")
+
+    # Interactive EOF inside _prompt_parameters exits cleanly without traceback
+    eof_proc = subprocess.run(
+        [sys.executable, cli, "--data-dir", lib_dir],
+        input="10\n\n",
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert eof_proc.returncode == 0, eof_proc.stderr
+    assert "Traceback" not in eof_proc.stderr and "EOFError" not in eof_proc.stderr
+
+    # Interactive non-numeric composition entry prompts retry and exits cleanly on EOF
+    comp_proc = subprocess.run(
+        [sys.executable, cli, "--data-dir", lib_dir],
+        input="1\n1\n2\n\n\n\n\n\ny\nabc\n",
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert comp_proc.returncode == 0, comp_proc.stderr
+    assert "Traceback" not in comp_proc.stderr and "ValueError" not in comp_proc.stderr
+    assert "올바른 숫자를 입력해 주세요" in comp_proc.stdout
+
+
+def test_compute_settings_rejects_bad_ports_and_blocks_redirects_and_proxies(monkeypatch):
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    import threading
+    from urllib import request as urllib_request
+    from backend.compute_device import _LOCAL_LLM_OPENER, query_local_llm_for_prompt_hints
+
+    bad_urls = [
+        "http://127.0.0.1:abc",
+        "http://127.0.0.1:99999",
+        "http://localhost:0",
+        "http://user:pass@127.0.0.1:11434",
+        "http://127.0.0.1:11434/?foo=bar",
+        "http://127.0.0.1:11434/#frag",
+        "http://example.com:11434",
+    ]
+    for bad in bad_urls:
+        resp = client.patch("/api/platform/compute/settings", json={"local_llm_url": bad})
+        assert resp.status_code == 422, f"Expected 422 for {bad}, got {resp.status_code}: {resp.text}"
+
+    ok = client.patch("/api/platform/compute/settings", json={"local_llm_url": "http://127.0.0.1:11434"})
+    assert ok.status_code == 200
+
+    # Verify opener contains no active ProxyHandler with proxies
+    assert not any(isinstance(h, urllib_request.ProxyHandler) and getattr(h, "proxies", None) for h in _LOCAL_LLM_OPENER.handlers)
+
+    # Verify HTTP 302 redirects are blocked and system HTTP_PROXY is ignored
+    target_hits: list[str] = []
+
+    class TargetHandler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            length = int(self.headers.get("Content-Length", "0"))
+            if length > 0:
+                self.rfile.read(length)
+            target_hits.append(self.path)
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(b'{"message":{"content":"{\\"product_id\\":\\"meg\\"}"}}')
+
+        def log_message(self, format, *args):
+            pass
+
+    target_srv = ThreadingHTTPServer(("127.0.0.1", 0), TargetHandler)
+    target_port = target_srv.server_address[1]
+
+    class RedirectHandler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            length = int(self.headers.get("Content-Length", "0"))
+            if length > 0:
+                self.rfile.read(length)
+            self.send_response(302)
+            self.send_header("Location", f"http://127.0.0.1:{target_port}/api/chat")
+            self.end_headers()
+
+        def log_message(self, format, *args):
+            pass
+
+    redir_srv = ThreadingHTTPServer(("127.0.0.1", 0), RedirectHandler)
+    redir_port = redir_srv.server_address[1]
+    t1 = threading.Thread(target=target_srv.serve_forever, daemon=True)
+    t2 = threading.Thread(target=redir_srv.serve_forever, daemon=True)
+    t1.start()
+    t2.start()
+    try:
+        # Even with a broken HTTP_PROXY env var, direct localhost call succeeds and ignores proxy
+        monkeypatch.setenv("HTTP_PROXY", "http://127.0.0.1:1")
+        monkeypatch.setenv("http_proxy", "http://127.0.0.1:1")
+
+        res_redir = query_local_llm_for_prompt_hints(
+            "MEG 예측",
+            {
+                "local_llm_enabled": True,
+                "local_llm_url": f"http://127.0.0.1:{redir_port}",
+                "local_llm_model": "qwen2.5:7b",
+            },
+        )
+        assert res_redir is None
+        assert target_hits == [], f"Redirect was followed to target server: {target_hits}"
+
+        res_direct = query_local_llm_for_prompt_hints(
+            "MEG 예측",
+            {
+                "local_llm_enabled": True,
+                "local_llm_url": f"http://127.0.0.1:{target_port}",
+                "local_llm_model": "qwen2.5:7b",
+            },
+        )
+        assert res_direct == {"product_id": "meg"}
+        assert target_hits == ["/api/chat"]
+    finally:
+        redir_srv.shutdown()
+        target_srv.shutdown()
+        redir_srv.server_close()
+        target_srv.server_close()
+

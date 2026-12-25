@@ -7,6 +7,7 @@ fabricated or silently normalized to 100%.
 from __future__ import annotations
 
 import hashlib
+import inspect
 import math
 import time
 from dataclasses import dataclass
@@ -1139,7 +1140,14 @@ class HaberBoschEquilibriumModel:
             ],
         }
 
-    def predict(self, parameters=None, composition=None, *, product_id: str = "ammonia") -> dict[str, Any]:
+    def predict(
+        self,
+        parameters=None,
+        composition=None,
+        *,
+        product_id: str = "ammonia",
+        include_profile: bool = True,
+    ) -> dict[str, Any]:
         p = _validate_param_dict(parameters, NH3_EQ_DEFAULTS, NH3_EQ_BOUNDS)
         started = time.monotonic()
         inlet = _nh3_inlet_flows(p["feed_rate_kg_h"], p["h2_to_n2_ratio"], p["inert_mole_pct"])
@@ -1152,7 +1160,7 @@ class HaberBoschEquilibriumModel:
 
         temps = np.linspace(320.0, 560.0, 49)
         points = []
-        for t_c in temps:
+        for t_c in (temps if include_profile else ()):
             eq_t = _nh3_equilibrium_outlet(inlet, float(t_c) + 273.15, p["pressure_bar"])
             points.append({
                 "x": float(t_c),
@@ -1452,7 +1460,14 @@ class MethanolEquilibriumModel:
             ],
         }
 
-    def predict(self, parameters=None, composition=None, *, product_id: str = "methanol") -> dict[str, Any]:
+    def predict(
+        self,
+        parameters=None,
+        composition=None,
+        *,
+        product_id: str = "methanol",
+        include_profile: bool = True,
+    ) -> dict[str, Any]:
         p = _validate_param_dict(parameters, MEOH_EQ_DEFAULTS, MEOH_EQ_BOUNDS)
         started = time.monotonic()
         inlet = _meoh_inlet(p)
@@ -1467,7 +1482,7 @@ class MethanolEquilibriumModel:
 
         temps = np.linspace(200.0, 310.0, 23)
         points = []
-        for t_c in temps:
+        for t_c in (temps if include_profile else ()):
             eq_t = _meoh_equilibrium_outlet(inlet, float(t_c) + 273.15, p["pressure_bar"])
             points.append({
                 "x": float(t_c),
@@ -1774,7 +1789,14 @@ class SMREquilibriumModel:
         out_mol_total = inlet_mass / float(self.gas.mean_molecular_weight)
         return out_mol_total * np.asarray(self.gas.X, dtype=float)
 
-    def predict(self, parameters=None, composition=None, *, product_id: str = "hydrogen") -> dict[str, Any]:
+    def predict(
+        self,
+        parameters=None,
+        composition=None,
+        *,
+        product_id: str = "hydrogen",
+        include_profile: bool = True,
+    ) -> dict[str, Any]:
         p = _validate_param_dict(parameters, SMR_EQ_DEFAULTS, SMR_EQ_BOUNDS)
         self._ensure_gas()
         started = time.monotonic()
@@ -1794,7 +1816,7 @@ class SMREquilibriumModel:
 
         temps = np.linspace(550.0, 950.0, 41)
         points = []
-        for t_c in temps:
+        for t_c in (temps if include_profile else ()):
             eq_t = self._equilibrate_at(float(t_c), p["pressure_bar"], p["steam_to_carbon_ratio"], f_ch4_0)
             points.append({
                 "x": float(t_c),
@@ -2088,7 +2110,14 @@ class EthylbenzeneEquilibriumModel:
             ],
         }
 
-    def predict(self, parameters=None, composition=None, *, product_id: str = "styrene") -> dict[str, Any]:
+    def predict(
+        self,
+        parameters=None,
+        composition=None,
+        *,
+        product_id: str = "styrene",
+        include_profile: bool = True,
+    ) -> dict[str, Any]:
         p = _validate_param_dict(parameters, EBDH_EQ_DEFAULTS, EBDH_EQ_BOUNDS)
         started = time.monotonic()
         mw_eb = molecular_weight("C8H10")
@@ -2110,7 +2139,7 @@ class EthylbenzeneEquilibriumModel:
 
         temps = np.linspace(540.0, 670.0, 27)
         points = []
-        for t_c in temps:
+        for t_c in (temps if include_profile else ()):
             xt = solve_x(float(t_c))
             points.append({
                 "x": float(t_c),
@@ -2187,6 +2216,7 @@ def _wrap_with_reactor_type(cls: type, reactor_type: str) -> None:
         return
     orig_schema = cls.schema
     orig_predict = cls.predict
+    accepts_profile = "include_profile" in inspect.signature(orig_predict).parameters
 
     def schema_with_rt(self, *args, **kwargs):
         data = orig_schema(self, *args, **kwargs)
@@ -2195,6 +2225,8 @@ def _wrap_with_reactor_type(cls: type, reactor_type: str) -> None:
         return data
 
     def predict_with_rt(self, *args, **kwargs):
+        if not accepts_profile:
+            kwargs.pop("include_profile", None)
         data = orig_predict(self, *args, **kwargs)
         if isinstance(data, dict) and not data.get("reactor_type"):
             data["reactor_type"] = reactor_type
@@ -2202,7 +2234,31 @@ def _wrap_with_reactor_type(cls: type, reactor_type: str) -> None:
 
     cls.schema = schema_with_rt
     cls.predict = predict_with_rt
+    cls._accepts_include_profile = accepts_profile
     cls._reactor_type_wrapped = True
+
+
+def _callable_accepts_include_profile(model: Any) -> bool:
+    if "predict" in getattr(model, "__dict__", {}):
+        params = inspect.signature(model.predict).parameters
+        return "include_profile" in params or any(
+            p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values()
+        )
+    return bool(getattr(type(model), "_accepts_include_profile", False))
+
+
+def predict_model(
+    model: Any,
+    parameters: dict[str, Any] | None = None,
+    composition: Any = None,
+    *,
+    product_id: str,
+    include_profile: bool = True,
+) -> dict[str, Any]:
+    """Call model.predict with include_profile=False only when the callable accepts it."""
+    if not include_profile and _callable_accepts_include_profile(model):
+        return model.predict(parameters, composition, product_id=product_id, include_profile=False)
+    return model.predict(parameters, composition, product_id=product_id)
 
 
 def _ensure_all_models():

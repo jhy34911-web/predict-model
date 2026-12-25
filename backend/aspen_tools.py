@@ -40,6 +40,7 @@ from .process_models import (
     _nh3_inlet_flows,
     get_model,
     molecular_weight,
+    predict_model,
 )
 from .product_basis import FEED_KEYS, product_mass
 from .public_benchmarks import evaluate_against_benchmarks
@@ -603,7 +604,7 @@ def solve_design_spec(
             if time.monotonic() - started > max_runtime_s:
                 raise SimulationBudgetExceeded(max_runtime_s, time.monotonic() - started)
             p_try = {**base_params, manipulated_variable: x_key}
-            res = model.predict(p_try, composition, product_id=spec.id)
+            res = predict_model(model, p_try, composition, product_id=spec.id, include_profile=False)
             cache[x_key] = res
         if chosen_metric_key is None:
             pm = res["primary_metric"]
@@ -736,6 +737,18 @@ def solve_design_spec(
                     f"({metric_label} = {best_y:.2f} {metric_unit}, 잔차 {best_y - target_value:+.4f})."
                 )
 
+    if len((best_res.get("chart_profile") or {}).get("points") or []) <= 1:
+        try:
+            best_res = predict_model(
+                model,
+                {**base_params, manipulated_variable: float(best_x)},
+                composition,
+                product_id=spec.id,
+                include_profile=True,
+            )
+        except SimulationBudgetExceeded:
+            pass
+
     best_res = _attach_prediction_context(service, best_res)
     suggested_val = max_pt[1] if target_value > max_pt[1] else (min_pt[1] if target_value < min_pt[1] else best_y)
     return {
@@ -842,7 +855,7 @@ def run_case_study_2d(
 
             p_cell = {**base_params, var_x: float(xv), var_y: float(yv)}
             try:
-                res = model.predict(p_cell, composition, product_id=spec.id)
+                res = predict_model(model, p_cell, composition, product_id=spec.id, include_profile=False)
                 if chosen_metric_key is None:
                     pm = res["primary_metric"]
                     chosen_metric_key = str(pm["key"])
@@ -1104,7 +1117,7 @@ def solve_recycle_loop(
         raise ValueError(f"모델 '{selected_model_id}'은(는) 물질 '{spec.name_ko}'을(를) 지원하지 않습니다.")
 
     started = time.monotonic()
-    res = model.predict(parameters, composition, product_id=spec.id)
+    res = predict_model(model, parameters, composition, product_id=spec.id, include_profile=False)
     hmb = enrich_hmb_and_utilities(res)
     inlet_kmol_h = _reconstruct_inlet_kmol_h(res)
     single_in_kg_h = {sp: n * _safe_mw(sp) for sp, n in inlet_kmol_h.items()}
