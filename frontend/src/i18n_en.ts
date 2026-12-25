@@ -272,6 +272,8 @@ export const EXACT_EN_MAP: Record<string, string> = {
 
 const PHRASE_REPLACEMENTS: [RegExp, string][] = [
   [/스팀 메탄 개질/g, 'Steam Methane Reforming'],
+  [/모노에틸렌 글리콜/g, 'Monoethylene Glycol'],
+  [/에틸렌옥사이드/g, 'Ethylene Oxide'],
   [/초산에틸 \(에틸아세테이트\)/g, 'Ethyl Acetate'],
   [/BTX 방향족 \(벤젠·톨루엔\)/g, 'BTX Aromatics (Benzene/Toluene)'],
   [/단일통과 수율/g, 'Single-Pass Yield'],
@@ -287,12 +289,18 @@ const PHRASE_REPLACEMENTS: [RegExp, string][] = [
   [/열역학 평형/g, 'Thermodynamic Equilibrium'],
   [/촉매층/g, 'Catalyst Bed'],
   [/관형 반응기/g, 'Tubular Reactor (PFR)'],
+  [/관형/g, 'Tubular'],
   [/연속 교반탱크/g, 'CSTR'],
+  [/연속/g, 'Continuous'],
   [/회분식 반응기/g, 'Batch Reactor'],
   [/회분식/g, 'Batch'],
   [/유동층/g, 'Fluidized-Bed'],
   [/고정층/g, 'Fixed-Bed'],
   [/완전혼합/g, 'Well-Mixed'],
+  [/슬러리/g, 'Slurry'],
+  [/기포탑/g, 'Bubble Column'],
+  [/오토클레이브/g, 'Autoclave'],
+  [/하버-보슈/g, 'Haber-Bosch'],
   [/온도/g, 'Temperature'],
   [/압력/g, 'Pressure'],
   [/체류시간/g, 'Residence Time'],
@@ -302,6 +310,7 @@ const PHRASE_REPLACEMENTS: [RegExp, string][] = [
   [/출구/g, 'Outlet'],
   [/입구/g, 'Inlet'],
   [/합성가스/g, 'Syngas'],
+  [/합성/g, 'Synthesis'],
   [/암모니아/g, 'Ammonia'],
   [/메탄올/g, 'Methanol'],
   [/에틸렌/g, 'Ethylene'],
@@ -331,6 +340,9 @@ const PHRASE_REPLACEMENTS: [RegExp, string][] = [
   [/변화/g, 'Profile'],
   [/기준/g, 'basis'],
   [/상한/g, 'Limit'],
+  [/상세/g, 'Detailed'],
+  [/동시/g, 'Simultaneous'],
+  [/최소화/g, 'Minimization'],
   [/모델/g, 'Model'],
   [/해법/g, 'Solver'],
   [/적분/g, 'Integration'],
@@ -424,13 +436,24 @@ export function enText(text: unknown, lang: 'ko' | 'en'): string {
   if (!/[가-힣]/.test(s)) return s;
   const dyn = translateDynamicBackendEn(trimmed, t => enText(t, 'en'));
   if (dyn) return dyn;
-  // Translate compound labels like "암모니아 · 암모니아 합성 촉매 PFR" segment-by-segment
+  // Translate compound labels like "모노에틸렌 글리콜 (MEG) · MEG 관형 PFR 실측 (83.50 mol%)"
+  // segment-by-segment so exact catalog lookups apply to each part even when suffixes are attached.
   if (trimmed.includes(' · ')) {
     const parts = trimmed.split(' · ');
-    const mapped = parts.map(part => _exactOrStandalone(part.trim()));
-    if (mapped.every(Boolean)) {
-      return mapped.join(' · ');
-    }
+    return parts.map(part => {
+      const p = part.trim();
+      const exact = _exactOrStandalone(p);
+      if (exact) return exact;
+      const measMatch = p.match(/^(.+?)\s+실측\s*(\([^)]+\))$/);
+      if (measMatch) {
+        return `${enText(measMatch[1], 'en')} measured ${measMatch[2]}`;
+      }
+      const sweepMatch = p.match(/^(.+?)\s+(\([^)]+=[^)]+\))$/);
+      if (sweepMatch) {
+        return `${enText(sweepMatch[1], 'en')} ${sweepMatch[2]}`;
+      }
+      return enText(p, 'en');
+    }).join(' · ');
   }
   let out = s;
   for (const [re, rep] of PHRASE_REPLACEMENTS) {

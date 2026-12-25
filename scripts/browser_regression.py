@@ -307,6 +307,30 @@ def check_qa_hardening(page, base):
     page.unroute("**/api/platform/design-spec")
     assert sent_ds_var and sent_ds_var[0] != "coil_length_m", f"Desynced manipulated_variable sent: {sent_ds_var}"
 
+    # 10. English mode translates dynamic multi-chemical measurement labels with zero leftover Hangul
+    with page.expect_response(predict):
+        page.goto(base + "/?product=meg&reactor=PFR", wait_until="domcontentloaded")
+    page.wait_for_timeout(300)
+    page.locator("#quick-meas-yield").fill("83.5")
+    page.locator("#quick-meas-group").fill("en_qa_group")
+    with page.expect_response(lambda r: r.url.endswith("/api/platform/measurements") and r.request.method == "POST") as meas_r:
+        page.locator("#quick-measurement-form button[type=submit]").click()
+    assert meas_r.value.status == 200
+    page.wait_for_timeout(300)
+    page.locator("#open-settings-btn").click()
+    page.locator("[data-pref-lang='en']").click()
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(300)
+    lib_text = page.locator(".library-table").inner_text()
+    assert "Monoethylene Glycol (MEG)" in lib_text, f"Missing English MEG label: {lib_text[:300]}"
+    assert "MEG Hydration PFR measured (83.50 mol%)" in lib_text, f"Corrupted English MEG label: {lib_text[:300]}"
+    assert "모노Ethylene" not in lib_text and "관형" not in lib_text
+    # Restore Korean default
+    page.locator("#open-settings-btn").click()
+    page.locator("[data-pref-lang='ko']").click()
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(200)
+
 
 def main():
     with socket.socket() as sock:
