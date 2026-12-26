@@ -395,7 +395,7 @@ def import_and_train_literature_dataset(
     target_pairs = sorted({(e["product_id"], e["model_id"]) for e in filtered})
     _seed_verified_baseline_cache(library, target_pairs)
     training_results = [train_continual_model(library, pid, mid) for pid, mid in target_pairs]
-    promoted = [r for r in training_results if r.get("decision") in ("promote", "already_current")]
+    active_pairs = [r for r in training_results if r.get("active_model_id") is not None]
 
     return {
         "status": "completed",
@@ -404,12 +404,12 @@ def import_and_train_literature_dataset(
         "duplicate_count": int(import_result.get("duplicates", 0)),
         "rejected_count": len(import_result.get("rejected") or []),
         "trained_pairs": len(training_results),
-        "promoted_or_active_pairs": len(promoted),
+        "promoted_or_active_pairs": len(active_pairs),
         "results": training_results,
         "message": (
             f"검증된 공개 논문 실측 데이터 {len(filtered)}건 처리 완료 "
             f"(신규 적재 {int(import_result.get('inserted', 0))}건, 중복 건너뜀 {int(import_result.get('duplicates', 0))}건). "
-            f"{len(training_results)}개 공정 모델 중 {len(promoted)}개가 LOGO-CV 검증을 통과해 보정 활성화되었고, "
+            f"{len(training_results)}개 공정 모델 중 {len(active_pairs)}개가 LOGO-CV 검증 통과 보정 모델 활성 상태이며, "
             f"나머지는 물리 기준 모델을 안전하게 유지합니다."
         ),
     }

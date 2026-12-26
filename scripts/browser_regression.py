@@ -148,10 +148,13 @@ def check_qa_hardening(page, base):
     expect(page.locator(".library-pagination span").first).to_contain_text("0건 표시 / 총 0건")
     expect(page.locator("#library-next")).to_be_disabled()
 
+    train_api_early = lambda r: r.url.endswith("/api/platform/plant-train") and r.request.method == "POST"
+
     # 3. Stale trainUnits reset on product switch (Ethylene 2-unit +50C -> Ethyl Acetate BR)
     with page.expect_response(predict):
         page.goto(base + "/?product=ethylene&model=ethane_steam_cracking_pfr", wait_until="networkidle")
-    page.locator("#train-add-unit").click()
+    with page.expect_response(train_api_early):
+        page.locator("#train-add-unit").click()
     page.locator("#unit-temp-delta").fill("50")
     page.locator("#unit-temp-delta").dispatch_event("input")
     page.locator('[data-select-product="ethyl_acetate"]').click()
@@ -165,7 +168,8 @@ def check_qa_hardening(page, base):
     # 4. Unit Inspector load=0 shows inline error instead of silently sending 100
     with page.expect_response(predict):
         page.goto(base + "/?product=meg&reactor=PFR", wait_until="networkidle")
-    page.locator("#train-add-unit").click()
+    with page.expect_response(train_api_early):
+        page.locator("#train-add-unit").click()
     page.locator("#unit-load-pct").fill("0")
     page.locator("#unit-load-pct").dispatch_event("input")
     page.locator("#unit-apply-run-btn").click()
@@ -399,6 +403,99 @@ def check_qa_hardening(page, base):
     page.wait_for_timeout(300)
     assert page.locator(".pfd-unit-card").count() == 4, "Restoring pinned 4-unit scenario did not restore 4 units"
     expect(page.locator("#pfd-led-tag")).to_contain_text("CONVERGED")
+
+    # 12. Pass-4 UI bugs #4, #5, #18, #19
+    with page.expect_response(predict):
+        page.goto(base + "/?product=meg&reactor=PFR", wait_until="domcontentloaded")
+    page.wait_for_timeout(250)
+    if page.locator("#clear-scenarios-btn").count():
+        page.locator("#clear-scenarios-btn").click()
+        page.wait_for_timeout(150)
+
+    # Set up 4-unit parallel MEG with unit 1 ΔT = -20°C so blended yield (~74.9%) differs from single-unit (~84.73%)
+    with page.expect_response(train_api):
+        page.locator('[data-train-preset="parallel4"]').click()
+    page.locator('[data-select-unit="1"]').click()
+    page.locator("#unit-temp-delta").fill("-20")
+    page.locator("#unit-temp-delta").dispatch_event("input")
+    with page.expect_response(train_api) as train_resp:
+        page.locator("#unit-apply-run-btn").click()
+    train_json = train_resp.value.json()
+    blended_y = train_json["summary"]["blended_primary_yield"]
+    assert blended_y < 80.0, f"Expected multi-unit blended yield < 80%, got {blended_y}"
+
+    # Bug #5: Quick measurement registration must be visibly warned and disabled in multi-reactor mode
+    expect(page.locator("#quick-meas-multi-warn")).to_be_visible()
+    expect(page.locator("#quick-meas-yield")).to_be_disabled()
+    expect(page.locator("#quick-measurement-form button[type=submit]")).to_be_disabled()
+
+    # Bug #4 (Python snippet): Multi-reactor mode must generate /api/platform/plant-train snippet
+    page.locator("#toggle-python-snippet-btn").click()
+    snippet_text = page.locator(".code-bridge-box pre").inner_text()
+    assert "/api/platform/plant-train" in snippet_text and '"units"' in snippet_text, snippet_text[:400]
+
+    # Bug #4 (Export JSON): #export-result must export blended multi-reactor trainResult, not single-unit result
+    with page.expect_download() as dl_info:
+        page.locator("#export-result").click()
+    dl_path = dl_info.value.path()
+    exported_json = json.loads(Path(dl_path).read_text(encoding="utf-8"))
+    assert abs(exported_json["summary"]["blended_primary_yield"] - blended_y) < 1e-3, exported_json
+    assert len(exported_json["units"]) == 4
+
+    # Bug #18: Clearing a unit tag before pinning must keep all 4 units after reload
+    page.locator('[data-select-unit="0"]').click()
+    page.locator("#unit-tag-input").fill("")
+    page.locator("#unit-tag-input").dispatch_event("input")
+    page.locator("#pin-scenario-btn").click()
+    page.wait_for_timeout(200)
+    with page.expect_response(predict):
+        page.reload(wait_until="domcontentloaded")
+    page.wait_for_timeout(250)
+    reloaded_sc = page.evaluate("() => JSON.parse(localStorage.getItem('flowlab_scenarios_v1') || '[]')")
+    assert reloaded_sc and reloaded_sc[-1]["train"]["total_units"] == 4, reloaded_sc
+    assert reloaded_sc[-1]["train"]["units"][0]["tag"] == "R-101A", reloaded_sc[-1]["train"]["units"]
+    with page.expect_response(train_api) as restored_train:
+        page.locator("[data-sc-load]").last.click()
+    assert restored_train.value.json()["summary"]["total_units"] == 4
+    assert abs(restored_train.value.json()["summary"]["blended_primary_yield"] - blended_y) < 0.05
+
+    # Bug #19 (Case Study 2D): Editing upper bound after solve must block applying stale optimum/cells & CSV export
+    with page.expect_response(predict):
+        page.goto(base + "/?product=ethyl_acetate&reactor=BR", wait_until="domcontentloaded")
+    page.wait_for_timeout(250)
+    page.locator("#cs-values-x").fill("60, 70, 80")
+    page.locator("#cs-var-y").select_option("batch_time_min")
+    page.locator("#cs-values-y").fill("30, 60")
+    cs_api = lambda r: r.url.endswith("/api/platform/case-study") and r.request.method == "POST"
+    with page.expect_response(cs_api):
+        page.locator("#case-study-form button[type=submit]").click()
+    expect(page.locator("#cs-apply-opt-btn")).to_be_enabled()
+    expect(page.locator("#cs-export-csv-btn")).to_be_enabled()
+    before_temp = page.locator('[data-param="temperature_c"]').input_value()
+    page.locator("#cs-values-x").fill("60, 65, 70")
+    page.locator("#cs-values-x").dispatch_event("input")
+    expect(page.locator("#cs-apply-opt-btn")).to_be_disabled()
+    expect(page.locator("#cs-export-csv-btn")).to_be_disabled()
+    expect(page.locator("#cs-status-tag")).to_have_text("INPUT MODIFIED")
+    expect(page.locator("#cs-stale-note")).to_be_visible()
+    page.locator("[data-cs-xi]").last.click()
+    page.wait_for_timeout(150)
+    assert page.locator('[data-param="temperature_c"]').input_value() == before_temp
+
+    # Bug #19 (Recycle Loop): Editing purge fraction after solve must disable stale CSV export
+    with page.expect_response(predict):
+        page.goto(base + "/?product=ammonia&reactor=PFR", wait_until="domcontentloaded")
+    page.wait_for_timeout(250)
+    rc_api = lambda r: r.url.endswith("/api/platform/recycle-loop") and r.request.method == "POST"
+    with page.expect_response(rc_api):
+        page.locator("#recycle-loop-form button[type=submit]").click()
+    expect(page.locator("#rc-export-csv-btn")).to_be_enabled()
+    page.locator("#rc-purge-frac").fill("12")
+    page.locator("#rc-purge-frac").dispatch_event("input")
+    expect(page.locator("#rc-export-csv-btn")).to_be_disabled()
+    expect(page.locator("#rc-status-tag")).to_have_text("INPUT MODIFIED")
+    expect(page.locator("#rc-stale-note")).to_be_visible()
+
 
 
 

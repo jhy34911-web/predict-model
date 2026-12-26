@@ -213,12 +213,14 @@ const state = {
   caseStudyTargetMetric: '',
   caseStudyObjective: 'maximize' as 'maximize' | 'minimize',
   caseStudyResult: null as Json | null,
+  caseStudySignature: '',
   caseStudyBusy: false,
   caseStudyError: '',
 
   recycleSepEff: '98',
   recyclePurgeFrac: '5',
   recycleResult: null as Json | null,
+  recycleSignature: '',
   recycleBusy: false,
   recycleError: '',
 
@@ -360,8 +362,8 @@ function trainSignature() {
     base: inputSignature(state.params, state.composition),
     topology: state.trainTopology,
     feed_scaling_mode: state.trainFeedMode,
-    units: state.trainUnits.map(u => ({
-      tag: u.tag,
+    units: state.trainUnits.map((u, idx) => ({
+      tag: u.tag.trim() || _defaultUnitTag(idx, state.trainTopology),
       status: u.status,
       temp_delta_c: Number.isFinite(u.temp_delta_c) ? u.temp_delta_c : null,
       load_pct: Number.isFinite(u.load_pct) ? u.load_pct : null,
@@ -376,6 +378,14 @@ function trainResultIsStale() {
 }
 
 function canPinScenario() {
+  if (calculationBusy() || !state.recommendation || !state.activeSchema) return false;
+  if (state.trainUnits.length > 1) {
+    return Boolean(state.trainResult?.summary) && !trainResultIsStale();
+  }
+  return Boolean(state.result) && !resultIsStale();
+}
+
+function canExportResult() {
   if (calculationBusy() || !state.recommendation || !state.activeSchema) return false;
   if (state.trainUnits.length > 1) {
     return Boolean(state.trainResult?.summary) && !trainResultIsStale();
@@ -410,6 +420,13 @@ function updateDesignSpecStatus() {
       ? tr('목표값 또는 조건이 변경되었습니다. 다시 역산한 뒤 반영하세요.', 'Target or inputs changed. Re-run Design Spec before applying.')
       : '';
   }
+  const csvBtn = document.querySelector<HTMLButtonElement>('#ds-export-csv-btn');
+  if (csvBtn) {
+    csvBtn.disabled = !res || stale || calculationBusy();
+    csvBtn.title = stale
+      ? tr('조건이 변경되었습니다. 다시 역산한 뒤 CSV를 내보내세요.', 'Inputs changed. Re-run Design Spec before exporting CSV.')
+      : '';
+  }
   const tag = document.querySelector<HTMLElement>('#ds-status-tag');
   if (tag && res) {
     tag.textContent = stale
@@ -421,6 +438,93 @@ function updateDesignSpecStatus() {
           : 'PARTIAL';
   }
   const warn = document.querySelector<HTMLElement>('#ds-stale-note');
+  if (warn) {
+    warn.style.display = stale ? '' : 'none';
+  }
+}
+
+function currentCaseStudySignature() {
+  const normList = (raw: string) => raw.split(',').map(s => s.trim()).filter(Boolean).join(',');
+  return JSON.stringify({
+    base: inputSignature(state.params, state.composition),
+    var_x: state.caseStudyVarX,
+    values_x: normList(state.caseStudyValuesX),
+    var_y: state.caseStudyVarY,
+    values_y: normList(state.caseStudyValuesY),
+    target_metric: state.caseStudyTargetMetric || _availableMetrics()[0]?.key || '',
+    objective: state.caseStudyObjective,
+  });
+}
+
+function caseStudyIsStale() {
+  if (!state.caseStudyResult) return false;
+  return currentCaseStudySignature() !== state.caseStudySignature;
+}
+
+function updateCaseStudyStatus() {
+  const res = state.caseStudyResult;
+  const stale = caseStudyIsStale();
+  const applyBtn = document.querySelector<HTMLButtonElement>('#cs-apply-opt-btn');
+  if (applyBtn) {
+    applyBtn.disabled = !res?.optimal_cell?.parameters || stale || calculationBusy();
+    applyBtn.title = stale
+      ? tr('2D 탐색 조건이 변경되었습니다. 다시 계산한 뒤 적용하세요.', '2D Case Study inputs changed. Re-run before applying.')
+      : '';
+  }
+  const csvBtn = document.querySelector<HTMLButtonElement>('#cs-export-csv-btn');
+  if (csvBtn) {
+    csvBtn.disabled = !res?.flat_rows?.length || stale || calculationBusy();
+    csvBtn.title = stale
+      ? tr('2D 탐색 조건이 변경되었습니다. 다시 계산한 뒤 CSV를 내보내세요.', '2D Case Study inputs changed. Re-run before exporting CSV.')
+      : '';
+  }
+  const tag = document.querySelector<HTMLElement>('#cs-status-tag');
+  if (tag && res) {
+    const stats = res.stats || {};
+    tag.textContent = stale ? 'INPUT MODIFIED' : `${stats.completed_cells ?? 0}/${stats.total_cells ?? 0} CELLS`;
+  }
+  const warn = document.querySelector<HTMLElement>('#cs-stale-note');
+  if (warn) {
+    warn.style.display = stale ? '' : 'none';
+  }
+  document.querySelectorAll<HTMLElement>('[data-cs-xi]').forEach(td => {
+    td.classList.toggle('is-stale', stale);
+    td.setAttribute('aria-disabled', stale ? 'true' : 'false');
+    td.style.opacity = stale ? '0.55' : '';
+    td.style.cursor = stale ? 'not-allowed' : '';
+  });
+}
+
+function currentRecycleSignature() {
+  return JSON.stringify({
+    base: inputSignature(state.params, state.composition),
+    sep_eff: state.recycleSepEff.trim(),
+    purge_frac: state.recyclePurgeFrac.trim(),
+  });
+}
+
+function recycleIsStale() {
+  if (!state.recycleResult) return false;
+  return currentRecycleSignature() !== state.recycleSignature;
+}
+
+function updateRecycleStatus() {
+  const res = state.recycleResult;
+  const stale = recycleIsStale();
+  const csvBtn = document.querySelector<HTMLButtonElement>('#rc-export-csv-btn');
+  if (csvBtn) {
+    csvBtn.disabled = !res?.streams?.length || stale || calculationBusy();
+    csvBtn.title = stale
+      ? tr('재순환 조건이 변경되었습니다. 다시 계산한 뒤 CSV를 내보내세요.', 'Recycle Loop inputs changed. Re-run before exporting CSV.')
+      : '';
+  }
+  const tag = document.querySelector<HTMLElement>('#rc-status-tag');
+  if (tag && res) {
+    tag.textContent = stale
+      ? 'INPUT MODIFIED'
+      : `R/F ${fixed(res.recycle_to_fresh_ratio, 2)} · ${res.status === 'converged' ? 'BALANCED' : 'CHECK BALANCE'}`;
+  }
+  const warn = document.querySelector<HTMLElement>('#rc-stale-note');
   if (warn) {
     warn.style.display = stale ? '' : 'none';
   }
@@ -451,16 +555,30 @@ function updateResultStatus() {
   const multiActive = state.trainUnits.length > 1;
   const pfdStale = multiActive ? (state.trainBusy || trainResultIsStale()) : singleStale;
   const pinDisabled = !canPinScenario();
+  const exportDisabled = !canExportResult();
   document.querySelectorAll<HTMLButtonElement>('#heading-pin-scenario, #pin-scenario-btn').forEach(button => {
     button.disabled = pinDisabled;
     button.title = pinDisabled ? tr('현재 조건·트레인을 다시 계산한 뒤 고정하세요.', 'Solve the updated conditions/train before pinning.') : '';
   });
-  document.querySelectorAll<HTMLButtonElement>(
-    '#set-baseline, #quick-measurement-form button[type="submit"]',
-  ).forEach(button => {
-    button.disabled = singleStale || calculationBusy();
-    button.title = singleStale ? tr('운전 조건을 다시 계산한 뒤 저장하세요.', 'Run the updated conditions before saving.') : '';
-  });
+  const exportBtn = document.querySelector<HTMLButtonElement>('#export-result');
+  if (exportBtn) {
+    exportBtn.disabled = exportDisabled;
+    exportBtn.title = exportDisabled ? tr('현재 조건·트레인을 다시 계산한 뒤 내보내세요.', 'Solve the updated conditions/train before exporting.') : '';
+  }
+  const baselineBtn = document.querySelector<HTMLButtonElement>('#set-baseline');
+  if (baselineBtn) {
+    baselineBtn.disabled = singleStale || calculationBusy();
+    baselineBtn.title = singleStale ? tr('운전 조건을 다시 계산한 뒤 저장하세요.', 'Run the updated conditions before saving.') : '';
+  }
+  const quickMeasSubmit = document.querySelector<HTMLButtonElement>('#quick-measurement-form button[type="submit"]');
+  if (quickMeasSubmit) {
+    quickMeasSubmit.disabled = multiActive || singleStale || calculationBusy();
+    quickMeasSubmit.title = multiActive
+      ? tr('다중 반응기 트레인 모드에서는 단일 반응기 실측 등록이 비활성화됩니다. 1기 모드로 전환하세요.', 'Disabled in multi-reactor train mode. Switch to 1-unit mode first.')
+      : singleStale
+        ? tr('운전 조건을 다시 계산한 뒤 저장하세요.', 'Run the updated conditions before saving.')
+        : '';
+  }
   if (node) {
     node.classList.toggle('pending', singleStale);
     node.innerHTML = `<i></i>${escape(resultStatus())}`;
@@ -483,6 +601,8 @@ function updateResultStatus() {
     pfdTag.style.background = `${pfdColor}12`;
   }
   updateDesignSpecStatus();
+  updateCaseStudyStatus();
+  updateRecycleStatus();
 }
 
 function categoryLabel(category: string) {
@@ -1461,21 +1581,25 @@ function renderLearnedEstimate() {
                 ? escape(tx(currentReport.message))
                 : tr('새 실측 데이터가 들어오면 기존 누적 데이터와 함께 독립 실험군 교차검증(LOGO-CV)으로 자동 재학습하며, 물리 기준 대비 오차가 5% 이상 개선될 때만 새 보정 버전(v1→v2→…)으로 승격됩니다 (최소 조건 6건 · 독립 실험군 3개).', 'New measurements trigger leak-free LOGO-CV retraining alongside historical data; models promote (v1→v2→…) only when out-of-group MAE improves by ≥5% (min 6 distinct conditions across 3 independent groups).')}
           </p>`}
+        ${state.trainUnits.length > 1 ? `
+          <div class="eng-inline-warn" id="quick-meas-multi-warn" style="margin-bottom:10px">
+            ⚠ ${tr(`다중 반응기 트레인(${state.trainUnits.length}기) 모드에서는 단일 반응기 기준 실측 데이터를 등록할 수 없습니다. 1기(단일 반응기) 모드로 전환하고 재계산한 뒤 실측값을 등록하세요.`, `Single-reactor measurement registration is disabled in multi-reactor train (${state.trainUnits.length}u) mode. Switch back to 1-unit mode and solve before logging measurements.`)}
+          </div>` : ''}
         <form id="quick-measurement-form" class="quick-meas-form">
           <div class="field">
             <label class="field-label" for="quick-meas-yield">${tr('현재 조건 실측 수율', 'Measured Yield')} (${escape(pm.unit || 'wt%')})</label>
-            <input id="quick-meas-yield" type="number" step="any" min="0" max="100" value="${escape(state.quickMeasYield)}" placeholder="${tr('예:', 'e.g.,')} ${fixed(pm.value, 1)}" ${calculationBusy() ? 'disabled' : ''} required />
+            <input id="quick-meas-yield" type="number" step="any" min="0" max="100" value="${escape(state.quickMeasYield)}" placeholder="${tr('예:', 'e.g.,')} ${fixed(pm.value, 1)}" ${calculationBusy() || state.trainUnits.length > 1 ? 'disabled' : ''} required />
           </div>
           <div class="field">
             <label class="field-label" for="quick-meas-group">${tr('독립 실험군 · 캠페인 ID', 'Campaign / Group ID')}</label>
-            <input id="quick-meas-group" type="text" value="${escape(state.quickMeasGroup)}" placeholder="${tr('예: campaign_A', 'e.g., campaign_A')}" ${calculationBusy() ? 'disabled' : ''} required />
+            <input id="quick-meas-group" type="text" value="${escape(state.quickMeasGroup)}" placeholder="${tr('예: campaign_A', 'e.g., campaign_A')}" ${calculationBusy() || state.trainUnits.length > 1 ? 'disabled' : ''} required />
           </div>
           <div class="field">
             <label class="field-label" for="quick-meas-source">${tr('데이터 출처', 'Data Source')}</label>
-            <input id="quick-meas-source" type="text" value="${escape(state.quickMeasSource)}" placeholder="${tr('예: pilot_run_2026', 'e.g., pilot_run_2026')}" ${calculationBusy() ? 'disabled' : ''} required />
+            <input id="quick-meas-source" type="text" value="${escape(state.quickMeasSource)}" placeholder="${tr('예: pilot_run_2026', 'e.g., pilot_run_2026')}" ${calculationBusy() || state.trainUnits.length > 1 ? 'disabled' : ''} required />
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <button class="button primary" type="submit" ${calculationBusy() ? 'disabled' : ''}>${state.quickMeasBusy ? `<span class="spin"></span>${tr('등록·재학습 중…', 'Saving & Retraining…')}` : tr('실측 등록 · 지속 학습', 'Log & Retrain')}</button>
+            <button class="button primary" type="submit" ${calculationBusy() || state.trainUnits.length > 1 || !state.result || resultIsStale() ? 'disabled' : ''}>${state.quickMeasBusy ? `<span class="spin"></span>${tr('등록·재학습 중…', 'Saving & Retraining…')}` : tr('실측 등록 · 지속 학습', 'Log & Retrain')}</button>
             <button class="button" type="button" id="manual-continual-train-btn" ${calculationBusy() ? 'disabled' : ''}>${tr('전체 재학습', 'Retrain All')}</button>
             <button class="button" type="button" id="import-literature-train-btn" ${calculationBusy() ? 'disabled' : ''}>${tr('검증된 공개 논문 데이터 불러와 지속 학습', 'Import Verified Literature & Train')}</button>
           </div>
@@ -1719,6 +1843,29 @@ function _currentPredictPayload(): Json | null {
   return body;
 }
 
+function _currentSnippetRequest(): { endpoint: string; payload: Json } | null {
+  const base = _currentPredictPayload();
+  if (!base) return null;
+  if (state.trainUnits.length > 1) {
+    return {
+      endpoint: '/api/platform/plant-train',
+      payload: {
+        ...base,
+        preference: state.preference,
+        topology: state.trainTopology,
+        feed_scaling_mode: state.trainFeedMode,
+        units: state.trainUnits.map((u, idx) => ({
+          tag: u.tag.trim() || _defaultUnitTag(idx, state.trainTopology),
+          status: u.status,
+          temp_delta_c: Number.isFinite(u.temp_delta_c) ? u.temp_delta_c : 0,
+          load_pct: u.status === 'standby' && !Number.isFinite(u.load_pct) ? 0 : u.load_pct,
+        })),
+      },
+    };
+  }
+  return { endpoint: '/api/platform/predict', payload: base };
+}
+
 function _buildPaletteItems(): PaletteItem[] {
   const items: PaletteItem[] = [
     { id: 'action:settings', group: tr('설정', 'Prefs'), label: tr('언어 · 테마 · 화면 밀도 설정 열기', 'Open Preferences (Language / Theme)'), hint: '⚙', keywords: 'settings prefs language english korean dark theme 설정 언어 영어 다크' },
@@ -1762,6 +1909,7 @@ function renderWorkbench() {
   const heroUnit = (useTrain ? state.trainResult!.summary.unit : pm?.unit) || 'wt%';
   const inMass = useTrain ? state.trainResult!.summary.total_inlet_mass_kg_h : (bal.inlet_mass_kg_h ?? bal.wet_inlet_mass_kg_h ?? snap.feed);
   const massErr = useTrain ? state.trainResult!.summary.plant_mass_balance_error_pct : (!resultIsStale() ? bal.mass_balance_error_pct : null);
+  const snippetReq = _currentSnippetRequest();
   return `
     ${renderStepBar()}
     <header class="heading">
@@ -1773,7 +1921,7 @@ function renderWorkbench() {
       <div class="heading-actions">
         <button class="button primary" id="heading-pin-scenario" ${canPinScenario() ? '' : 'disabled'}>${tr('📌 시나리오 고정', '📌 Pin Scenario')}</button>
         <button class="button" id="set-baseline" ${!state.result || resultIsStale() || calculationBusy() ? 'disabled' : ''}>${icon('compare')}${state.baseline ? tr('기준 결과 다시 저장', 'Update Baseline') : tr('현재 결과를 기준으로', 'Set as Baseline')}</button>
-        <button class="button" id="export-result" ${!state.result ? 'disabled' : ''}>${icon('download')}${tr('결과 JSON 내보내기', 'Export JSON')}</button>
+        <button class="button" id="export-result" ${canExportResult() ? '' : 'disabled'}>${icon('download')}${tr('결과 JSON 내보내기', 'Export JSON')}</button>
       </div>
     </header>
     <div class="telemetry-strip" aria-label="${tr('핵심 운전 텔레메트리', 'Live process telemetry')}">
@@ -1808,7 +1956,8 @@ function renderWorkbench() {
       scenarios: state.scenarios,
       canPin: canPinScenario(),
       showCode: state.snippetMode,
-      snippetPayload: _currentPredictPayload(),
+      snippetPayload: snippetReq?.payload || null,
+      snippetEndpoint: snippetReq?.endpoint,
       notice: state.scenarioNotice,
     })}
     ${renderDesignSpecPanel({
@@ -1840,6 +1989,7 @@ function renderWorkbench() {
       busy: state.caseStudyBusy,
       error: state.caseStudyError,
       result: state.caseStudyResult,
+      stale: caseStudyIsStale(),
       disabled: calculationBusy(),
     })}
     ${renderRecycleLoopPanel({
@@ -1848,6 +1998,7 @@ function renderWorkbench() {
       busy: state.recycleBusy,
       error: state.recycleError,
       result: state.recycleResult,
+      stale: recycleIsStale(),
       disabled: calculationBusy(),
     })}
     ${renderSweepSection()}
@@ -2144,8 +2295,10 @@ function applyCandidateModel(candidate: CandidateModel, overrideParams?: Record<
   state.designSpecSignature = '';
   state.designSpecError = '';
   state.caseStudyResult = null;
+  state.caseStudySignature = '';
   state.caseStudyError = '';
   state.recycleResult = null;
+  state.recycleSignature = '';
   state.recycleError = '';
 
   const numFields = candidate.schema.parameter_fields.filter(
@@ -2259,8 +2412,9 @@ async function runPlantTrain() {
       parameters: state.params,
       topology: state.trainTopology,
       feed_scaling_mode: state.trainFeedMode,
-      units: state.trainUnits.map(u => ({
+      units: state.trainUnits.map((u, idx) => ({
         ...u,
+        tag: u.tag.trim() || _defaultUnitTag(idx, state.trainTopology),
         load_pct: u.status === 'standby' && !Number.isFinite(u.load_pct) ? 0 : u.load_pct,
       })),
     };
@@ -2484,6 +2638,14 @@ async function runPromptCommand(rawPrompt?: string) {
 
 async function submitQuickMeasurement() {
   if (calculationBusy() || !state.recommendation || !state.activeSchema) return;
+  if (state.trainUnits.length > 1) {
+    state.quickMeasError = tr(
+      '다중 반응기 트레인 모드에서는 단일 반응기 기준 실측 데이터를 등록할 수 없습니다. 1기 모드로 전환 후 다시 시도하세요.',
+      'Single-reactor measurement registration is disabled in multi-reactor train mode. Switch to 1-unit mode first.',
+    );
+    render();
+    return;
+  }
   if (!state.result || resultIsStale()) return;
   const val = Number(state.quickMeasYield);
   if (!state.quickMeasYield.trim() || !Number.isFinite(val) || val < 0 || val > 100) {
@@ -2707,14 +2869,16 @@ function sanitizeStoredScenario(raw: unknown): PinnedScenario | null {
     const mode = trObj.feed_scaling_mode === 'split_total' ? 'split_total' : trObj.feed_scaling_mode === 'per_unit_base' ? 'per_unit_base' : null;
     const rawUnits = Array.isArray(trObj.units) ? trObj.units : [];
     const units = rawUnits
-      .map(u => {
+      .map((u, idx) => {
         if (!u || typeof u !== 'object' || Array.isArray(u)) return null;
         const uo = u as Record<string, unknown>;
-        const tag = typeof uo.tag === 'string' && uo.tag.trim() ? uo.tag.trim() : '';
+        const tag = typeof uo.tag === 'string' && uo.tag.trim()
+          ? uo.tag.trim()
+          : (topo ? _defaultUnitTag(idx, topo) : `R-${101 + idx}`);
         const status = uo.status === 'standby' ? 'standby' as const : uo.status === 'online' ? 'online' as const : null;
         const temp_delta_c = typeof uo.temp_delta_c === 'number' && Number.isFinite(uo.temp_delta_c) ? uo.temp_delta_c : null;
         const load_pct = typeof uo.load_pct === 'number' && Number.isFinite(uo.load_pct) ? uo.load_pct : null;
-        if (!tag || !status || temp_delta_c === null || load_pct === null) return null;
+        if (!status || temp_delta_c === null || load_pct === null) return null;
         return { tag, status, temp_delta_c, load_pct };
       })
       .filter((u): u is PinnedTrainMeta['units'][number] => u !== null);
@@ -2821,8 +2985,8 @@ function pinCurrentScenario() {
       total_units: state.trainUnits.length,
       online_units: Number(trSum.online_units ?? state.trainUnits.filter(u => u.status === 'online').length),
       standby_units: Number(trSum.standby_units ?? state.trainUnits.filter(u => u.status === 'standby').length),
-      units: state.trainUnits.map(u => ({
-        tag: u.tag,
+      units: state.trainUnits.map((u, idx) => ({
+        tag: u.tag.trim() || _defaultUnitTag(idx, state.trainTopology),
         status: u.status,
         temp_delta_c: u.temp_delta_c,
         load_pct: u.load_pct,
@@ -2985,7 +3149,9 @@ async function runCaseStudy2D() {
     render();
     return;
   }
+  const sig = currentCaseStudySignature();
   state.caseStudyResult = null;
+  state.caseStudySignature = '';
   state.caseStudyBusy = true;
   state.caseStudyError = '';
   render();
@@ -3000,6 +3166,7 @@ async function runCaseStudy2D() {
       objective: state.caseStudyObjective,
     };
     state.caseStudyResult = await request('/api/platform/case-study', body);
+    state.caseStudySignature = sig;
   } catch (err) {
     state.caseStudyError = err instanceof Error ? err.message : String(err);
   } finally {
@@ -3022,7 +3189,9 @@ async function runRecycleLoop() {
     render();
     return;
   }
+  const sig = currentRecycleSignature();
   state.recycleResult = null;
+  state.recycleSignature = '';
   state.recycleBusy = true;
   state.recycleError = '';
   render();
@@ -3033,6 +3202,7 @@ async function runRecycleLoop() {
       purge_fraction_pct: purge,
     };
     state.recycleResult = await request('/api/platform/recycle-loop', body);
+    state.recycleSignature = sig;
   } catch (err) {
     state.recycleError = err instanceof Error ? err.message : String(err);
   } finally {
@@ -3238,9 +3408,9 @@ function bind() {
     render();
   });
   document.querySelector('#copy-snippet-btn')?.addEventListener('click', async () => {
-    const payload = _currentPredictPayload();
-    if (!payload) return;
-    const text = state.snippetMode === 'curl' ? buildCurlSnippet(payload) : buildPythonSnippet(payload);
+    const req = _currentSnippetRequest();
+    if (!req) return;
+    const text = state.snippetMode === 'curl' ? buildCurlSnippet(req.payload, req.endpoint) : buildPythonSnippet(req.payload, req.endpoint);
     const ok = await copyToClipboard(text);
     state.scenarioNotice = ok ? tr('재현 코드를 클립보드에 복사했습니다.', 'Copied snippet to clipboard.') : tr('복사 권한이 없습니다. 코드 영역을 직접 선택해 복사해 주세요.', 'Clipboard denied. Select and copy the code block manually.');
     render();
@@ -3334,7 +3504,7 @@ function bind() {
   });
   document.querySelector('#ds-export-csv-btn')?.addEventListener('click', () => {
     const ds = state.designSpecResult;
-    if (!ds?.trace?.length) return;
+    if (!ds?.trace?.length || designSpecIsStale() || calculationBusy()) return;
     downloadCsv(
       `${ds.product_id}-design-spec-trace.csv`,
       ['Step', 'Phase', `${ds.manipulated_label} (${ds.manipulated_unit})`, `${ds.target_label} (${ds.target_unit})`, 'Residual'],
@@ -3351,9 +3521,11 @@ function bind() {
       const el = document.querySelector<HTMLInputElement>('#cs-values-x');
       if (el) el.value = state.caseStudyValuesX;
     }
+    updateCaseStudyStatus();
   });
   document.querySelector<HTMLInputElement>('#cs-values-x')?.addEventListener('input', e => {
     state.caseStudyValuesX = (e.target as HTMLInputElement).value;
+    updateCaseStudyStatus();
   });
   document.querySelector<HTMLSelectElement>('#cs-var-y')?.addEventListener('change', e => {
     state.caseStudyVarY = (e.target as HTMLSelectElement).value;
@@ -3363,15 +3535,19 @@ function bind() {
       const el = document.querySelector<HTMLInputElement>('#cs-values-y');
       if (el) el.value = state.caseStudyValuesY;
     }
+    updateCaseStudyStatus();
   });
   document.querySelector<HTMLInputElement>('#cs-values-y')?.addEventListener('input', e => {
     state.caseStudyValuesY = (e.target as HTMLInputElement).value;
+    updateCaseStudyStatus();
   });
   document.querySelector<HTMLSelectElement>('#cs-target-metric')?.addEventListener('change', e => {
     state.caseStudyTargetMetric = (e.target as HTMLSelectElement).value;
+    updateCaseStudyStatus();
   });
   document.querySelector<HTMLSelectElement>('#cs-objective')?.addEventListener('change', e => {
     state.caseStudyObjective = (e.target as HTMLSelectElement).value as 'maximize' | 'minimize';
+    updateCaseStudyStatus();
   });
   document.querySelector('#case-study-form')?.addEventListener('submit', e => {
     e.preventDefault();
@@ -3379,7 +3555,7 @@ function bind() {
   });
   document.querySelector('#cs-apply-opt-btn')?.addEventListener('click', () => {
     const optParams = state.caseStudyResult?.optimal_cell?.parameters;
-    if (optParams && !calculationBusy()) {
+    if (optParams && !calculationBusy() && !caseStudyIsStale()) {
       state.params = { ...optParams };
       clearQuickMeasurementDraft();
       syncActiveToolVariables();
@@ -3389,10 +3565,11 @@ function bind() {
     }
   });
   document.querySelectorAll<HTMLElement>('[data-cs-xi]').forEach(td => td.addEventListener('click', () => {
+    if (calculationBusy() || caseStudyIsStale()) return;
     const xi = Number(td.dataset.csXi);
     const yi = Number(td.dataset.csYi);
     const cell = state.caseStudyResult?.matrix?.[yi]?.[xi];
-    if (cell?.parameters && !calculationBusy()) {
+    if (cell?.parameters) {
       state.params = { ...cell.parameters };
       clearQuickMeasurementDraft();
       syncActiveToolVariables();
@@ -3403,7 +3580,7 @@ function bind() {
   }));
   document.querySelector('#cs-export-csv-btn')?.addEventListener('click', () => {
     const cs = state.caseStudyResult;
-    if (!cs?.flat_rows?.length) return;
+    if (!cs?.flat_rows?.length || caseStudyIsStale() || calculationBusy()) return;
     downloadCsv(
       `${cs.product_id}-case-study-2d.csv`,
       [`${cs.var_x_label} (${cs.var_x_unit})`, `${cs.var_y_label} (${cs.var_y_unit})`, `${cs.target_label} (${cs.target_unit})`, 'Status'],
@@ -3414,9 +3591,11 @@ function bind() {
   // Recycle + Purge Loop events
   document.querySelector<HTMLInputElement>('#rc-sep-eff')?.addEventListener('input', e => {
     state.recycleSepEff = (e.target as HTMLInputElement).value;
+    updateRecycleStatus();
   });
   document.querySelector<HTMLInputElement>('#rc-purge-frac')?.addEventListener('input', e => {
     state.recyclePurgeFrac = (e.target as HTMLInputElement).value;
+    updateRecycleStatus();
   });
   document.querySelector('#recycle-loop-form')?.addEventListener('submit', e => {
     e.preventDefault();
@@ -3424,7 +3603,7 @@ function bind() {
   });
   document.querySelector('#rc-export-csv-btn')?.addEventListener('click', () => {
     const rc = state.recycleResult;
-    if (!rc?.streams?.length) return;
+    if (!rc?.streams?.length || recycleIsStale() || calculationBusy()) return;
     downloadCsv(
       `${rc.product_id}-recycle-loop-streams.csv`,
       [tr('스트림ID', 'Stream ID'), tr('설명', 'Description'), tr('총질량유량(kg/h)', 'Total Mass Flow (kg/h)'), `${rc.limiting_reactant}(kg/h)`, `${rc.product_species}(kg/h)`],
@@ -3742,6 +3921,12 @@ function bind() {
     if (state.result && !resultIsStale() && !calculationBusy()) { state.baseline = structuredClone(state.result); render(); }
   });
   document.querySelector('#export-result')?.addEventListener('click', () => {
+    if (!canExportResult()) return;
+    if (state.trainUnits.length > 1 && state.trainResult) {
+      const name = `${state.recommendation?.product.id || 'chemical'}-${state.activeModelId || 'train'}-${state.trainTopology}-${state.trainUnits.length}u.json`;
+      download(state.trainResult, name);
+      return;
+    }
     if (state.result) {
       const name = `${state.recommendation?.product.id || 'chemical'}-${state.activeModelId || 'result'}.json`;
       download({ ...state.result, ...(state.baseline ? { comparison_baseline: state.baseline } : {}) }, name);

@@ -107,28 +107,41 @@ function _apiBaseUrl(): string {
   return typeof window !== 'undefined' && window.location?.origin ? window.location.origin : 'http://127.0.0.1:8000';
 }
 
-export function buildPythonSnippet(payload: Json): string {
+export function buildPythonSnippet(payload: Json, endpoint = '/api/platform/predict'): string {
   const body = JSON.stringify(payload, null, 4)
     .replace(/\btrue\b/g, 'True')
     .replace(/\bfalse\b/g, 'False')
     .replace(/\bnull\b/g, 'None');
+  const isTrain = endpoint.includes('plant-train');
   return [
     'import requests',
     '',
-    `url = "${_apiBaseUrl()}/api/platform/predict"`,
+    `url = "${_apiBaseUrl()}${endpoint}"`,
     `payload = ${body}`,
     '',
-    'res = requests.post(url, json=payload, timeout=60)',
+    `res = requests.post(url, json=payload, timeout=${isTrain ? 120 : 60})`,
     'res.raise_for_status()',
     'data = res.json()',
     'print(data["primary_metric"])',
-    'print("Heat duty (MW):", data["hmb_analysis"]["heat_duty_mw"])',
-    'print("GJ/t-product:", data["hmb_analysis"]["specific_heat_duty_gj_per_t"])',
+    ...(isTrain
+      ? [
+          'print("Blended yield:", data["summary"]["blended_primary_yield"], data["summary"]["unit"])',
+          'print("Heat duty (MW):", data["summary"]["heat_duty_mw"])',
+          'print("GJ/t-product:", data["summary"]["specific_heat_duty_gj_per_t"])',
+        ]
+      : [
+          'print("Heat duty (MW):", data["hmb_analysis"]["heat_duty_mw"])',
+          'print("GJ/t-product:", data["hmb_analysis"]["specific_heat_duty_gj_per_t"])',
+        ]),
   ].join('\n');
 }
 
-export function buildCurlSnippet(payload: Json): string {
-  return `curl -sS -X POST ${_apiBaseUrl()}/api/platform/predict \\\n  -H "Content-Type: application/json" \\\n  -d '${JSON.stringify(payload)}' | jq '.primary_metric, .hmb_analysis.heat_duty_mw'`;
+export function buildCurlSnippet(payload: Json, endpoint = '/api/platform/predict'): string {
+  const isTrain = endpoint.includes('plant-train');
+  const jqFilter = isTrain
+    ? '.primary_metric, .summary.blended_primary_yield, .summary.heat_duty_mw'
+    : '.primary_metric, .hmb_analysis.heat_duty_mw';
+  return `curl -sS -X POST ${_apiBaseUrl()}${endpoint} \\\n  -H "Content-Type: application/json" \\\n  -d '${JSON.stringify(payload)}' | jq '${jqFilter}'`;
 }
 
 // ---------------------------------------------------------------------------
@@ -367,7 +380,7 @@ export function renderDesignSpecPanel(opts: {
             <div class="eng-btn-row">
               ${result.status === 'unattainable_target' && fin(result.suggested_target) ? `<button type="button" class="button sm" id="ds-use-suggested-btn">${tr(`권장값(${fmt(result.suggested_target, 2)})으로 재설정`, `Reset to ${fmt(result.suggested_target, 2)}`, lang)}</button>` : ''}
               <button type="button" class="button sm primary" id="ds-apply-btn" ${result.status === 'converged' && !stale && !disabled ? '' : 'disabled'}>${tr('이 조건을 R-101에 즉시 반영', 'Apply to R-101', lang)}</button>
-              <button type="button" class="button sm" id="ds-export-csv-btn">${tr('추적 CSV', 'Trace CSV', lang)}</button>
+              <button type="button" class="button sm" id="ds-export-csv-btn" ${stale || disabled ? 'disabled' : ''}>${tr('추적 CSV', 'Trace CSV', lang)}</button>
             </div>
           </div>
 
@@ -433,10 +446,12 @@ export function renderCaseStudyPanel(opts: {
   busy: boolean;
   error: string;
   result: Json | null;
+  stale?: boolean;
   disabled: boolean;
   lang?: Lang;
 }): string {
   const { schema, availableMetrics, busy, error, result, disabled } = opts;
+  const stale = Boolean(opts.stale);
   const lang = opts.lang ?? getPrefs().lang;
   if (!schema) return '';
   const numFields = activeNumericFields(schema, opts.reactorBasis);
@@ -453,7 +468,7 @@ export function renderCaseStudyPanel(opts: {
           <h2>${tr('2D 운전 창 히트맵 · 최적점 탐색 (Case Study 2D)', '2D Operating Window Heatmap (Case Study)', lang)}</h2>
           <small>${tr('CONSTRAINT-SAFE OPERATING WINDOW MATRIX · 셀 클릭 시 해당 조건을 R-101에 즉시 반영', 'CONSTRAINT-SAFE MATRIX · CLICK ANY CELL TO LOAD INTO R-101', lang)}</small>
         </div>
-        <span class="panel-tag">${result ? `${stats?.completed_cells ?? 0}/${stats?.total_cells ?? 0} CELLS` : 'INTERACTIVE HEATMAP'}</span>
+        <span class="panel-tag" id="cs-status-tag">${result ? (stale ? 'INPUT MODIFIED' : `${stats?.completed_cells ?? 0}/${stats?.total_cells ?? 0} CELLS`) : 'INTERACTIVE HEATMAP'}</span>
       </div>
       <div class="section-body">
         <p class="eng-lead">
@@ -503,14 +518,17 @@ export function renderCaseStudyPanel(opts: {
         </form>
         ${error ? `<div class="error" role="alert" style="margin-top:10px">${esc(error)}</div>` : ''}
         ${result ? `
-          <div class="eng-result-banner ok">
+          <div class="eng-inline-warn" id="cs-stale-note" style="margin-top:10px;${stale ? '' : 'display:none'}">
+            ⚠ ${tr('2D 탐색 축·값 또는 운전 조건이 변경되었습니다. 이전 최적점과 히트맵 셀은 바로 적용·내보내기 할 수 없으며 「2D 맵 계산」을 다시 실행하세요.', '2D axes, grid values, or operating conditions changed. Re-run “Run 2D Map” before applying or exporting results.', lang)}
+          </div>
+          <div class="eng-result-banner ${stale ? 'warn' : 'ok'}">
             <div>
               <strong>★ ${esc(lang === 'en' && opt ? `Optimal (${stats?.completed_cells}/${stats?.total_cells} cells): ${result.target_metric} = ${fmt(opt.value)} ${result.target_unit} at ${result.var_x}=${opt.x_value}, ${result.var_y}=${opt.y_value}` : result.summary_ko)}</strong>
               <p>${tr('범위:', 'Range:', lang)} ${fmt(stats?.min)} ~ ${fmt(stats?.max)} ${esc(result.target_unit)} · ${tr('평균', 'Mean', lang)} ${fmt(stats?.mean)} ${stats?.invalid_cells ? `· ${tr(`제약 위반 ${stats.invalid_cells}셀`, `${stats.invalid_cells} infeasible`, lang)}` : ''} · ${fmt(result.elapsed_s, 2)}s</p>
             </div>
             <div class="eng-btn-row">
-              ${opt ? `<button type="button" class="button sm primary" id="cs-apply-opt-btn">${tr('최적점(★) R-101 적용', 'Apply ★ Optimum to R-101', lang)}</button>` : ''}
-              <button type="button" class="button sm" id="cs-export-csv-btn">Excel CSV</button>
+              ${opt ? `<button type="button" class="button sm primary" id="cs-apply-opt-btn" ${stale || disabled ? 'disabled' : ''}>${tr('최적점(★) R-101 적용', 'Apply ★ Optimum to R-101', lang)}</button>` : ''}
+              <button type="button" class="button sm" id="cs-export-csv-btn" ${stale || disabled ? 'disabled' : ''}>Excel CSV</button>
             </div>
           </div>
           <div class="table-wrap" style="margin-top:10px">
@@ -531,7 +549,7 @@ export function renderCaseStudyPanel(opts: {
                         return `<td class="hm-cell is-invalid" title="${esc(cell.message || tr('제약 위반', 'Infeasible', lang))}">${tr('제약 위반', 'Infeasible', lang)}</td>`;
                       }
                       const c = heatColor(cell.value, stats.min, stats.max, result.objective);
-                      return `<td class="hm-cell ${isOpt ? 'is-opt' : ''}" style="background:${c.bg};color:${c.fg}" data-cs-xi="${xi}" data-cs-yi="${yi}" title="${tr('클릭하여 R-101에 적용', 'Click to apply to R-101', lang)} (${esc(result.var_x)}=${cell.x_value}, ${esc(result.var_y)}=${cell.y_value})">${isOpt ? '★ ' : ''}${fmt(cell.value)}</td>`;
+                      return `<td class="hm-cell ${isOpt ? 'is-opt' : ''} ${stale ? 'is-stale' : ''}" style="background:${c.bg};color:${c.fg}${stale ? ';opacity:0.55;cursor:not-allowed' : ''}" data-cs-xi="${xi}" data-cs-yi="${yi}" aria-disabled="${stale ? 'true' : 'false'}" title="${stale ? tr('조건 변경됨 · 2D 맵을 다시 계산하세요', 'Inputs changed · re-run 2D Map first', lang) : `${tr('클릭하여 R-101에 적용', 'Click to apply to R-101', lang)} (${esc(result.var_x)}=${cell.x_value}, ${esc(result.var_y)}=${cell.y_value})`}">${isOpt ? '★ ' : ''}${fmt(cell.value)}</td>`;
                     }).join('')}
                   </tr>`).join('')}
               </tbody>
@@ -594,10 +612,12 @@ export function renderRecycleLoopPanel(opts: {
   busy: boolean;
   error: string;
   result: Json | null;
+  stale?: boolean;
   disabled: boolean;
   lang?: Lang;
 }): string {
   const { busy, error, result, disabled } = opts;
+  const stale = Boolean(opts.stale);
   const lang = opts.lang ?? getPrefs().lang;
   return `
     <section class="panel section" id="recycle-loop">
@@ -606,7 +626,7 @@ export function renderRecycleLoopPanel(opts: {
           <h2>${tr('재순환 · 퍼지 루프 수렴 스튜디오 (Recycle / Purge Loop)', 'Recycle & Purge Loop Studio', lang)}</h2>
           <small>${tr('TEAR-STREAM STEADY-STATE MASS BALANCE · 불활성 누적 및 R/F 트레이드오프 즉시 시각화', 'TEAR-STREAM STEADY-STATE MASS BALANCE · INERT BUILDUP & R/F TRADE-OFF', lang)}</small>
         </div>
-        <span class="panel-tag">${result ? `R/F ${fmt(result.recycle_to_fresh_ratio, 2)} · ${result.status === 'converged' ? 'BALANCED' : 'CHECK BALANCE'}` : 'MIX-SEP-TEE'}</span>
+        <span class="panel-tag" id="rc-status-tag">${result ? (stale ? 'INPUT MODIFIED' : `R/F ${fmt(result.recycle_to_fresh_ratio, 2)} · ${result.status === 'converged' ? 'BALANCED' : 'CHECK BALANCE'}`) : 'MIX-SEP-TEE'}</span>
       </div>
       <div class="section-body">
         <div class="recycle-pfd">
@@ -635,11 +655,14 @@ export function renderRecycleLoopPanel(opts: {
           </div>
           <div class="eng-form-action">
             <button type="submit" class="button primary" ${disabled ? 'disabled' : ''}>${busy ? `<span class="spin"></span>${tr('수렴 계산 중…', 'Converging…', lang)}` : tr('재순환 루프 계산', 'Solve Recycle Loop', lang)}</button>
-            ${result ? `<button type="button" class="button" id="rc-export-csv-btn">${tr('스트림 CSV', 'Streams CSV', lang)}</button>` : ''}
+            ${result ? `<button type="button" class="button" id="rc-export-csv-btn" ${stale || disabled ? 'disabled' : ''}>${tr('스트림 CSV', 'Streams CSV', lang)}</button>` : ''}
           </div>
         </form>
         ${error ? `<div class="error" role="alert" style="margin-top:10px">${esc(error)}</div>` : ''}
         ${result ? `
+          <div class="eng-inline-warn" id="rc-stale-note" style="margin-top:10px;${stale ? '' : 'display:none'}">
+            ⚠ ${tr('분리 효율·퍼지율 또는 반응기 운전 조건이 변경되었습니다. 아래 스트림 표는 이전 계산 결과이므로 「재순환 루프 계산」을 다시 실행한 뒤 CSV를 내보내세요.', 'Separation efficiency, purge fraction, or operating conditions changed. Re-run “Solve Recycle Loop” before exporting CSV.', lang)}
+          </div>
           <div class="hmb-kpi-grid" style="margin-top:12px">
             <div class="hmb-kpi is-ok">
               <span>${tr(`총괄 전환율 (${esc(result.limiting_reactant)} 기준)`, `Overall Conv. (${esc(result.limiting_reactant)})`, lang)}</span>
@@ -697,10 +720,11 @@ export function renderScenarioBoard(opts: {
   canPin: boolean;
   showCode: 'none' | 'python' | 'curl';
   snippetPayload: Json | null;
+  snippetEndpoint?: string;
   notice: string;
   lang?: Lang;
 }): string {
-  const { scenarios, canPin, showCode, snippetPayload, notice } = opts;
+  const { scenarios, canPin, showCode, snippetPayload, snippetEndpoint, notice } = opts;
   const lang = opts.lang ?? getPrefs().lang;
   const base = scenarios[0] || null;
   const deltaStr = (cur: number | null, ref: number | null, digits?: number, unit = '') => {
@@ -740,7 +764,7 @@ export function renderScenarioBoard(opts: {
               <strong>${showCode === 'python' ? tr('Jupyter / Python 재현 코드', 'Jupyter / Python Repro Code', lang) : tr('터미널 cURL 재현 명령', 'Terminal cURL Command', lang)}</strong>
               <button type="button" class="button sm" id="copy-snippet-btn">${tr('복사', 'Copy', lang)}</button>
             </div>
-            <pre><code>${esc(showCode === 'python' ? buildPythonSnippet(snippetPayload) : buildCurlSnippet(snippetPayload))}</code></pre>
+            <pre><code>${esc(showCode === 'python' ? buildPythonSnippet(snippetPayload, snippetEndpoint) : buildCurlSnippet(snippetPayload, snippetEndpoint))}</code></pre>
           </div>` : ''}
 
         ${scenarios.length ? `

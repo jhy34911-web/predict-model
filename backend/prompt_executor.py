@@ -172,11 +172,29 @@ def _extract_parameters_for_schema(prompt: str, schema: dict[str, Any]) -> dict[
                     params[k] = temp_val
                     break
 
-    # 3. Pressure (bar / atm / 기압)
+    # 3. Pressure drop (extract & mask BEFORE operating pressure so "압력차 1 bar" never sets pressure_bar)
+    pressure_scan = lower
+    m_dp = re.search(
+        r"(?:압력차|압력\s*강하|차압|압손|pressure\s*drop|delta\s*p|Δp)\s*(?:을|를|이|가|은|는|[:=])?\s*([+\-−]?\d+(?:\.\d+)?)\s*(bar|기압|atm)?",
+        pressure_scan,
+    )
+    if m_dp:
+        val = _parse_signed_float(m_dp.group(1))
+        unit = (m_dp.group(2) or "bar").lower()
+        if unit in ("atm", "기압"):
+            val = round(val * 1.01325, 3)
+        if "pressure_drop_bar" in bounds and "pressure_drop_bar" not in params:
+            params["pressure_drop_bar"] = val
+        pressure_scan = _mask_span(pressure_scan, m_dp)
+
+    # 3b. Operating pressure (bar / atm / 기압)
     if "pressure_bar" in bounds and "pressure_bar" not in params:
-        m_p = re.search(_SIGNED_NUM + r"\s*(bar|기압|atm)", lower)
+        m_p = re.search(_SIGNED_NUM + r"\s*(bar|기압|atm)", pressure_scan)
         if not m_p:
-            m_p = re.search(r"(?:압력|pressure)\s*[:=]?\s*([+\-−]?\d+(?:\.\d+)?)\s*(bar|기압|atm)?", lower)
+            m_p = re.search(
+                r"(?:압력|pressure)\s*(?:을|를|이|가|은|는|[:=])?\s*([+\-−]?\d+(?:\.\d+)?)\s*(bar|기압|atm)?",
+                pressure_scan,
+            )
         if m_p:
             val = _parse_signed_float(m_p.group(1))
             unit = (m_p.group(2) or "bar").lower()
@@ -184,12 +202,28 @@ def _extract_parameters_for_schema(prompt: str, schema: dict[str, Any]) -> dict[
                 val = round(val * 1.01325, 3)
             params["pressure_bar"] = val
 
-    # 4. Time (min / hour / sec)
+    # 4. Time (compound "1시간 30분" / "1 hr 30 min", or single hour / min / sec)
+    m_hr_min = re.search(
+        _SIGNED_NUM + r"\s*(?:시간|hrs?|hours?|h(?=\s*\d))\s*(?:및|과|와|and)?\s*([+]?\d+(?:\.\d+)?)\s*(?:분|min(?:utes?)?)",
+        lower,
+    )
     m_min = re.search(_SIGNED_NUM + r"\s*(?:분|min(?:utes?)?)", lower)
-    m_hr = re.search(_SIGNED_NUM + r"\s*(?:시간|hr|hour)", lower)
-    m_sec = re.search(_SIGNED_NUM + r"\s*(?:초|sec(?:onds?)?)(?![a-z])", lower)
-    if m_min or m_hr:
-        mins = _parse_signed_float(m_min.group(1)) if m_min else _parse_signed_float(m_hr.group(1)) * 60.0
+    m_hr = re.search(_SIGNED_NUM + r"\s*(?:시간|hrs?|hours?)", lower)
+    m_sec = re.search(_SIGNED_NUM + r"\s*(?:초(?!산)|sec(?:onds?)?(?![a-z]))", lower)
+    mins: float | None = None
+    if m_hr_min:
+        hr_val = _parse_signed_float(m_hr_min.group(1))
+        min_val = _parse_signed_float(m_hr_min.group(2))
+        mins = (hr_val * 60.0 - min_val) if hr_val < 0 else (hr_val * 60.0 + min_val)
+    elif m_hr and m_min:
+        hr_val = _parse_signed_float(m_hr.group(1))
+        min_val = _parse_signed_float(m_min.group(1))
+        mins = (hr_val * 60.0 - min_val) if (hr_val < 0 and min_val > 0) else (hr_val * 60.0 + min_val)
+    elif m_min:
+        mins = _parse_signed_float(m_min.group(1))
+    elif m_hr:
+        mins = _parse_signed_float(m_hr.group(1)) * 60.0
+    if mins is not None:
         for k in ("batch_time_min", "residence_time_min"):
             if k in bounds and k not in params:
                 params[k] = mins
@@ -215,7 +249,6 @@ def _extract_parameters_for_schema(prompt: str, schema: dict[str, Any]) -> dict[
         (r"(?:물/eo|h2o/eo|수분비|물비)\s*[:=]?\s*([+\-−]?\d+(?:\.\d+)?)", ("water_to_eo_ratio",)),
         (r"(?:에탄올비|에탄올/초산|몰비)\s*[:=]?\s*([+\-−]?\d+(?:\.\d+)?)", ("ethanol_to_acid_ratio", "water_to_eo_ratio", "h2_to_n2_ratio")),
         (r"(?:촉매량|촉매|catalyst)\s*[:=]?\s*([+\-−]?\d+(?:\.\d+)?)\s*%?", ("catalyst_wt_pct", "catalyst_to_feed_ratio")),
-        (r"(?:압력차|압력\s*강하|pressure\s*drop)\s*[:=]?\s*([+\-−]?\d+(?:\.\d+)?)\s*(?:bar)?", ("pressure_drop_bar",)),
         (r"(?:코일\s*길이|coil\s*length)\s*[:=]?\s*([+\-−]?\d+(?:\.\d+)?)\s*m?", ("coil_length_m",)),
         (r"(?:관\s*내경|tube\s*diameter)\s*[:=]?\s*([+\-−]?\d+(?:\.\d+)?)\s*m?", ("tube_diameter_m",)),
         (r"(?:유량|공급량|원료량|투입량|feed)\s*[:=]?\s*([+\-−]?\d+(?:\.\d+)?)\s*(?:kg/h|kg)?", ("feed_rate_kg_h", "eo_feed_kg_h", "initial_charge_kg", "initial_eo_kg", "initial_propane_kg", "initial_syngas_kg")),
@@ -233,82 +266,241 @@ def _extract_parameters_for_schema(prompt: str, schema: dict[str, Any]) -> dict[
     return params
 
 
-def _extract_sweep_spec(prompt: str, schema: dict[str, Any]) -> tuple[str, list[float]] | None:
-    """Parse variable name + 2..7 sweep values from a sensitivity/sweep prompt."""
-    bounds = schema.get("bounds") or {}
-    lower = prompt.lower()
+_SWEEP_ITEM_UNIT = r"(?:°\s*c|℃|도|bar|기압|atm|시간|hrs?|hours?|분|min(?:utes?)?|초(?!산)|sec(?:onds?)?|mol\s*%|wt\s*%|%|kg/h)"
+_SWEEP_ITEM = r"[+\-−]?\d+(?:\.\d+)?(?:\s*" + _SWEEP_ITEM_UNIT + r")?"
 
-    # Determine sweep variable
+
+def _classify_sweep_unit(unit: str | None) -> tuple[str | None, float]:
+    """Return (unit_family, multiplier_to_canonical) for a sweep value suffix."""
+    if not unit:
+        return None, 1.0
+    u = re.sub(r"\s+", "", unit.lower())
+    if u in ("°c", "℃", "도"):
+        return "temp", 1.0
+    if u == "bar":
+        return "pressure", 1.0
+    if u in ("atm", "기압"):
+        return "pressure", 1.01325
+    if u in ("분", "min", "minute", "minutes"):
+        return "time_min", 1.0
+    if u in ("시간", "hr", "hrs", "hour", "hours"):
+        return "time_min", 60.0
+    if u in ("초", "sec", "second", "seconds"):
+        return "time_sec", 1.0
+    if u == "kg/h":
+        return "flow", 1.0
+    if "%" in u:
+        return "pct", 1.0
+    return None, 1.0
+
+
+def _resolve_sweep_variable(
+    lower: str,
+    bounds: dict[str, Any],
+    span: tuple[int, int],
+    unit_family: str | None,
+) -> str | None:
+    """Resolve the swept variable prioritizing attached value units and preceding variable nouns over fixed conditions."""
+    before = lower[max(0, span[0] - 28):span[0]]
+
+    # 1. Unit directly attached to the sweep list/range (e.g. "50,60,70분", "140도, 170도, 190도", "100, 150, 200 bar")
+    if unit_family == "temp":
+        if re.search(r"입구|inlet", before) and "inlet_temperature_c" in bounds:
+            return "inlet_temperature_c"
+        for k in ("cot_c", "temperature_c", "outlet_temperature_c", "inlet_temperature_c"):
+            if k in bounds:
+                return k
+    elif unit_family == "pressure":
+        if re.search(r"압력차|압력\s*강하|차압|압손|pressure\s*drop", before) and "pressure_drop_bar" in bounds:
+            return "pressure_drop_bar"
+        if "pressure_bar" in bounds:
+            return "pressure_bar"
+    elif unit_family == "time_min":
+        for k in ("batch_time_min", "residence_time_min"):
+            if k in bounds:
+                return k
+    elif unit_family == "time_sec":
+        if "residence_time_s" in bounds:
+            return "residence_time_s"
+    elif unit_family == "flow":
+        for k in ("feed_rate_kg_h", "eo_feed_kg_h"):
+            if k in bounds:
+                return k
+    elif unit_family == "pct":
+        if re.search(r"촉매|catalyst", before):
+            for k in ("catalyst_wt_pct", "catalyst_to_feed_ratio"):
+                if k in bounds:
+                    return k
+        if re.search(r"불활성|아르곤|inert", before) and "inert_mole_pct" in bounds:
+            return "inert_mole_pct"
+
     var_candidates = [
+        (r"압력차|압력\s*강하|차압|압손|pressure\s*drop", ("pressure_drop_bar",)),
+        (r"입구\s*온도|inlet", ("inlet_temperature_c",)),
         (r"온도|(?<![a-z])cot(?![a-z])|(?<![a-z])temp(?:erature)?(?![a-z])|°\s*c|℃|\d\s*도", ("cot_c", "temperature_c", "outlet_temperature_c", "inlet_temperature_c")),
         (r"압력|(?<![a-z])bar(?![a-z])|기압|pressure", ("pressure_bar",)),
-        (r"배치\s*시간|체류\s*시간|반응\s*시간|시간|\bmin(?:utes?)?\b|(?<![가-힣])초(?![가-힣])|\d\s*초(?![가-힣])", ("batch_time_min", "residence_time_min", "residence_time_s")),
+        (r"배치\s*시간|체류\s*시간|반응\s*시간|시간|\bmin(?:utes?)?\b|\d\s*분|\d\s*초(?!산)", ("batch_time_min", "residence_time_min", "residence_time_s")),
         (r"ghsv|공간\s*속도", ("ghsv_per_h",)),
         (r"whsv", ("whsv_per_h",)),
         (r"불활성|아르곤|inert", ("inert_mole_pct",)),
         (r"스팀비|steam|s/c|sor", ("steam_ratio", "steam_to_carbon_ratio", "steam_to_eb_molar_ratio")),
         (r"물/eo|h2o/eo|수분비", ("water_to_eo_ratio",)),
         (r"에탄올비|몰비", ("ethanol_to_acid_ratio", "water_to_eo_ratio", "h2_to_n2_ratio")),
-        (r"촉매", ("catalyst_wt_pct",)),
-        (r"유량|(?<![a-z])feed(?![a-z])", ("feed_rate_kg_h", "eo_feed_kg_h")),
+        (r"촉매", ("catalyst_wt_pct", "catalyst_to_feed_ratio")),
+        (r"유량|공급량|(?<![a-z])feed(?![a-z])", ("feed_rate_kg_h", "eo_feed_kg_h")),
     ]
-    var_key: str | None = None
-    for pat, keys in var_candidates:
-        if re.search(pat, lower):
-            for k in keys:
-                if k in bounds:
-                    var_key = k
-                    break
-        if var_key:
-            break
-    if var_key is None:
-        return None
 
-    # Strip chemical IUPAC locant prefixes like "1,3-부타디엔" / "1,3-butadiene"
-    # (mandatory hyphen required so tight numeric lists like "150,170,190도" are preserved).
-    cleaned_prompt = re.sub(
+    # 2. Variable noun directly preceding the sweep span (closest match to span[0])
+    near_matches: list[tuple[int, int, str]] = []
+    for order_idx, (pat, keys) in enumerate(var_candidates):
+        resolved = next((k for k in keys if k in bounds), None)
+        if not resolved:
+            continue
+        for m in re.finditer(pat, before):
+            near_matches.append((m.end(), -order_idx, resolved))
+    if near_matches:
+        near_matches.sort(reverse=True)
+        return near_matches[0][2]
+
+    # 3. Fallback across full prompt, demoting explicitly fixed parameters ("75도 고정")
+    fix_re = re.compile(r"고정|유지|조건에서|fixed|hold|keep")
+    scored: list[tuple[int, int, str]] = []
+    for order_idx, (pat, keys) in enumerate(var_candidates):
+        resolved = next((k for k in keys if k in bounds), None)
+        if not resolved:
+            continue
+        matches = list(re.finditer(pat, lower))
+        if not matches:
+            continue
+        is_fixed = all(
+            bool(fix_re.search(lower[m.end():min(len(lower), m.end() + 18)]))
+            for m in matches
+        )
+        scored.append((0 if is_fixed else 1, -order_idx, resolved))
+    if scored:
+        scored.sort(reverse=True)
+        return scored[0][2]
+    return None
+
+
+def _extract_sweep_spec_with_span(prompt: str, schema: dict[str, Any]) -> tuple[str, list[float], tuple[int, int]] | None:
+    """Parse variable name, 2..7 sweep values, and matched text span from a sensitivity/sweep prompt."""
+    bounds = schema.get("bounds") or {}
+    lower = prompt.lower()
+
+    # Strip chemical IUPAC locant prefixes like "1,3-부타디엔" / "1,3-butadiene" using equal-length spaces
+    # so character spans stay aligned with prompt/lower.
+    cleaned_lower = re.sub(
         r"\b\d{1,2}(?:,\d{1,2})+(?=\s*[-‐‑–—]\s*(?:부타디엔|butadiene|[a-z가-힣]))",
-        " ",
-        prompt,
-        flags=re.IGNORECASE,
-    )
-
-    # Pattern A: explicit comma-separated numbers like "100, 150, 200" or "150,170,190"
-    m_list = re.search(
-        r"(?<![0-9.a-zA-Z])([+\-−]?\d+(?:\.\d+)?(?:\s*,\s*[+\-−]?\d+(?:\.\d+)?){1,6})",
-        cleaned_prompt,
-    )
-    if m_list:
-        vals = [_parse_signed_float(x) for x in m_list.group(1).split(",")]
-        if 2 <= len(vals) <= 7:
-            return var_key, vals
-
-    # Pattern B: range with step or count: "150에서 190까지 10 간격" / "150~190 5단계" / "100~200"
-    m_range = re.search(
-        r"(\d+(?:\.\d+)?)\s*(?:도|°c|bar|분|초|%|h)?\s*(?:~|-|에서|부터)\s*(\d+(?:\.\d+)?)\s*(?:도|°c|bar|분|초|%|h)?\s*(?:까지)?",
+        lambda m: " " * len(m.group(0)),
         lower,
     )
+
+    # Pattern A: explicit comma-separated values with optional per-item or trailing unit
+    # (e.g. "100, 150, 200 bar", "150,170,190도", "140도, 170도, 190도", "50,60,70분")
+    item_re = re.compile(r"([+\-−]?\d+(?:\.\d+)?)\s*(" + _SWEEP_ITEM_UNIT + r")?")
+    for m_list in re.finditer(
+        r"(?<![0-9.a-zA-Z])(" + _SWEEP_ITEM + r"(?:\s*,\s*" + _SWEEP_ITEM + r"){1,6})",
+        cleaned_lower,
+    ):
+        parts = [p.strip() for p in m_list.group(1).split(",")]
+        if not 2 <= len(parts) <= 7:
+            continue
+        parsed_items: list[tuple[float, str | None, float]] = []
+        valid_list = True
+        for part in parts:
+            im = item_re.fullmatch(part)
+            if not im:
+                valid_list = False
+                break
+            num = _parse_signed_float(im.group(1))
+            fam, mult = _classify_sweep_unit(im.group(2))
+            parsed_items.append((num, fam, mult))
+        if not valid_list:
+            continue
+        families = {fam for _, fam, _ in parsed_items if fam is not None}
+        # Reject mixed incompatible units like "75도, 60분"
+        if len(families) > 1:
+            continue
+        unit_family = next(iter(families), None)
+        trailing_mult = next((mult for _, fam, mult in reversed(parsed_items) if fam is not None), 1.0)
+        vals = [
+            round(num * (mult if fam is not None else trailing_mult), 4)
+            for num, fam, mult in parsed_items
+        ]
+        span = (m_list.start(), m_list.end())
+        var_key = _resolve_sweep_variable(lower, bounds, span, unit_family)
+        if var_key is not None:
+            return var_key, vals, span
+
+    # Pattern B: signed range with step or count: "-150~170도", "150에서 190까지 10 간격", "150~190 5단계"
+    m_range = re.search(
+        r"(?<![0-9.a-zA-Z])([+\-−]?\d+(?:\.\d+)?)\s*(" + _SWEEP_ITEM_UNIT + r")?\s*"
+        r"(?:~|～|에서|부터|[-–—]|\bto\b)\s*"
+        r"([+\-−]?\d+(?:\.\d+)?)\s*(" + _SWEEP_ITEM_UNIT + r")?\s*(?:까지)?",
+        cleaned_lower,
+    )
     if m_range:
-        lo, hi = float(m_range.group(1)), float(m_range.group(2))
-        if hi > lo:
-            m_step = re.search(r"(\d+(?:\.\d+)?)\s*(?:도|bar|분|초)?\s*간격", lower)
-            m_cnt = re.search(r"(\d+)\s*(?:단계|개|점)", lower)
-            if m_step:
-                step = float(m_step.group(1))
-                if step > 0:
-                    vals = []
-                    cur = lo
-                    while cur <= hi + 1e-9 and len(vals) < 7:
-                        vals.append(round(cur, 4))
-                        cur += step
-                    if len(vals) >= 2:
-                        return var_key, vals
-            cnt = int(m_cnt.group(1)) if m_cnt else 5
-            cnt = max(2, min(7, cnt))
-            vals = [round(lo + (hi - lo) * i / (cnt - 1), 4) for i in range(cnt)]
-            return var_key, vals
+        lo_raw = _parse_signed_float(m_range.group(1))
+        hi_raw = _parse_signed_float(m_range.group(3))
+        fam1, mult1 = _classify_sweep_unit(m_range.group(2))
+        fam2, mult2 = _classify_sweep_unit(m_range.group(4))
+        families = {f for f in (fam1, fam2) if f is not None}
+        if len(families) <= 1:
+            unit_family = next(iter(families), None)
+            lo = round(lo_raw * (mult1 if fam1 is not None else mult2), 4)
+            hi = round(hi_raw * (mult2 if fam2 is not None else mult1), 4)
+            span = (m_range.start(), m_range.end())
+            var_key = _resolve_sweep_variable(lower, bounds, span, unit_family)
+            if var_key is not None and hi > lo:
+                m_step = re.search(r"(\d+(?:\.\d+)?)\s*(?:도|°c|bar|분|초|시간)?\s*간격", lower)
+                m_cnt = re.search(r"(\d+)\s*(?:단계|개|점)", lower)
+                if m_step:
+                    step = float(m_step.group(1))
+                    if step > 0:
+                        vals = []
+                        cur = lo
+                        while cur <= hi + 1e-9 and len(vals) < 7:
+                            vals.append(round(cur, 4))
+                            cur += step
+                        if len(vals) >= 2:
+                            return var_key, vals, span
+                cnt = int(m_cnt.group(1)) if m_cnt else 5
+                cnt = max(2, min(7, cnt))
+                vals = [round(lo + (hi - lo) * i / (cnt - 1), 4) for i in range(cnt)]
+                return var_key, vals, span
 
     return None
+
+
+def _extract_sweep_spec(prompt: str, schema: dict[str, Any]) -> tuple[str, list[float]] | None:
+    """Parse variable name + 2..7 sweep values from a sensitivity/sweep prompt."""
+    res = _extract_sweep_spec_with_span(prompt, schema)
+    return (res[0], res[1]) if res is not None else None
+
+
+def _is_question(text: str) -> bool:
+    """Detect Korean/English interrogative or permission-seeking phrasing that must never mutate state."""
+    return bool(re.search(
+        r"[?？]|"
+        r"(?:해도|꺼도|켜도|써도|바꿔도|돌려도|불러와도|실행해도|등록해도|저장해도|학습해도|재학습해도)\s*(?:돼|되|될|괜찮)|"
+        r"(?:되나요|될까요|할까요|인가요|건가요|가능한가요|가능할까요|가능해요|괜찮나요|괜찮을까요)|"
+        r"(?:나요|까요|을까요|는지|할지|인지)\s*[.!?？]?$|"
+        r"\b(?:can|could|may|should|would|is\s+it\s+ok(?:ay)?|do\s+you\s+think)\s+(?:i|we|you)\b",
+        text,
+    ))
+
+
+def _skip_library_save(text: str) -> bool:
+    """Detect explicit instructions not to persist simulation outputs to the internal data library."""
+    return bool(re.search(
+        r"(?:저장|기록|등록|보존|남기)\s*(?:하지\s*(?:마|말|않)|해서는\s*안|하면\s*안|해선\s*안|말고|안\s*(?:해|함|하|할)|없이|제외|금지|불가)|"
+        r"(?:라이브러리|db|기록)(?:에|에는)?\s*(?:저장|기록|남기)(?:지\s*(?:마|말|않)|하지\s*(?:마|말|않)|안)|"
+        r"(?:저장|기록)\s*없[이은]|"
+        r"\b(?:do\s+not|don['’]?t|never|no|without|skip)\s+(?:save|store|persist|record|log)\b|"
+        r"\b(?:read[- ]?only|dry[- ]?run|no[- ]?save)\b",
+        text,
+    ))
 
 
 def _read_only(text: str) -> bool:
@@ -324,7 +516,7 @@ def _read_only(text: str) -> bool:
 
 
 def _measurement_write_requested(text: str) -> bool:
-    if _read_only(text) or re.search(r"[?？]|비교|차이|조회|보여|가능|방법|어떻게|\b(?:compare|difference|show|how)\b", text):
+    if _read_only(text) or _is_question(text) or re.search(r"비교|차이|조회|보여|가능|방법|어떻게|\b(?:compare|difference|show|how)\b", text):
         return False
     return bool(re.search(
         r"(?:등록|저장|기록|추가)\s*(?:해|시켜|하고|후|및|부탁|요청|[.!]?$)|"
@@ -518,8 +710,8 @@ def execute_prompt(
                 "data": {"benchmark": bench, "compute": resolve_active_backend(library)},
                 "ui_action": None,
             }
-        gpu_query_only = _read_only(lower) or bool(re.search(
-            r"상태|현황|조회|보여|알려|확인|가능|어떻게|감지|[?？]|\b(?:status|check|show|info|detect|available|list)\b",
+        gpu_query_only = _read_only(lower) or _is_question(lower) or bool(re.search(
+            r"상태|현황|조회|보여|알려|확인|가능|어떻게|감지|\b(?:status|check|show|info|detect|available|list)\b",
             lower,
         ))
         if not gpu_query_only and re.search(r"cpu\s*(?:모드|만|전용|로)|gpu\s*(?:꺼|끄|비활성|해제|off)|\b(?:disable|turn\s+off)\b", lower):
@@ -717,7 +909,24 @@ def execute_prompt(
         r"(?:공개\s*논문|검증된\s*논문).*(?:학습|훈련)(?:해|시작|실행)|"
         r"\b(?:load|import)\b.*\bliterature\b.*\b(?:train|retrain)\b", lower,
     )
-    if import_literature and not _read_only(lower) and not re.search(r"상태|현황|방법|[?？]|\b(?:how|status)\b", lower):
+    if import_literature:
+        if _read_only(lower) or _is_question(lower) or re.search(r"상태|현황|방법|\b(?:how|status)\b", lower):
+            scoped_pid = product_id if product_source == "prompt" else None
+            st = continual_learning_status(library, product_id=scoped_pid)
+            actions.append(f"continual_learning_status(product_id={scoped_pid or 'all'})")
+            return {
+                "intent": "literature_guidance",
+                "prompt": text,
+                "understood": {"product_id": scoped_pid or "all", "action": "공개 논문 데이터 학습 안내 (읽기 전용)"},
+                "actions_taken": actions,
+                "reply_ko": (
+                    "질문이나 읽기 전용 요청에서는 공개 논문 데이터를 자동으로 적재하거나 학습하지 않습니다. "
+                    f"현재 누적 실측은 {st['total_process_measurements']}건, 활성 보정 모델은 {st['active_calibrated_models_count']}개입니다.\n"
+                    "실제 적재 및 학습을 원하시면 '공개 논문 데이터 불러와서 학습해줘'처럼 명시적으로 명령해 주세요."
+                ),
+                "data": {"status": st},
+                "ui_action": None,
+            }
         from .literature_training import import_and_train_literature_dataset
         product_id = product_id if product_source == "prompt" else None
         res = import_and_train_literature_dataset(library, product_id=product_id)
@@ -729,6 +938,11 @@ def execute_prompt(
                 lines.append(
                     f"- [승인 v{r.get('active_version')}] {r['product_id']} ({r['model_id']}): "
                     f"MAE {v.get('baseline_mae')} → {v.get('candidate_mae')} ({v.get('relative_improvement_pct'):+.1f}%)"
+                )
+            elif r.get("active_model_id") is not None and v:
+                lines.append(
+                    f"- [기존 보정 유지 v{r.get('active_version')}] {r['product_id']} ({r['model_id']}): "
+                    f"기존 활성 보정 모델 유지 (신규 후보 LOGO-CV MAE {v.get('candidate_mae')})"
                 )
             elif v:
                 lines.append(
@@ -787,7 +1001,12 @@ def execute_prompt(
     # Intent 3: Continual Self-Learning Status / Manual Retrain
     # ------------------------------------------------------------------
     if re.search(r"재학습|지속\s*학습|자체\s*학습|학습\s*실행|학습\s*상태|보정\s*모델|retrain|continual\s*learn", lower):
-        if not _read_only(lower) and re.search(r"실행|돌려|해줘|시작|업데이트|갱신|retrain|train", lower) and not re.search(r"상태|현황|알려|보여|status", lower):
+        if (
+            not _read_only(lower)
+            and not _is_question(lower)
+            and re.search(r"실행|돌려|해줘|시작|업데이트|갱신|retrain|train", lower)
+            and not re.search(r"상태|현황|알려|보여|status", lower)
+        ):
             if product_id:
                 spec = resolve_product(product_id)
                 req_rt = reactors[0] if reactors else None
@@ -1063,6 +1282,8 @@ def execute_prompt(
                     "ui_action": ui_action_ds,
                 }
 
+    skip_save = _skip_library_save(lower)
+
     # ------------------------------------------------------------------
     # Intent 7: Compare Multiple Reactors (e.g., "MEG PFR이랑 CSTR 비교해줘")
     # ------------------------------------------------------------------
@@ -1089,10 +1310,14 @@ def execute_prompt(
             res = model.predict(params, None, product_id=spec.id)
             res["benchmark_comparison"] = evaluate_against_benchmarks(res)
             res["learned_estimate"] = platform_estimate(service, res)
-            saved = library.save_process_simulation(
-                res, label=f"{spec.name_ko} · {model.short_name} (프롬프트 비교)", source="prompt_reactor_comparison"
-            )
-            res["library_record_id"] = saved["id"]
+            if skip_save:
+                saved_id = None
+            else:
+                saved = library.save_process_simulation(
+                    res, label=f"{spec.name_ko} · {model.short_name} (프롬프트 비교)", source="prompt_reactor_comparison"
+                )
+                saved_id = saved["id"]
+            res["library_record_id"] = saved_id
             actions.append(f"predict({chosen['model_id']}, rt={rt})")
             comparisons.append({
                 "reactor_type": rt,
@@ -1103,7 +1328,7 @@ def execute_prompt(
                 "mass_balance_error_pct": res["balance"]["mass_balance_error_pct"],
                 "benchmark_nearest": res["benchmark_comparison"].get("nearest"),
                 "learned_estimate": res["learned_estimate"],
-                "library_record_id": saved["id"],
+                "library_record_id": saved_id,
             })
 
         summary_bits = [
@@ -1111,13 +1336,18 @@ def execute_prompt(
             for c in comparisons
         ]
         best_cmp = max(comparisons, key=lambda c: c["primary_metric"]["value"])
+        save_note = (
+            "반응기별 비교 계산을 완료했습니다 (요청에 따라 라이브러리에 저장하지 않음)."
+            if skip_save
+            else "반응기별 비교 계산을 완료하고 내부 라이브러리에 저장했습니다."
+        )
         return {
             "intent": "compare_reactors",
             "prompt": text,
-            "understood": {"product_id": spec.id, "reactors": target_rts},
+            "understood": {"product_id": spec.id, "reactors": target_rts, "saved_to_library": not skip_save},
             "actions_taken": actions,
             "reply_ko": (
-                f"[{spec.name_ko} ({spec.formula})] 반응기별 비교 계산을 완료하고 내부 라이브러리에 저장했습니다.\n"
+                f"[{spec.name_ko} ({spec.formula})] {save_note}\n"
                 f"▶ 결과: {'  |  '.join(summary_bits)}\n"
                 f"▶ 동일/표준 조건 기준 가장 높은 주 수율은 {best_cmp['reactor_type']} ({best_cmp['primary_metric']['value']:.2f} {best_cmp['primary_metric']['unit']})입니다."
             ),
@@ -1130,34 +1360,45 @@ def execute_prompt(
     # ------------------------------------------------------------------
     rec, chosen = _resolve_active_model(spec.id, reactors, context, library)
     schema = chosen["schema"]
-    sweep_spec = _extract_sweep_spec(text, schema)
-    if sweep_spec and re.search(r"비교|민감도|스윕|sweep|바꿔|변화|간격|단계|~|에서.*까지", lower):
-        var_key, vals = sweep_spec
+    wants_sweep = bool(re.search(r"비교|민감도|스윕|sweep|바꿔|변화|간격|단계|~|～|에서.*까지", lower))
+    sweep_spec = _extract_sweep_spec_with_span(text, schema) if wants_sweep else None
+    if sweep_spec:
+        var_key, vals, sweep_span = sweep_spec
         low, high = schema["bounds"][var_key]["min"], schema["bounds"][var_key]["max"]
         for v in vals:
             if not math.isfinite(v) or not low <= v <= high:
                 raise ValueError(f"{var_key} 허용 범위({low:g}~{high:g})를 벗어난 스윕 값이 있습니다: {v}")
         model = get_model(chosen["model_id"])
+        masked_text = text[:sweep_span[0]] + (" " * (sweep_span[1] - sweep_span[0])) + text[sweep_span[1]:]
         base_params, comp = _merge_context_inputs(
-            context, spec.id, chosen["model_id"], schema, _extract_parameters_for_schema(text, schema)
+            context, spec.id, chosen["model_id"], schema, _extract_parameters_for_schema(masked_text, schema)
         )
         rows = []
         for v in vals:
             p = {**base_params, var_key: v}
             res = model.predict(p, comp, product_id=spec.id)
-            saved = library.save_process_simulation(
-                res, label=f"{spec.name_ko} · {model.short_name} ({var_key}={v:g})", source="prompt_sweep"
-            )
+            if skip_save:
+                saved_id = None
+            else:
+                saved = library.save_process_simulation(
+                    res, label=f"{spec.name_ko} · {model.short_name} ({var_key}={v:g})", source="prompt_sweep"
+                )
+                saved_id = saved["id"]
             rows.append({
                 "value": v,
                 "status": "completed",
                 "primary_metric": res["primary_metric"],
                 "metrics": res["metrics"],
-                "library_record_id": saved["id"],
+                "library_record_id": saved_id,
             })
         actions.append(f"sweep({chosen['model_id']}, {var_key}={vals})")
         best_pt = max(rows, key=lambda r: r["primary_metric"]["value"])
         pts_str = ", ".join(f"{r['value']:g}→{r['primary_metric']['value']:.2f}" for r in rows)
+        sweep_save_note = (
+            f"민감도 분석({len(rows)}점)을 완료했습니다 (요청에 따라 라이브러리에 저장하지 않음)."
+            if skip_save
+            else f"민감도 분석({len(rows)}점)을 완료하고 모두 라이브러리에 저장했습니다."
+        )
         return {
             "intent": "sweep",
             "prompt": text,
@@ -1167,10 +1408,11 @@ def execute_prompt(
                 "reactor_type": chosen["reactor_type"],
                 "variable": var_key,
                 "values": vals,
+                "saved_to_library": not skip_save,
             },
             "actions_taken": actions,
             "reply_ko": (
-                f"[{spec.name_ko} · {chosen['short_name']} ({chosen['reactor_type']})] `{var_key}` 민감도 분석({len(rows)}점)을 완료하고 모두 라이브러리에 저장했습니다.\n"
+                f"[{spec.name_ko} · {chosen['short_name']} ({chosen['reactor_type']})] `{var_key}` {sweep_save_note}\n"
                 f"▶ 추이 ({rows[0]['primary_metric']['unit']}): {pts_str}\n"
                 f"▶ 최고 수율 조건: {var_key}={best_pt['value']:g} ({best_pt['primary_metric']['value']:.2f} {best_pt['primary_metric']['unit']})"
             ),
@@ -1195,16 +1437,19 @@ def execute_prompt(
     result["learned_estimate"] = platform_estimate(service, result)
     from .aspen_tools import enrich_hmb_and_utilities
     result["hmb_analysis"] = enrich_hmb_and_utilities(result)
-    saved = library.save_process_simulation(
-        result, label=f"{spec.name_ko} · {model.short_name} (프롬프트 실행)", source="prompt_prediction"
-    )
-    result["library_record_id"] = saved["id"]
     actions.extend([
         f"recommend_model({spec.id}, reactor_type={chosen['reactor_type']})",
         f"predict({chosen['model_id']})",
         "evaluate_against_benchmarks()",
-        "save_process_simulation()",
     ])
+    if skip_save:
+        result["library_record_id"] = None
+    else:
+        saved = library.save_process_simulation(
+            result, label=f"{spec.name_ko} · {model.short_name} (프롬프트 실행)", source="prompt_prediction"
+        )
+        result["library_record_id"] = saved["id"]
+        actions.append("save_process_simulation()")
 
     pm = result["primary_metric"]
     bc = result["benchmark_comparison"]
@@ -1229,6 +1474,7 @@ def execute_prompt(
     if comp is not None:
         ui_action_pred["composition"] = comp
 
+    save_status_str = "요청에 따라 라이브러리 미저장" if skip_save else "라이브러리 저장 완료"
     return {
         "intent": "predict",
         "prompt": text,
@@ -1238,11 +1484,12 @@ def execute_prompt(
             "reactor_type": chosen["reactor_type"],
             "model_id": chosen["model_id"],
             "extracted_parameters": extracted_params,
+            "saved_to_library": not skip_save,
         },
         "actions_taken": actions,
         "reply_ko": (
             f"[{spec.name_ko} ({spec.formula}) · {chosen['short_name']} ({chosen['reactor_type']})] 예측을 완료했습니다.\n"
-            f"★ {pm['label']}: {pm['value']:.2f} {pm['unit']} (질량수지 오차 {result['balance']['mass_balance_error_pct']:.2e}%, 라이브러리 저장 완료)"
+            f"★ {pm['label']}: {pm['value']:.2f} {pm['unit']} (질량수지 오차 {result['balance']['mass_balance_error_pct']:.2e}%, {save_status_str})"
             f"{cal_line}{bench_line}"
         ),
         "data": {"prediction": result, "recommendation": rec},

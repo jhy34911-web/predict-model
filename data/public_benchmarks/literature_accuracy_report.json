@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-24T00:16:27.809189+00:00",
+  "generated_at": "2026-12-26T01:22:47.043629+00:00",
   "dataset_path": "data/public_benchmarks/literature_experimental_dataset.json",
   "validation_method": "Domain-guarded Leave-One-Group-Out Cross-Validation (LOGO-CV) across experimental campaign IDs, which may share a publication (matching live inference operating-domain bounds)",
   "policy": "같은 문헌의 자료도 실험군 ID가 다르면 서로 다른 군에 포함될 수 있습니다. 실제 예측과 같은 적용 범위로 실험군별 교차검증(LOGO-CV)을 수행하고, 범위 안에서 최소 2개 조건과 2개 실험군을 검증한 모델 중 물리 기준 대비 MAE >=5% 및 >=0.05 개선을 모두 충족한 모델만 승인합니다.",
@@ -23,9 +23,9 @@
       "unit": "wt%",
       "fingerprints": {
         "model_id": "naphtha_steam_cracking_pfr",
-        "process_models_sha256": "f855fd964945f18fbeb494b4de5bf6e8a3ef9e087b806d485f278519299cfecb",
-        "reactor_models_sha256": "a59f27a553a0cda89757e65f48297378dc60d5f09e2d6c9d0f2b1abd5ccac96a",
-        "continual_learner_sha256": "c37e5fba4e4cc78c77be8ae807f5392c36fd9e2ab4a2301f0ccdaa5dd18fc66d",
+        "process_models_sha256": "5d836a7093b36205c87099d3a2a90d2e98df4177b9a53bcb1d40c2e5ee79732a",
+        "reactor_models_sha256": "0090be8d97cd5dc3d527a6b0d73342118a3355a071dc56531abb2202d4a19113",
+        "continual_learner_sha256": "26e982225baaed29278cf3ddac10a5fc210f84f81f9de5af10daae2afd067f47",
         "measurement_targets_sha256": "db76731b76097d0bbb346c19388fe8e17deb84a7d7565884860067f65af210d2"
       },
       "row_count": 10,
@@ -456,9 +456,9 @@
       "unit": "wt%",
       "fingerprints": {
         "model_id": "naphtha_steam_cracking_pfr",
-        "process_models_sha256": "f855fd964945f18fbeb494b4de5bf6e8a3ef9e087b806d485f278519299cfecb",
-        "reactor_models_sha256": "a59f27a553a0cda89757e65f48297378dc60d5f09e2d6c9d0f2b1abd5ccac96a",
-        "continual_learner_sha256": "c37e5fba4e4cc78c77be8ae807f5392c36fd9e2ab4a2301f0ccdaa5dd18fc66d",
+        "process_models_sha256": "5d836a7093b36205c87099d3a2a90d2e98df4177b9a53bcb1d40c2e5ee79732a",
+        "reactor_models_sha256": "0090be8d97cd5dc3d527a6b0d73342118a3355a071dc56531abb2202d4a19113",
+        "continual_learner_sha256": "26e982225baaed29278cf3ddac10a5fc210f84f81f9de5af10daae2afd067f47",
         "measurement_targets_sha256": "db76731b76097d0bbb346c19388fe8e17deb84a7d7565884860067f65af210d2"
       },
       "row_count": 12,
@@ -966,9 +966,9 @@
       "unit": "wt%",
       "fingerprints": {
         "model_id": "naphtha_steam_cracking_pfr",
-        "process_models_sha256": "f855fd964945f18fbeb494b4de5bf6e8a3ef9e087b806d485f278519299cfecb",
-        "reactor_models_sha256": "a59f27a553a0cda89757e65f48297378dc60d5f09e2d6c9d0f2b1abd5ccac96a",
-        "continual_learner_sha256": "c37e5fba4e4cc78c77be8ae807f5392c36fd9e2ab4a2301f0ccdaa5dd18fc66d",
+        "process_models_sha256": "5d836a7093b36205c87099d3a2a90d2e98df4177b9a53bcb1d40c2e5ee79732a",
+        "reactor_models_sha256": "0090be8d97cd5dc3d527a6b0d73342118a3355a071dc56531abb2202d4a19113",
+        "continual_learner_sha256": "26e982225baaed29278cf3ddac10a5fc210f84f81f9de5af10daae2afd067f47",
         "measurement_targets_sha256": "db76731b76097d0bbb346c19388fe8e17deb84a7d7565884860067f65af210d2"
       },
       "row_count": 12,
@@ -1477,9 +1477,9 @@
       "unit": "wt%",
       "fingerprints": {
         "model_id": "smr_kinetics_pfr",
-        "process_models_sha256": "f855fd964945f18fbeb494b4de5bf6e8a3ef9e087b806d485f278519299cfecb",
-        "reactor_models_sha256": "a59f27a553a0cda89757e65f48297378dc60d5f09e2d6c9d0f2b1abd5ccac96a",
-        "continual_learner_sha256": "c37e5fba4e4cc78c77be8ae807f5392c36fd9e2ab4a2301f0ccdaa5dd18fc66d",
+        "process_models_sha256": "5d836a7093b36205c87099d3a2a90d2e98df4177b9a53bcb1d40c2e5ee79732a",
+        "reactor_models_sha256": "0090be8d97cd5dc3d527a6b0d73342118a3355a071dc56531abb2202d4a19113",
+        "continual_learner_sha256": "26e982225baaed29278cf3ddac10a5fc210f84f81f9de5af10daae2afd067f47",
         "measurement_targets_sha256": "db76731b76097d0bbb346c19388fe8e17deb84a7d7565884860067f65af210d2"
       },
       "row_count": 10,
@@ -1824,9 +1824,9 @@
       "unit": "wt%",
       "fingerprints": {
         "model_id": "methanol_synthesis_pfr",
-        "process_models_sha256": "f855fd964945f18fbeb494b4de5bf6e8a3ef9e087b806d485f278519299cfecb",
-        "reactor_models_sha256": "a59f27a553a0cda89757e65f48297378dc60d5f09e2d6c9d0f2b1abd5ccac96a",
-        "continual_learner_sha256": "c37e5fba4e4cc78c77be8ae807f5392c36fd9e2ab4a2301f0ccdaa5dd18fc66d",
+        "process_models_sha256": "5d836a7093b36205c87099d3a2a90d2e98df4177b9a53bcb1d40c2e5ee79732a",
+        "reactor_models_sha256": "0090be8d97cd5dc3d527a6b0d73342118a3355a071dc56531abb2202d4a19113",
+        "continual_learner_sha256": "26e982225baaed29278cf3ddac10a5fc210f84f81f9de5af10daae2afd067f47",
         "measurement_targets_sha256": "db76731b76097d0bbb346c19388fe8e17deb84a7d7565884860067f65af210d2"
       },
       "row_count": 18,
@@ -2430,9 +2430,9 @@
       "unit": "wt%",
       "fingerprints": {
         "model_id": "naphtha_steam_cracking_pfr",
-        "process_models_sha256": "f855fd964945f18fbeb494b4de5bf6e8a3ef9e087b806d485f278519299cfecb",
-        "reactor_models_sha256": "a59f27a553a0cda89757e65f48297378dc60d5f09e2d6c9d0f2b1abd5ccac96a",
-        "continual_learner_sha256": "c37e5fba4e4cc78c77be8ae807f5392c36fd9e2ab4a2301f0ccdaa5dd18fc66d",
+        "process_models_sha256": "5d836a7093b36205c87099d3a2a90d2e98df4177b9a53bcb1d40c2e5ee79732a",
+        "reactor_models_sha256": "0090be8d97cd5dc3d527a6b0d73342118a3355a071dc56531abb2202d4a19113",
+        "continual_learner_sha256": "26e982225baaed29278cf3ddac10a5fc210f84f81f9de5af10daae2afd067f47",
         "measurement_targets_sha256": "db76731b76097d0bbb346c19388fe8e17deb84a7d7565884860067f65af210d2"
       },
       "row_count": 12,
@@ -2941,9 +2941,9 @@
       "unit": "wt%",
       "fingerprints": {
         "model_id": "propane_dehydrogenation_pfr",
-        "process_models_sha256": "f855fd964945f18fbeb494b4de5bf6e8a3ef9e087b806d485f278519299cfecb",
-        "reactor_models_sha256": "a59f27a553a0cda89757e65f48297378dc60d5f09e2d6c9d0f2b1abd5ccac96a",
-        "continual_learner_sha256": "c37e5fba4e4cc78c77be8ae807f5392c36fd9e2ab4a2301f0ccdaa5dd18fc66d",
+        "process_models_sha256": "5d836a7093b36205c87099d3a2a90d2e98df4177b9a53bcb1d40c2e5ee79732a",
+        "reactor_models_sha256": "0090be8d97cd5dc3d527a6b0d73342118a3355a071dc56531abb2202d4a19113",
+        "continual_learner_sha256": "26e982225baaed29278cf3ddac10a5fc210f84f81f9de5af10daae2afd067f47",
         "measurement_targets_sha256": "db76731b76097d0bbb346c19388fe8e17deb84a7d7565884860067f65af210d2"
       },
       "row_count": 8,
@@ -3240,9 +3240,9 @@
       "unit": "wt%",
       "fingerprints": {
         "model_id": "ethylbenzene_dehydrogenation_pfr",
-        "process_models_sha256": "f855fd964945f18fbeb494b4de5bf6e8a3ef9e087b806d485f278519299cfecb",
-        "reactor_models_sha256": "a59f27a553a0cda89757e65f48297378dc60d5f09e2d6c9d0f2b1abd5ccac96a",
-        "continual_learner_sha256": "c37e5fba4e4cc78c77be8ae807f5392c36fd9e2ab4a2301f0ccdaa5dd18fc66d",
+        "process_models_sha256": "5d836a7093b36205c87099d3a2a90d2e98df4177b9a53bcb1d40c2e5ee79732a",
+        "reactor_models_sha256": "0090be8d97cd5dc3d527a6b0d73342118a3355a071dc56531abb2202d4a19113",
+        "continual_learner_sha256": "26e982225baaed29278cf3ddac10a5fc210f84f81f9de5af10daae2afd067f47",
         "measurement_targets_sha256": "db76731b76097d0bbb346c19388fe8e17deb84a7d7565884860067f65af210d2"
       },
       "row_count": 7,

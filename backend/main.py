@@ -202,7 +202,7 @@ async def library_file_limits(request, call_next):
     limits = {
         "/api/library/import": 2 * 1024 * 1024,
         "/api/platform/library/import": 2 * 1024 * 1024,
-        "/api/library/restore": 20 * 1024 * 1024,
+        "/api/library/restore": 200 * 1024 * 1024,
     }
     if request.url.path in limits and request.method == "POST":
         if len(await request.body()) > limits[request.url.path]:
@@ -784,12 +784,20 @@ def platform_learning_status(product_id: str | None = None, model_id: str | None
 @app.post("/api/platform/learning/train")
 def platform_learning_train(request: ContinualTrainRequest):
     from .continual_learning import train_all_continual_models, train_continual_model
+    from .model_selector import resolve_product
+    from .process_models import get_model
 
     def run():
         service = learning_service()
-        if request.product_id and request.model_id:
-            return train_continual_model(service.library, request.product_id, request.model_id)
-        return train_all_continual_models(service.library)
+        pid = resolve_product(request.product_id).id if request.product_id else None
+        mid = request.model_id.strip() if isinstance(request.model_id, str) and request.model_id.strip() else None
+        if mid:
+            model = get_model(mid)
+            if pid and pid not in model.supported_products:
+                raise ValueError(f"모델 '{mid}'은 물질 '{pid}'을 지원하지 않습니다.")
+        if pid and mid:
+            return train_continual_model(service.library, pid, mid)
+        return train_all_continual_models(service.library, product_id=pid, model_id=mid)
 
     return _calculate(run)
 
