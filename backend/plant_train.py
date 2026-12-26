@@ -218,13 +218,35 @@ def simulate_plant_train(
             blended_yield = y_val
             blended_cal = cal_val
             blended_conv = unit_conv
-            heat_duty_method = str(hmb.get("heat_duty_method") or "")
+            stage_duty_method = str(hmb.get("heat_duty_method") or "")
+            heat_duty_method = stage_duty_method or heat_duty_method
+            # Cantera multi-stage PFR passes stage outlet state directly to the next stage,
+            # so metrics["enthalpy_change_kw"] is the incremental stage duty and must be summed.
+            # NIST ΔH_f,298° estimates and equilibrium stages compare each stage outlet against
+            # the fresh feed, so the final online stage already equals the cumulative train duty.
+            incremental_stage_duty = (
+                multi_stage
+                and rt != "EQUILIBRIUM"
+                and stage_duty_method == "exact_cantera_enthalpy"
+            )
             if is_batch:
-                has_heat_duty = hmb.get("heat_duty_mj_batch") is not None
-                total_heat_mj_batch = float(hmb["heat_duty_mj_batch"]) if has_heat_duty else 0.0
+                if incremental_stage_duty:
+                    if hmb.get("heat_duty_mj_batch") is None:
+                        has_heat_duty = False
+                    else:
+                        total_heat_mj_batch += float(hmb["heat_duty_mj_batch"])
+                else:
+                    has_heat_duty = hmb.get("heat_duty_mj_batch") is not None
+                    total_heat_mj_batch = float(hmb["heat_duty_mj_batch"]) if has_heat_duty else 0.0
             else:
-                has_heat_duty = hmb.get("heat_duty_kw") is not None
-                total_heat_kw = float(hmb["heat_duty_kw"]) if has_heat_duty else 0.0
+                if incremental_stage_duty:
+                    if hmb.get("heat_duty_kw") is None:
+                        has_heat_duty = False
+                    else:
+                        total_heat_kw += float(hmb["heat_duty_kw"])
+                else:
+                    has_heat_duty = hmb.get("heat_duty_kw") is not None
+                    total_heat_kw = float(hmb["heat_duty_kw"]) if has_heat_duty else 0.0
             if hmb.get("direct_co2_kg_per_t_product") is not None and prod_mass > 0:
                 has_co2 = True
                 total_co2_kg_h = float(hmb["direct_co2_kg_per_t_product"]) * (prod_mass / 1000.0)

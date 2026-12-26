@@ -346,7 +346,7 @@ export function bindLibrarySection(hooks: LibraryHooks = {}) {
     const file = (event.target as HTMLInputElement).files?.[0];
     if (!file) return;
     state.error = ''; state.notice = '';
-    if (file.size > 20 * 1024 * 1024) { state.error = tr('전체 라이브러리 백업은20MB 이하여야 합니다.', 'Full library backup must be ≤ 20 MB.'); repaint(); return; }
+    if (file.size > 200 * 1024 * 1024) { state.error = tr('전체 라이브러리 백업은 200MB 이하여야 합니다.', 'Full library backup must be ≤ 200 MB.'); repaint(); return; }
     try { state.restoreText = await file.text(); state.restoreName = file.name; }
     catch { state.error = tr('선택한 백업을 읽지 못했습니다.', 'Failed to read selected backup file.'); }
     repaint();

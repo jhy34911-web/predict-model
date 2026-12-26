@@ -365,7 +365,7 @@ def _collect_process_measurements(
     """Return deduplicated, training-eligible multi-chemical measurements from DataLibrary."""
     from .data_library import validate_process_measurement
 
-    records = library.list_records(kind="measured", limit=10000, product_id=product_id, model_id=model_id)
+    records = library.all_measured_records(product_id=product_id, model_id=model_id)
     seen: set[str] = set()
     accepted: list[dict[str, Any]] = []
     for rec in records:
@@ -921,10 +921,16 @@ def train_continual_model(library, product_id: str, model_id: str) -> dict[str, 
     return report
 
 
-def train_all_continual_models(library, *, target_pairs: list[tuple[str, str]] | None = None) -> dict[str, Any]:
+def train_all_continual_models(
+    library,
+    *,
+    target_pairs: list[tuple[str, str]] | None = None,
+    product_id: str | None = None,
+    model_id: str | None = None,
+) -> dict[str, Any]:
     """Train/update continual residual models across all (or specified) (product_id, model_id) pairs."""
     if target_pairs is None:
-        all_meas = _collect_process_measurements(library)
+        all_meas = _collect_process_measurements(library, product_id=product_id, model_id=model_id)
         active_map = library.get_setting(SETTINGS_ACTIVE_KEY, {}) or {}
         pair_set = {
             (r["payload"]["product_id"], r["payload"]["model_id"])
@@ -932,8 +938,13 @@ def train_all_continual_models(library, *, target_pairs: list[tuple[str, str]] |
             if r.get("payload", {}).get("product_id") and r.get("payload", {}).get("model_id")
         }
         for m in active_map.values():
-            if isinstance(m, dict) and m.get("product_id") and m.get("model_id"):
-                pair_set.add((m["product_id"], m["model_id"]))
+            if not isinstance(m, dict) or not m.get("product_id") or not m.get("model_id"):
+                continue
+            if product_id and m["product_id"] != product_id:
+                continue
+            if model_id and m["model_id"] != model_id:
+                continue
+            pair_set.add((m["product_id"], m["model_id"]))
         pairs = sorted(pair_set)
     else:
         pairs = sorted(set(target_pairs))
@@ -943,7 +954,7 @@ def train_all_continual_models(library, *, target_pairs: list[tuple[str, str]] |
         "updated_pairs": len(results),
         "promoted_count": sum(1 for r in results if r["decision"] == "promote"),
         "results": results,
-        "summary": continual_learning_status(library),
+        "summary": continual_learning_status(library, product_id=product_id, model_id=model_id),
     }
 
 

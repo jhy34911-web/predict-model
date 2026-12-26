@@ -655,3 +655,395 @@ def test_composition_duplicates_measurement_parity_and_legacy_backup_restore(tmp
     assert restored.model_evidence("ethane_steam_cracking_pfr", "ethylene")["training_eligible_count"] == 0
 
 
+def test_series_train_heat_duty_invariant_across_stage_splits():
+    # Bug #1: Ethane steam cracking PFR split into 1, 2, 3, 6 series stages must conserve total heat duty
+    def run_series(n_stages: int):
+        units = [
+            {"tag": f"R-{101 + i}", "status": "online", "temp_delta_c": 0.0, "load_pct": 100.0}
+            for i in range(n_stages)
+        ]
+        r = client.post(
+            "/api/platform/plant-train",
+            json={
+                "product_id": "ethylene",
+                "model_id": "ethane_steam_cracking_pfr",
+                "topology": "series",
+                "feed_scaling_mode": "per_unit_base",
+                "units": units,
+            },
+        )
+        assert r.status_code == 200, r.text
+        return r.json()["summary"]
+
+    s1 = run_series(1)
+    for n in (2, 3, 6):
+        sn = run_series(n)
+        assert abs(sn["blended_primary_yield"] - s1["blended_primary_yield"]) < 0.05, (n, s1, sn)
+        assert abs(sn["heat_duty_mw"] - s1["heat_duty_mw"]) / abs(s1["heat_duty_mw"]) < 0.005, (n, s1, sn)
+        assert abs(sn["specific_heat_duty_gj_per_t"] - s1["specific_heat_duty_gj_per_t"]) / abs(s1["specific_heat_duty_gj_per_t"]) < 0.005, (n, s1, sn)
+
+    # Non-Cantera NIST ΔH_f,298° series must NOT double-count cumulative duty across stages
+    meg1 = client.post(
+        "/api/platform/plant-train",
+        json={
+            "product_id": "meg",
+            "model_id": "meg_hydration_pfr",
+            "topology": "series",
+            "units": [{"tag": "R-101", "status": "online", "temp_delta_c": 0.0, "load_pct": 100.0}],
+        },
+    ).json()["summary"]
+    meg3 = client.post(
+        "/api/platform/plant-train",
+        json={
+            "product_id": "meg",
+            "model_id": "meg_hydration_pfr",
+            "topology": "series",
+            "units": [
+                {"tag": f"R-{101 + i}", "status": "online", "temp_delta_c": 0.0, "load_pct": 100.0}
+                for i in range(3)
+            ],
+        },
+    ).json()["summary"]
+    assert abs(meg3["heat_duty_mw"] - meg1["heat_duty_mw"]) / max(abs(meg1["heat_duty_mw"]), 1e-6) < 0.02, (meg1, meg3)
+
+
+def test_consent_toggle_off_on_off_revokes_calibration_and_round_trips_backup(tmp_path):
+    # Bug #2: OFF -> ON -> OFF on the same measurement must append a revision and immediately revoke calibration
+    from backend.continual_learning import (
+        apply_continual_calibration,
+        continual_learning_status,
+        train_continual_model,
+    )
+    from backend.data_library import DataLibrary
+    from backend.measurement_targets import measurement_target
+    from backend.process_models import get_model
+
+    lib = DataLibrary(tmp_path / "toggle-test")
+    model = get_model("meg_hydration_pfr")
+    sch = model.schema(product_id="meg")
+    tgt = measurement_target("meg", "meg_hydration_pfr")
+
+    base_rows = []
+    for temp, grp in [(155, "g1"), (180, "g1"), (160, "g2"), (175, "g2"), (165, "g3"), (170, "g3")]:
+        params = {**sch["defaults"], "temperature_c": float(temp)}
+        base_y = model.predict(params, product_id="meg")["primary_metric"]["value"]
+        base_rows.append({
+            "product_id": "meg",
+            "model_id": "meg_hydration_pfr",
+            "parameters": params,
+            "composition": {},
+            "observed_yields": {tgt.key: round(base_y + 4.0, 3)},
+            "group_id": grp,
+            "source": f"plant_{grp}",
+            "observed_date": "2026-01-01",
+            "yield_basis": tgt.basis,
+            "rights_confirmed": True,
+            "use_for_training": False,
+        })
+
+    # Step 1: Register all rows with use_for_training = False (OFF)
+    imp_off1 = lib.import_process_measurements(base_rows)
+    assert imp_off1["inserted"] == 6
+    assert lib.model_evidence("meg_hydration_pfr", "meg")["training_eligible_count"] == 0
+
+    # Step 2: Re-register same rows with use_for_training = True (ON) and promote calibration
+    on_rows = [{**r, "use_for_training": True} for r in base_rows]
+    imp_on = lib.import_process_measurements(on_rows)
+    assert imp_on["inserted"] == 6
+    rep = train_continual_model(lib, "meg", "meg_hydration_pfr")
+    assert rep["decision"] == "promote", rep
+    probe = model.predict({**sch["defaults"], "temperature_c": 168.0}, product_id="meg")
+    assert apply_continual_calibration(lib, probe)["status"] == "applied"
+
+    # Step 3: Revert same rows back to use_for_training = False (OFF)
+    imp_off2 = lib.import_process_measurements(base_rows)
+    assert imp_off2["inserted"] == 6, f"OFF->ON->OFF rows were silently dropped as duplicates: {imp_off2}"
+    assert apply_continual_calibration(lib, probe)["status"] == "not_applicable"
+    assert continual_learning_status(lib, product_id="meg")["active_calibrated_models_count"] == 0
+    assert lib.model_evidence("meg_hydration_pfr", "meg")["training_eligible_count"] == 0
+
+    # Re-importing OFF again is a true duplicate (no spurious rev 3)
+    imp_off_dup = lib.import_process_measurements(base_rows)
+    assert imp_off_dup["inserted"] == 0 and imp_off_dup["duplicates"] == 6
+
+    # Export and restore into fresh library must validate declaration_revision cleanly and keep OFF state
+    backup = lib.export_library()
+    restored = DataLibrary(tmp_path / "toggle-restored")
+    restored.restore_records(backup)
+    assert restored.model_evidence("meg_hydration_pfr", "meg")["training_eligible_count"] == 0
+
+
+def test_mass_balance_violation_in_observed_yields_and_large_restore_limit():
+    # Bug #6: Combined product yields exceeding 100% must be rejected
+    from backend.process_models import get_model
+
+    naph_defaults = get_model("naphtha_steam_cracking_pfr").schema(product_id="ethylene")["defaults"]
+    naph_comp = get_model("naphtha_steam_cracking_pfr").schema(product_id="ethylene")["default_composition"]
+    bad_resp = client.post(
+        "/api/platform/library/import",
+        json={
+            "records": [{
+                "product_id": "ethylene",
+                "model_id": "naphtha_steam_cracking_pfr",
+                "parameters": naph_defaults,
+                "composition": naph_comp,
+                "observed_yields": {"ethylene_yield_pct": 80.0, "propylene_yield_pct": 70.0},
+                "group_id": "mb_bad",
+                "source": "qa_mb",
+                "observed_date": "2026-01-01",
+                "yield_basis": "dryfeed_wt_pct",
+                "rights_confirmed": True,
+                "use_for_training": True,
+            }]
+        },
+    )
+    assert bad_resp.status_code == 422, bad_resp.text
+    assert "100%" in bad_resp.json()["detail"]
+
+    ok_resp = client.post(
+        "/api/platform/library/import",
+        json={
+            "records": [{
+                "product_id": "ethylene",
+                "model_id": "naphtha_steam_cracking_pfr",
+                "parameters": naph_defaults,
+                "composition": naph_comp,
+                "observed_yields": {"ethylene_yield_pct": 30.0, "propylene_yield_pct": 16.0},
+                "group_id": "mb_ok",
+                "source": "qa_mb",
+                "observed_date": "2026-01-01",
+                "yield_basis": "dryfeed_wt_pct",
+                "rights_confirmed": True,
+                "use_for_training": True,
+            }]
+        },
+    )
+    assert ok_resp.status_code == 200, ok_resp.text
+
+    # Bug #7: Backup restore payloads > 20 MiB (e.g. 21.5 MiB for 15,000+ rows) must not be blocked with HTTP 413
+    oversized_body = b'{"backup":{"format":"naphtha_data_library","schema_version":1,"pad":"' + (b"x" * (21 * 1024 * 1024)) + b'"}}'
+    r_big = client.post("/api/library/restore", content=oversized_body, headers={"Content-Type": "application/json"})
+    assert r_big.status_code != 413, f"Expected >20MiB restore payload to pass middleware, got 413: {r_big.text}"
+
+
+def test_prompt_pass4_questions_sweeps_time_pressure_drop_and_no_save(monkeypatch):
+    # Bug #3: Question about loading/training literature dataset must NEVER import or train
+    lit_calls = []
+    monkeypatch.setattr(
+        "backend.literature_training.import_and_train_literature_dataset",
+        lambda *a, **kw: lit_calls.append((a, kw)),
+    )
+    before_meas = client.get("/api/library/summary").json()["counts"]["measured"]
+    r_lit_q = client.post(
+        "/api/platform/prompt",
+        json={"prompt": "프로필렌 공개 논문 데이터를 불러와서 학습해도 되나요"},
+    )
+    assert r_lit_q.status_code == 200, r_lit_q.text
+    assert r_lit_q.json()["intent"] != "import_literature_and_train"
+    assert lit_calls == []
+    assert client.get("/api/library/summary").json()["counts"]["measured"] == before_meas
+
+    # Bonus question guards: GPU question & retrain question must not mutate settings or execute training
+    client.patch("/api/platform/compute/settings", json={"mode": "auto", "gpu_enabled": True})
+    r_gpu_q = client.post("/api/platform/prompt", json={"prompt": "GPU 꺼도 되나요"})
+    assert r_gpu_q.status_code == 200, r_gpu_q.text
+    assert r_gpu_q.json()["intent"] == "compute_status"
+    assert client.get("/api/platform/compute/status").json()["settings"]["gpu_enabled"] is True
+
+    for q_retrain in ("재학습 실행해도 될까요?", "재학습 실행해도 되나요"):
+        r_rt_q = client.post("/api/platform/prompt", json={"prompt": q_retrain})
+        assert r_rt_q.status_code == 200, r_rt_q.text
+        assert r_rt_q.json()["intent"] == "learning_status"
+
+    # Bug #8: Fixed temperature + reaction time sweep must sweep batch_time_min at 75°C (~54.45 wt% at 70 min)
+    r_sw_time = client.post(
+        "/api/platform/prompt",
+        json={
+            "prompt": "75도 고정하고 반응시간 50,60,70분 비교해줘",
+            "context": {"product_id": "ethyl_acetate", "model_id": "ethyl_acetate_br", "reactor_type": "BR"},
+        },
+    )
+    assert r_sw_time.status_code == 200, r_sw_time.text
+    d_sw = r_sw_time.json()
+    assert d_sw["intent"] == "sweep"
+    assert d_sw["understood"]["variable"] == "batch_time_min"
+    assert d_sw["understood"]["values"] == [50.0, 60.0, 70.0]
+    y_50 = d_sw["data"]["results"][0]["primary_metric"]["value"]
+    y_70 = d_sw["data"]["results"][-1]["primary_metric"]["value"]
+    assert abs(y_50 - 54.4497) < 0.05, (y_50, y_70)
+    assert y_70 > y_50
+
+    # Bug #9: Compound "1시간 30분" must be stored as 90.0 minutes (not 30.0)
+    r_hr_min = client.post(
+        "/api/platform/prompt",
+        json={
+            "prompt": "초산에틸 BR 75도 1시간 30분 실측 수율 52.8 wt% 그룹 hr_min_qa로 등록해줘",
+        },
+    )
+    assert r_hr_min.status_code == 200, r_hr_min.text
+    rec_id = r_hr_min.json()["data"]["import_result"]["record_ids"][0]
+    stored = client.get(f"/api/library/records/{rec_id}").json()
+    assert stored["payload"]["parameters"]["batch_time_min"] == 90.0
+
+    # Bug #10: "압력차 1 bar" must set pressure_drop_bar=1.0 without overwriting pressure_bar
+    r_dp = client.post(
+        "/api/platform/prompt",
+        json={
+            "prompt": "압력차 1 bar 수율 예측해줘",
+            "context": {
+                "product_id": "ethylene",
+                "model_id": "ethane_steam_cracking_pfr",
+                "reactor_type": "PFR",
+            },
+        },
+    )
+    assert r_dp.status_code == 200, r_dp.text
+    p_dp = r_dp.json()["data"]["prediction"]["parameters"]
+    assert p_dp["pressure_drop_bar"] == 1.0
+    assert p_dp["pressure_bar"] != 1.0
+
+    # Bug #11: Negative range start "-150~170도" must preserve minus sign and be rejected (422)
+    r_neg_rng = client.post("/api/platform/prompt", json={"prompt": "MEG 온도 -150~170도 비교해줘"})
+    assert r_neg_rng.status_code == 422, r_neg_rng.text
+
+    # Bug #12: Repeated units "140도, 170도, 190도 비교해줘" must sweep all 3 temperatures
+    r_rep_u = client.post(
+        "/api/platform/prompt",
+        json={"prompt": "MEG 140도, 170도, 190도 비교해줘"},
+    )
+    assert r_rep_u.status_code == 200, r_rep_u.text
+    d_rep = r_rep_u.json()
+    assert d_rep["intent"] == "sweep"
+    assert d_rep["understood"]["variable"] == "temperature_c"
+    assert d_rep["understood"]["values"] == [140.0, 170.0, 190.0]
+
+    # Bug #13: "예측만 해줘. 저장하지 마" must NOT persist a simulation record
+    before_sim = client.get("/api/library/summary").json()["counts"]["simulation"]
+    r_nosave = client.post(
+        "/api/platform/prompt",
+        json={"prompt": "암모니아 200bar 450도 예측만 해줘. 저장하지 마"},
+    )
+    assert r_nosave.status_code == 200, r_nosave.text
+    assert r_nosave.json()["intent"] == "predict"
+    assert r_nosave.json()["data"]["prediction"]["library_record_id"] is None
+    assert client.get("/api/library/summary").json()["counts"]["simulation"] == before_sim
+
+
+def test_continual_learning_pass4_over_10k_product_scope_keep_incumbent_and_report_fingerprints(tmp_path):
+    from backend.continual_learning import (
+        continual_fingerprint,
+        continual_learning_status,
+        train_continual_model,
+    )
+    from backend.data_library import DataLibrary
+    from backend.literature_training import import_and_train_literature_dataset, load_literature_accuracy_report
+    from backend.measurement_targets import measurement_target
+    from backend.process_models import get_model
+
+    # Bug #17: Every evaluation in literature_accuracy_report.json must match current code fingerprints
+    lit_rep = load_literature_accuracy_report(recompute_if_missing=False)
+    assert lit_rep.get("evaluations"), "Expected pre-computed literature accuracy report"
+    for ev in lit_rep["evaluations"]:
+        assert ev.get("fingerprints") == continual_fingerprint(ev["model_id"]), (
+            f"Fingerprint mismatch for {ev['product_id']}/{ev['model_id']}"
+        )
+
+    # Bug #15: >10,000 measured records must NOT hide older training-eligible rows in global status
+    lib = DataLibrary(tmp_path / "over-10k")
+    model = get_model("meg_hydration_pfr")
+    sch = model.schema(product_id="meg")
+    tgt = measurement_target("meg", "meg_hydration_pfr")
+    meg_rows = []
+    for temp, grp in [(155, "g1"), (180, "g1"), (160, "g2"), (175, "g2"), (165, "g3"), (170, "g3")]:
+        params = {**sch["defaults"], "temperature_c": float(temp)}
+        base_y = model.predict(params, product_id="meg")["primary_metric"]["value"]
+        meg_rows.append({
+            "product_id": "meg",
+            "model_id": "meg_hydration_pfr",
+            "parameters": params,
+            "composition": {},
+            "observed_yields": {tgt.key: round(base_y + 4.0, 3)},
+            "group_id": grp,
+            "source": f"plant_{grp}",
+            "observed_date": "2026-01-01",
+            "yield_basis": tgt.basis,
+            "rights_confirmed": True,
+            "use_for_training": True,
+        })
+    lib.import_process_measurements(meg_rows)
+    assert train_continual_model(lib, "meg", "meg_hydration_pfr")["decision"] == "promote"
+
+    # Insert 10,005 newer non-training measured records so the 6 MEG rows fall past LIMIT 10000
+    with lib._connection() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        conn.executemany(
+            "INSERT INTO records VALUES(?,?,?,?,?)",
+            [
+                (
+                    f"measured_pad_{i:05d}",
+                    "measured",
+                    f"2099-01-01T00:00:{i // 1000:02d}.{i % 1000:03d}000+00:00",
+                    f"pad_{i:05d}",
+                    '{"id":"measured_pad_' + f'{i:05d}' + '","kind":"measured","training_eligible":false,"compatible":true,"provenance":{"origin":"chemical_process_measurement","product_id":"ammonia","model_id":"haber_bosch_kinetics_pfr","measurement_identity":"pad_' + f'{i:05d}' + '"},"payload":{"product_id":"ammonia","model_id":"haber_bosch_kinetics_pfr"}}',
+                )
+                for i in range(10005)
+            ],
+        )
+    st_global = continual_learning_status(lib)
+    st_meg = continual_learning_status(lib, product_id="meg")
+    assert st_global["active_calibrated_models_count"] == 1
+    assert st_meg["active_calibrated_models_count"] == 1
+
+    # Bug #16: POST /api/platform/learning/train with product_id only must NOT retrain other products
+    ea_model = get_model("ethyl_acetate_br")
+    ea_sch = ea_model.schema(product_id="ethyl_acetate")
+    ea_tgt = measurement_target("ethyl_acetate", "ethyl_acetate_br")
+    pr_model = get_model("propane_dehydrogenation_pfr")
+    pr_sch = pr_model.schema(product_id="propylene")
+    pr_tgt = measurement_target("propylene", "propane_dehydrogenation_pfr")
+    client.post(
+        "/api/platform/library/import",
+        json={
+            "records": [
+                {
+                    "product_id": "ethyl_acetate",
+                    "model_id": "ethyl_acetate_br",
+                    "parameters": ea_sch["defaults"],
+                    "composition": {},
+                    "observed_yields": {ea_tgt.key: 52.0},
+                    "group_id": "scope_ea",
+                    "source": "qa",
+                    "observed_date": "2026-01-01",
+                    "yield_basis": ea_tgt.basis,
+                    "rights_confirmed": True,
+                    "use_for_training": True,
+                },
+                {
+                    "product_id": "propylene",
+                    "model_id": "propane_dehydrogenation_pfr",
+                    "parameters": pr_sch["defaults"],
+                    "composition": {},
+                    "observed_yields": {pr_tgt.key: 38.0},
+                    "group_id": "scope_pr",
+                    "source": "qa",
+                    "observed_date": "2026-01-01",
+                    "yield_basis": pr_tgt.basis,
+                    "rights_confirmed": True,
+                    "use_for_training": True,
+                },
+            ]
+        },
+    )
+    r_scope = client.post("/api/platform/learning/train", json={"product_id": "propylene"})
+    assert r_scope.status_code == 200, r_scope.text
+    scope_results = r_scope.json()["results"]
+    assert scope_results and all(r["product_id"] == "propylene" for r in scope_results), scope_results
+
+    # Bug #14: import_and_train_literature_dataset must count active models including keep_incumbent
+    lib_lit = DataLibrary(tmp_path / "lit-active-count")
+    res_lit = import_and_train_literature_dataset(lib_lit)
+    active_actual = continual_learning_status(lib_lit)["active_calibrated_models_count"]
+    assert res_lit["promoted_or_active_pairs"] == active_actual, (res_lit["promoted_or_active_pairs"], active_actual)
+
+
+
