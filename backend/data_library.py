@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
+from functools import lru_cache
 import hashlib
 import json
 import math
@@ -164,6 +165,48 @@ def validate_measurement(row, *, declaration_revision: int | None = None):
 _NON_MASS_BALANCE_YIELD_MARKERS = ("conversion", "selectivity", "purity", "ratio", "efficiency")
 
 
+@lru_cache(maxsize=64)
+def _process_contract(product_id, model_id):
+    from .process_models import get_model
+
+    target = measurement_target(product_id, model_id)
+    schema = get_model(model_id).schema(product_id=product_id)
+    return target, schema.get("defaults") or {}, schema.get("default_composition") or {}
+
+
+def _process_identity(payload, source, *, legacy=False, active_only=False):
+    """Compare the actual conditions without rewriting submitted facts or old checksums."""
+    pid, mid = payload["product_id"], payload["model_id"]
+    params, comp, yields = payload["parameters"], payload["composition"], payload["observed_yields"]
+    if not legacy:
+        target, defaults, default_comp = _process_contract(pid, mid)
+        params = {**defaults, **params}
+        if active_only and mid == "naphtha_steam_cracking_pfr":
+            # The other coordinate is a calculated output. Exclude it from
+            # comparisons without changing the record hashes in older exports.
+            inactive = "residence_time_s" if params["reactor_basis"] == "fixed_geometry" else "coil_length_m"
+            params.pop(inactive, None)
+        comp = {k: v for k, v in (comp or default_comp).items() if v != 0}
+        if len(yields) == 1:
+            yields = {target.key: observed_value(target, yields, payload["yield_basis"])}
+    return _digest({
+        "product_id": pid, "model_id": mid, "parameters": params, "composition": comp,
+        "observed_yields": yields, "source": source, "observed_date": payload["observed_date"],
+    })
+
+
+def measurement_identity(record):
+    prov = record["provenance"]
+    if prov.get("origin") != "chemical_process_measurement":
+        return prov.get("measurement_identity") or record["id"]
+    try:
+        # Recompute for rows written before defaults and yield aliases were normalized.
+        return _process_identity(record["payload"], record["source"], active_only=True)
+    except (KeyError, TypeError, ValueError, AttributeError):
+        # Incompatible historical rows are retained for review, not identity matching.
+        return record["id"]
+
+
 def validate_process_measurement(row, *, declaration_revision: int | None = None):
     """Validate a measured observation for any registered chemical process/product."""
     from .model_selector import PRODUCTS_BY_ID
@@ -295,15 +338,7 @@ def validate_process_measurement(row, *, declaration_revision: int | None = None
         "product_id": product_id,
         "model_id": model_id,
         "independence": "user_declared_campaign_group",
-        "measurement_identity": _digest({
-            "product_id": product_id,
-            "model_id": model_id,
-            "parameters": parameters,
-            "composition": composition,
-            "observed_yields": observed,
-            "source": source,
-            "observed_date": observed_date,
-        }),
+        "measurement_identity": _process_identity(payload, source),
     }
     if declaration_revision is not None:
         if isinstance(declaration_revision, bool) or not isinstance(declaration_revision, int) or declaration_revision < 2:
@@ -476,6 +511,24 @@ class DataLibrary:
             matched.append(rec)
         return matched
 
+    def current_process_declarations(self, *, product_id=None, model_id=None):
+        """Keep the original evidence ID across consecutive identical declarations.
+
+        A backup can reaffirm consent at a later timestamp. Keep that timestamp
+        in the append-only history for future merges, but only replace evidence
+        when the declaration changes (including a withdrawal and re-grant).
+        """
+        records = self.all_measured_records(product_id=product_id, model_id=model_id)
+        current = {}
+        for rec in reversed(records):
+            if (rec.get("provenance") or {}).get("origin") != "chemical_process_measurement":
+                continue
+            key = measurement_identity(rec)
+            previous = current.get(key)
+            if previous is None or self._declaration_content(previous) != self._declaration_content(rec):
+                current[key] = rec
+        return sorted(current.values(), key=lambda r: r.get("created_at", ""), reverse=True)
+
     def count_records(self, kind=None, product_id=None, model_id=None):
         if kind is not None and kind not in KINDS:
             raise ValueError("지원하지 않는 자료 종류입니다.")
@@ -541,7 +594,7 @@ class DataLibrary:
             elif kind == "measured":
                 measured_count += 1
                 prov = rec.get("provenance") or {}
-                identity = prov.get("measurement_identity") or rec["id"]
+                identity = measurement_identity(rec)
                 if identity in seen_identities:
                     continue
                 seen_identities.add(identity)
@@ -654,65 +707,71 @@ class DataLibrary:
         return self.get_record(record["id"])
 
     @staticmethod
-    def _content_without_revision(record):
-        content = _content(record)
-        prov = content.get("provenance")
-        if isinstance(prov, dict) and "declaration_revision" in prov:
-            content = {**content, "provenance": {k: v for k, v in prov.items() if k != "declaration_revision"}}
-        return _digest(content)
-
-    def _insert_measured_with_revision(self, connection, row, record, validator):
-        identity = (record.get("provenance") or {}).get("measurement_identity")
-        if not identity:
-            return bool(self._insert(connection, record)), record["id"]
-        needle = f'"measurement_identity":"{identity}"'
-        existing_rows = connection.execute(
-            "SELECT record_json FROM records WHERE kind='measured' AND instr(record_json, ?) > 0 ORDER BY created_at DESC,id",
-            (needle,),
-        ).fetchall()
-        existing = []
-        for raw_row in existing_rows:
-            parsed = json.loads(raw_row[0])
-            if (parsed.get("provenance") or {}).get("measurement_identity") == identity:
-                existing.append(parsed)
-        if not existing:
-            return bool(self._insert(connection, record)), record["id"]
-
-        latest = existing[0]
-        if self._content_without_revision(latest) == self._content_without_revision(record):
-            return False, latest["id"]
-
-        existing_ids = {item["id"] for item in existing}
-        if record["id"] in existing_ids:
-            max_rev = max(
-                (
-                    int((item.get("provenance") or {}).get("declaration_revision") or 1)
-                    for item in existing
-                ),
-                default=1,
+    def _declarations(connection, identities):
+        """Build one index per batch, including legacy records with a different raw key."""
+        latest, revisions = {}, {}
+        if identities:
+            rows = connection.execute(
+                "SELECT record_json FROM records WHERE kind='measured' ORDER BY created_at DESC,id"
             )
-            record = validator(row, declaration_revision=max_rev + 1)
+            for row in rows:
+                record = json.loads(row[0])
+                key = measurement_identity(record)
+                if key in identities:
+                    latest.setdefault(key, record)
+                    rev = record["provenance"].get("declaration_revision", 1)
+                    revisions[key] = max(revisions.get(key, 1), rev)
+        return latest, revisions
 
-        latest_ts = datetime.fromisoformat(_timestamp(latest["created_at"], "created_at"))
-        curr_ts = datetime.fromisoformat(_timestamp(record["created_at"], "created_at"))
-        if curr_ts <= latest_ts:
-            record["created_at"] = (latest_ts + timedelta(microseconds=1)).astimezone(timezone.utc).isoformat()
+    @staticmethod
+    def _declaration_content(record):
+        content = _content(record)
+        prov = dict(record["provenance"])
+        prov.pop("declaration_revision", None)
+        if prov.get("origin") == "chemical_process_measurement":
+            # The normalized identity already covers all physical facts and the
+            # target basis is checked by validate_process_measurement.
+            prov["measurement_identity"] = measurement_identity(record)
+            content.pop("payload")
+        return _digest({**content, "provenance": prov})
 
-        return bool(self._insert(connection, record)), record["id"]
+    @staticmethod
+    def _revised(record, revision):
+        content = _content(record)
+        content["provenance"] = {**content["provenance"], "declaration_revision": revision}
+        return {**_record(**content), "created_at": record["created_at"]}
 
-    def import_measurements(self, rows):
-        if not isinstance(rows, list) or not 1 <= len(rows) <= 1000:
-            raise ValueError("실측 자료는 1~1000개 행의 배열이어야 합니다.")
-        records = [validate_measurement(row) for row in rows]
+    def _import_measured(self, records):
         inserted = 0
         record_ids = []
         with self._connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
-            for row, record in zip(rows, records):
-                added, rec_id = self._insert_measured_with_revision(connection, row, record, validate_measurement)
-                inserted += int(added)
-                record_ids.append(rec_id)
+            keys = [measurement_identity(record) for record in records]
+            latest, revisions = self._declarations(connection, set(keys))
+            for key, record in zip(keys, records):
+                previous = latest.get(key)
+                if previous is not None:
+                    if self._declaration_content(previous) == self._declaration_content(record):
+                        record_ids.append(previous["id"])
+                        continue
+                    previous_time = datetime.fromisoformat(previous["created_at"])
+                    if datetime.fromisoformat(record["created_at"]) <= previous_time:
+                        record["created_at"] = (previous_time + timedelta(microseconds=1)).isoformat()
+                if not self._insert(connection, record):
+                    # OFF -> ON -> OFF reuses the first content digest.
+                    revisions[key] = revisions.get(key, 1) + 1
+                    record = self._revised(record, revisions[key])
+                    if not self._insert(connection, record):
+                        raise ValueError("실측 선언 이력의 개정 번호가 중복됩니다.")
+                latest[key] = record
+                inserted += 1
+                record_ids.append(record["id"])
         return {"inserted": inserted, "duplicates": len(records) - inserted, "record_ids": record_ids}
+
+    def import_measurements(self, rows):
+        if not isinstance(rows, list) or not 1 <= len(rows) <= 1000:
+            raise ValueError("실측 자료는 1~1000개 행의 배열이어야 합니다.")
+        return self._import_measured([validate_measurement(row) for row in rows])
 
     def import_process_measurements(self, rows):
         if not isinstance(rows, list) or not 1 <= len(rows) <= 1000:
@@ -723,15 +782,7 @@ class DataLibrary:
                 records.append(validate_process_measurement(row))
             except ValueError as exc:
                 raise ValueError(f"실측 자료 {index}행 오류 · {exc}") from exc
-        inserted = 0
-        record_ids = []
-        with self._connection() as connection:
-            connection.execute("BEGIN IMMEDIATE")
-            for row, record in zip(rows, records):
-                added, rec_id = self._insert_measured_with_revision(connection, row, record, validate_process_measurement)
-                inserted += int(added)
-                record_ids.append(rec_id)
-        return {"inserted": inserted, "duplicates": len(records) - inserted, "record_ids": record_ids}
+        return self._import_measured(records)
 
     def store_baseline(self, record_id, prediction, fingerprint):
         record = self.get_record(record_id)
@@ -810,6 +861,16 @@ class DataLibrary:
     @staticmethod
     def _set_setting(connection, key, value):
         connection.execute("INSERT INTO settings VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json", (key, _json(value)))
+
+    def reserve_continual_version(self, pair_key, previous):
+        """Allocate a per-pair sequence number independently of the active model."""
+        key = f"continual_version::{pair_key}"
+        with self._connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            entry = connection.execute("SELECT value_json FROM settings WHERE key=?", (key,)).fetchone()
+            version = max(previous, int(entry[0]) if entry else 0) + 1
+            self._set_setting(connection, key, version)
+            return version
 
     def set_setting(self, key, value):
         _text(key, "setting key", 256)
@@ -896,7 +957,12 @@ class DataLibrary:
                         incompatible_legacy.append({"id": original["id"], "reason": str(legacy_exc)})
                     else:
                         if checked["content_sha256"] != original["content_sha256"]:
-                            raise ValueError("실측 백업의 학습 권한·조건 기록이 일치하지 않습니다.")
+                            # Older backups hashed the original parameter and yield spellings.
+                            checked["provenance"]["measurement_identity"] = _process_identity(
+                                checked["payload"], checked["source"], legacy=True,
+                            )
+                            if _digest(_content(checked)) != original["content_sha256"]:
+                                raise ValueError("실측 백업의 학습 권한·조건 기록이 일치하지 않습니다.")
                 else:
                     checked = validate_measurement(row, declaration_revision=decl_rev)
                     if checked["content_sha256"] != original["content_sha256"]:
@@ -934,8 +1000,26 @@ class DataLibrary:
         inserted = 0
         with self._connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
-            for record in validated:
-                inserted += self._insert(connection, record)
+            # Separate databases can give the same content ID different
+            # timestamps (e.g. OFF→ON here, then ON→OFF on the other device).
+            # Preserve the newer declaration as a revision, never overwrite the
+            # original record or give an old backup the time of this restore.
+            collisions = {}
+            for i, record in enumerate(validated):
+                if self._insert(connection, record):
+                    inserted += 1
+                elif record["kind"] == "measured":
+                    key = measurement_identity(record)
+                    ts = _timestamp(record["created_at"], "created_at")
+                    if key not in collisions or ts > collisions[key][0]:
+                        collisions[key] = (ts, i)
+            latest, revisions = self._declarations(connection, collisions)
+            for key, (ts, i) in collisions.items():
+                if ts <= _timestamp(latest[key]["created_at"], "created_at"):
+                    continue
+                revised = self._revised(validated[i], revisions[key] + 1)
+                inserted += self._insert(connection, revised)
+                validated[i] = revised
             for model in imported_models:
                 connection.execute("INSERT OR IGNORE INTO models VALUES(?,?,?)", (model["id"], _now(), _json(model)))
             for document in documents:

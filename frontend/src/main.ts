@@ -126,6 +126,7 @@ const state = {
   sweepVariable: '',
   sweepValues: '',
   sweep: null as Json | null,
+  sweepSignature: '',
   sweepError: '',
   sweepBusy: false,
 
@@ -338,23 +339,32 @@ function suggestedSweepValues(schema: ModelSchema, key: string): string {
   return unique.join(', ');
 }
 
-function inputSignature(params: Record<string, number | string>, composition: Record<string, number>) {
+function inputSignature(
+  params: Record<string, number | string>, composition: Record<string, number>,
+  model = state.activeModelId, product = state.recommendation?.product.id,
+) {
+  // Fixed-feed models report the calculated feed but do not accept composition as an input.
   return JSON.stringify({
-    model: state.activeModelId,
-    product: state.recommendation?.product.id,
+    model, product,
     parameters: Object.fromEntries(Object.entries(params).sort(([a], [b]) => a.localeCompare(b))),
-    composition: Object.fromEntries(Object.entries(composition).filter(([, value]) => value > 0).sort(([a], [b]) => a.localeCompare(b))),
+    composition: state.activeSchema?.supports_composition
+      ? Object.fromEntries(Object.entries(composition).filter(([, value]) => value > 0).sort(([a], [b]) => a.localeCompare(b)))
+      : {},
   });
 }
 
 function resultIsStale() {
-  if (!state.result) return false;
-  return inputSignature(state.params, state.composition) !== JSON.stringify({
-    model: state.result.model_id,
-    product: state.result.product_id,
-    parameters: Object.fromEntries(Object.entries(state.result.parameters || {}).sort(([a], [b]) => a.localeCompare(b))),
-    composition: Object.fromEntries(Object.entries(state.result.composition || {}).filter(([, value]) => Number(value) > 0).sort(([a], [b]) => a.localeCompare(b))),
-  });
+  const saved = state.result;
+  return Boolean(saved && inputSignature(state.params, state.composition) !==
+    inputSignature(saved.parameters || {}, saved.composition || {}, saved.model_id, saved.product_id));
+}
+
+function trainUnitInputs() {
+  return state.trainUnits.map((u, idx) => ({
+    ...u,
+    tag: u.tag.trim() || _defaultUnitTag(idx, state.trainTopology),
+    load_pct: u.status === 'standby' && !Number.isFinite(u.load_pct) ? 0 : u.load_pct,
+  }));
 }
 
 function trainSignature() {
@@ -362,12 +372,7 @@ function trainSignature() {
     base: inputSignature(state.params, state.composition),
     topology: state.trainTopology,
     feed_scaling_mode: state.trainFeedMode,
-    units: state.trainUnits.map((u, idx) => ({
-      tag: u.tag.trim() || _defaultUnitTag(idx, state.trainTopology),
-      status: u.status,
-      temp_delta_c: Number.isFinite(u.temp_delta_c) ? u.temp_delta_c : null,
-      load_pct: Number.isFinite(u.load_pct) ? u.load_pct : null,
-    })),
+    units: trainUnitInputs(),
   });
 }
 
@@ -386,11 +391,19 @@ function canPinScenario() {
 }
 
 function canExportResult() {
-  if (calculationBusy() || !state.recommendation || !state.activeSchema) return false;
-  if (state.trainUnits.length > 1) {
-    return Boolean(state.trainResult?.summary) && !trainResultIsStale();
-  }
-  return Boolean(state.result) && !resultIsStale();
+  return canPinScenario();
+}
+
+function sweepSignature() {
+  return JSON.stringify([inputSignature(state.params, state.composition), state.sweepVariable, state.sweepValues.trim()]);
+}
+
+function updateSweepStatus() {
+  const stale = Boolean(state.sweep && state.sweepSignature !== sweepSignature());
+  const note = document.querySelector<HTMLElement>('#sweep-stale-note');
+  const table = document.querySelector<HTMLElement>('#sweep-results');
+  if (note) note.hidden = !stale;
+  if (table) table.hidden = stale;
 }
 
 function currentDesignSpecSignature() {
@@ -540,6 +553,11 @@ function clearQuickMeasurementDraft() {
 }
 
 function resultStatus() {
+  if (state.trainUnits.length > 1) {
+    if (state.busy || state.trainBusy) return tr('트레인 계산 중', 'Solving train…');
+    if (trainResultIsStale()) return tr('현재 조건으로 트레인을 다시 계산하세요.', 'Solve the train for the current inputs.');
+    return tr('트레인 계산 완료 · 전체 설비 기준', 'Train solved · Plant totals');
+  }
   return state.busy
     ? tr('선택한 최적 모델로 수치 적분/계산 중', 'Solving kinetics with selected model…')
     : resultIsStale()
@@ -567,9 +585,13 @@ function updateResultStatus() {
   }
   const baselineBtn = document.querySelector<HTMLButtonElement>('#set-baseline');
   if (baselineBtn) {
-    baselineBtn.disabled = singleStale || calculationBusy();
-    baselineBtn.title = singleStale ? tr('운전 조건을 다시 계산한 뒤 저장하세요.', 'Run the updated conditions before saving.') : '';
+    baselineBtn.disabled = exportDisabled;
+    baselineBtn.title = pfdStale ? tr('운전 조건을 다시 계산한 뒤 저장하세요.', 'Run the updated conditions before saving.') : '';
   }
+  const hmbButton = document.querySelector<HTMLButtonElement>('#export-hmb-csv-btn');
+  if (hmbButton) hmbButton.disabled = exportDisabled;
+  const trainTotals = document.querySelector<HTMLElement>('#train-totals');
+  if (trainTotals) trainTotals.hidden = pfdStale;
   const quickMeasSubmit = document.querySelector<HTMLButtonElement>('#quick-measurement-form button[type="submit"]');
   if (quickMeasSubmit) {
     quickMeasSubmit.disabled = multiActive || singleStale || calculationBusy();
@@ -580,7 +602,7 @@ function updateResultStatus() {
         : '';
   }
   if (node) {
-    node.classList.toggle('pending', singleStale);
+    node.classList.toggle('pending', pfdStale);
     node.innerHTML = `<i></i>${escape(resultStatus())}`;
   }
   const solving = state.busy || state.trainBusy;
@@ -600,6 +622,7 @@ function updateResultStatus() {
     pfdTag.style.borderColor = `${pfdColor}44`;
     pfdTag.style.background = `${pfdColor}12`;
   }
+  updateSweepStatus();
   updateDesignSpecStatus();
   updateCaseStudyStatus();
   updateRecycleStatus();
@@ -968,7 +991,8 @@ function renderDynamicKpis() {
     return `<div class="kpis">${[1, 2, 3, 4].map(() => `<div class="kpi"><span class="kpi-title">${tr('계산 대기', 'Awaiting Run')}</span><div class="kpi-value">—</div><div class="kpi-sub">${tr('조건을 입력하고 실행하세요', 'Enter conditions and run')}</div></div>`).join('')}</div>`;
   }
   return `<div class="kpis">${kpis.map(item => {
-    const base = item.key && state.baseline?.metrics?.[item.key];
+    const base = item.key && (item.key === state.baseline?.primary_metric?.key
+      ? state.baseline?.primary_metric?.value : state.baseline?.metrics?.[item.key]);
     const diff = finite(item.value) && finite(base) ? item.value - base : null;
     return `
       <div class="kpi">
@@ -1045,8 +1069,29 @@ function _extractOperatingSnapshot() {
     }
     return null;
   };
-  const tIn = num(['inlet_temperature_c', 'temperature_c']);
-  const tOut = num(['cot_c', 'outlet_temperature_c', 'temperature_c']);
+  let tIn = num(['inlet_temperature_c', 'temperature_c']);
+  let tOut = num(['cot_c', 'outlet_temperature_c', 'temperature_c']);
+  let outletRange = '';
+  if (state.trainUnits.length > 1) {
+    const units: Json[] = state.trainResult?.units || [];
+    const online = units.filter(u => u.status === 'online');
+    const temps = online.map(u => u.operating_temperature_c).filter(finite);
+    if (trainResultIsStale() || !temps.length) {
+      tIn = tOut = null;
+    } else if (state.trainTopology === 'series') {
+      // A series train discharges through its last running unit, not the nominal setpoint.
+      tOut = temps.at(-1)!;
+      if (tIn !== null && (online.length > 1 || num(['inlet_temperature_c']) === null)) {
+        tIn += online[0].temp_delta_c;
+      }
+    } else {
+      const lo = Math.min(...temps), hi = Math.max(...temps);
+      // The API reports unit temperatures, not a temperature after blending.
+      if (lo !== hi) outletRange = `${fixed(lo, 1)}–${fixed(hi, 1)}`;
+      tOut = lo === hi ? lo : null;
+      if (num(['inlet_temperature_c']) === null) tIn = tOut;
+    }
+  }
   const press = num(['pressure_bar']);
   const inletPress = press === null ? null : press + (num(['pressure_drop_bar']) ?? 0);
   const feed = num(['feed_rate_kg_h', 'eo_feed_kg_h', 'initial_charge_kg', 'initial_eo_kg', 'initial_syngas_kg', 'initial_propane_kg']);
@@ -1074,7 +1119,7 @@ function _extractOperatingSnapshot() {
       : num(['whsv_per_h']) !== null
         ? `WHSV = ${fixed(num(['whsv_per_h']), 2)} h⁻¹`
         : '';
-  return { tIn, tOut, press, inletPress, feed, isBatch, ratioText, timeOrWhsv };
+  return { tIn, tOut, outletRange, press, inletPress, feed, isBatch, ratioText, timeOrWhsv };
 }
 
 function _defaultUnitTag(idx: number, topo: 'parallel' | 'series') {
@@ -1500,7 +1545,73 @@ function renderBenchmarkComparison() {
     </section>`;
 }
 
+function trainBalanceRows(train: Json): [string, number, string][] {
+  const s = train.summary;
+  const massUnit = s.is_batch ? 'kg/batch' : 'kg/h';
+  const rows: [string, number, string][] = [
+    [tr('전체 유입 질량', 'Total inlet mass'), s.total_inlet_mass_kg_h, massUnit],
+    [tr('전체 출구 질량', 'Total outlet mass'), s.total_outlet_mass_kg_h, massUnit],
+    [tr('주 생성물 생산량', 'Primary product output'), s.total_primary_product_kg_h, massUnit],
+    [tr('주 생성물 수율', 'Primary yield'), s.blended_primary_yield, s.unit],
+    [tr('보정 수율', 'Calibrated yield'), s.blended_calibrated_yield, s.unit],
+    [tr('전환율', 'Conversion'), s.blended_conversion_pct, '%'],
+    [tr('질량수지 오차', 'Mass balance error'), s.plant_mass_balance_error_pct, '%'],
+    [tr('열부하', 'Heat duty'), s.is_batch ? s.heat_duty_mj_batch : s.heat_duty_mw, s.is_batch ? 'MJ/batch' : 'MW'],
+    [tr('총 열부하 중 단간 가열·냉각', 'Interstage contribution to total duty'), s.interstage_heat_duty_kw, 'kW'],
+    [tr('열 원단위', 'Specific heat duty'), s.specific_heat_duty_gj_per_t, 'GJ/t'],
+    [tr('원료 원단위', 'Feed to product ratio'), s.feed_to_product_t_per_t, 't/t'],
+    [tr('연간 생산량', 'Annual capacity'), s.annual_capacity_kt_yr, 'kt/y'],
+    [tr('직접 CO₂ 배출량', 'Direct CO₂'), s.direct_co2_kg_per_t_product, 'kg/t'],
+  ];
+  return rows.filter(([, value]) => finite(value));
+}
+
+function renderTrainResults() {
+  const train = state.trainResult;
+  const s = train?.summary;
+  const rt = state.activeSchema?.reactor_type;
+  const baseline = state.baseline?.primary_metric;
+  const diff = s && finite(baseline?.value) && train?.primary_metric.key === baseline.key
+    ? s.blended_primary_yield - baseline.value : null;
+  const massUnit = s?.is_batch ? 'kg/batch' : 'kg/h';
+  return `
+    <div class="results" id="results">
+      <div class="result-header">
+        <span id="result-status" class="status"><i></i>${escape(resultStatus())}</span>
+        ${s ? `<span>${fixed(s.runtime_s, 3)} s</span>` : ''}
+      </div>
+      <section class="panel" id="stream-results">
+        <div class="panel-head">
+          <div>
+            <h2>${tr('트레인 전체 물질수지 · 열부하', 'Train material balance and duty')}</h2>
+            <small>${escape(rt)} · ${state.trainTopology === 'series' ? 'SERIES' : 'PARALLEL'} · ${state.trainUnits.length} UNITS</small>
+          </div>
+          <button type="button" class="button sm" id="export-hmb-csv-btn">${tr('트레인 요약 CSV', 'Train summary CSV')}</button>
+        </div>
+        ${train && s ? `<div class="section-body" id="train-totals">
+          <div class="balances">
+            <div class="balance"><span>${s.is_batch ? tr('배치당 장입 질량', 'Batch charge') : tr('전체 유입 질량유량', 'Total inlet mass flow')}</span><strong>${fixed(s.total_inlet_mass_kg_h, 2)}<small>${massUnit}</small></strong></div>
+            <div class="balance"><span>${s.is_batch ? tr('배치당 출구 질량', 'Batch outlet mass') : tr('전체 출구 질량유량', 'Total outlet mass flow')}</span><strong>${fixed(s.total_outlet_mass_kg_h, 2)}<small>${massUnit}</small></strong></div>
+            <div class="balance"><span>${tr('주 생성물 생산량', 'Primary product output')}</span><strong>${fixed(s.total_primary_product_kg_h, 2)}<small>${massUnit}</small></strong></div>
+            <div class="balance"><span>${tr('주 생성물 수율', 'Primary yield')}</span><strong>${fixed(s.blended_primary_yield)}<small>${escape(s.unit)}</small></strong></div>
+          </div>
+          ${diff !== null ? `<p class="note">${tr('기준 수율 대비', 'Yield vs baseline')} ${diff > 0 ? '+' : ''}${fixed(diff)} %p</p>` : ''}
+          <div class="table-wrap">
+            <table class="stream-table">
+              <thead><tr><th>${tr('항목', 'Metric')}</th><th class="num-col">${tr('트레인 전체', 'Plant total')}</th><th>${tr('단위', 'Unit')}</th></tr></thead>
+              <tbody>${trainBalanceRows(train).map(([label, value, unit]) => `
+                <tr><td>${escape(label)}</td><td class="num-col">${value && Math.abs(value) < 0.001 ? scientific(value) : fixed(value, 4)}</td><td>${escape(unit)}</td></tr>`).join('')}</tbody>
+            </table>
+          </div>
+          <p class="note">${escape(tx(train.modeling_note))}</p>
+          <p class="note">${tr('성분별 물질수지와 반응 프로파일은 1기 모드에서 확인할 수 있습니다.', 'Species balances and reaction profiles are available in single-unit mode.')}</p>
+        </div>` : ''}
+      </section>
+    </div>`;
+}
+
 function renderResults() {
+  if (state.trainUnits.length > 1) return renderTrainResults();
   const balance = state.result?.balance || {};
   const solver = state.result?.solver || {};
   const inMass = balance.inlet_mass_kg_h ?? balance.wet_inlet_mass_kg_h;
@@ -1542,7 +1653,7 @@ function renderResults() {
 
 function renderLearnedEstimate() {
   if (!state.result) return '';
-  const estimate = state.result?.learned_estimate;
+  const estimate = state.trainUnits.length > 1 ? null : state.result?.learned_estimate;
   const prod = state.recommendation?.product;
 
   // Legacy Naphtha residual model card (preserves strict separation)
@@ -1564,10 +1675,10 @@ function renderLearnedEstimate() {
           <h2>${tr('지속 자체 학습 · 실측 보정 추정 (기존 + 신규 데이터)', 'Continual Residual Self-Learning (Existing + New Data)')}</h2>
           <small>CONTINUAL RESIDUAL SELF-LEARNING · LOGO-CV VERIFIED</small>
         </div>
-        <span class="panel-tag">${estimate?.status === 'applied' ? `ACTIVE v${escape(estimate.version)}` : currentActive ? `v${escape(currentActive.version)} (${tr('도메인 외', 'OUT OF DOMAIN')})` : 'COLLECTING DATA'}</span>
+        <span class="panel-tag">${state.trainUnits.length > 1 ? 'TRAIN' : estimate?.status === 'applied' ? `ACTIVE v${escape(estimate.version)}` : currentActive ? `v${escape(currentActive.version)} (${tr('도메인 외', 'OUT OF DOMAIN')})` : 'COLLECTING DATA'}</span>
       </div>
       <div class="section-body">
-        ${estimate?.status === 'applied' ? `
+        ${state.trainUnits.length > 1 ? '' : estimate?.status === 'applied' ? `
           <div class="continual-grid">
             <div class="bench-stat"><span>${tr('원본 물리 예측값', 'Raw Physics Prediction')}</span><strong>${fixed(estimate.physics_value, 2)} <small>${escape(estimate.unit)}</small></strong><small>${tr('1차 원리 반응기 계산', 'First-principles solver')}</small></div>
             <div class="bench-stat"><span>${tr(`지속 학습 보정 추정 (v${escape(estimate.version)})`, `Calibrated Estimate (v${escape(estimate.version)})`)}</span><strong>${fixed(estimate.calibrated_value, 2)} <small>${escape(estimate.unit)}</small></strong><small>${tr('잔차 보정', 'Residual')} ${estimate.residual_correction >= 0 ? '+' : ''}${fixed(estimate.residual_correction, 2)}</small></div>
@@ -1679,7 +1790,8 @@ function renderSweepSection() {
         <p class="note">${tr('나머지 입력 조건을 고정하고 선택한 변수만 바꾸며 수율 변화를 비교합니다. 완료된 모든 계산점은 내부 라이브러리에 자동 저장됩니다.', 'Holds all other inputs fixed while sweeping the selected variable. Completed points auto-save to the internal SQLite library.')}</p>
         ${state.sweepError ? `<p class="error" role="alert">${escape(tx(state.sweepError))}</p>` : ''}
         ${rows.length ? `
-          <div class="table-wrap">
+          <p id="sweep-stale-note" hidden>${tr('조건이나 비교값이 변경되었습니다. 민감도 비교를 다시 실행하세요.', 'Inputs or sweep values changed. Run the sensitivity sweep again.')}</p>
+          <div class="table-wrap" id="sweep-results">
             <table>
               <thead><tr><th>${escape(activeField ? `${translateFieldLabel(activeField.label)} (${activeField.unit})` : state.sweepVariable)}</th><th>${escape(tx(rows.find(r => r.primary_metric)?.primary_metric?.label || tr('목표 수율', 'Target Yield')))}</th><th>${tr('단위', 'Unit')}</th><th>${tr('상태', 'Status')}</th></tr></thead>
               <tbody>
@@ -1854,12 +1966,7 @@ function _currentSnippetRequest(): { endpoint: string; payload: Json } | null {
         preference: state.preference,
         topology: state.trainTopology,
         feed_scaling_mode: state.trainFeedMode,
-        units: state.trainUnits.map((u, idx) => ({
-          tag: u.tag.trim() || _defaultUnitTag(idx, state.trainTopology),
-          status: u.status,
-          temp_delta_c: Number.isFinite(u.temp_delta_c) ? u.temp_delta_c : 0,
-          load_pct: u.status === 'standby' && !Number.isFinite(u.load_pct) ? 0 : u.load_pct,
-        })),
+        units: trainUnitInputs(),
       },
     };
   }
@@ -1873,7 +1980,7 @@ function _buildPaletteItems(): PaletteItem[] {
     { id: 'action:guide', group: tr('도움말', 'Guide'), label: tr('반응기 · 설비 도감 열기 (PFR/CSTR/BR 설명)', 'Open Reactor & Equipment Guide'), hint: '?', keywords: 'reactor guide help pfr cstr br equilibrium 반응기 설비 설명 도감 가이드' },
     { id: 'action:run', group: tr('빠른 실행', 'Run'), label: tr('현재 조건 시뮬레이션 실행 (Run)', 'Run Current Simulation'), hint: 'R-101', keywords: 'run 실행 계산 solve' },
     { id: 'action:pin', group: tr('빠른 실행', 'Run'), label: tr('현재 결과 시나리오 고정 (📌)', 'Pin Current Scenario (📌)'), hint: 'A/B Diff', keywords: 'pin snapshot scenario 비교 고정' },
-    { id: 'action:hmb_csv', group: tr('내보내기', 'Export'), label: tr('HMB 전체 성분표 Excel CSV 다운로드', 'Download HMB Stream Table CSV'), hint: 'UTF-8 BOM', keywords: 'csv excel hmb export 다운로드' },
+    { id: 'action:hmb_csv', group: tr('내보내기', 'Export'), label: state.trainUnits.length > 1 ? tr('트레인 요약 CSV', 'Train summary CSV') : tr('HMB 전체 성분표 Excel CSV 다운로드', 'Download HMB Stream Table CSV'), hint: 'UTF-8 BOM', keywords: 'csv excel hmb export 다운로드' },
     { id: 'action:python', group: tr('내보내기', 'Export'), label: tr('Python API 재현 코드 보기', 'Show Python API Snippet'), hint: 'Jupyter', keywords: 'python api code jupyter' },
     { id: 'nav:#process-flowsheet', group: tr('이동', 'Jump'), label: tr('PFD 공정 흐름도 · 멀티 리액터', 'PFD Flowsheet & Multi-Reactor Train'), hint: '#process-flowsheet', keywords: 'pfd 흐름도 반응기' },
     { id: 'nav:#stream-results', group: tr('이동', 'Jump'), label: tr('HMB 스트림 · 에너지 · 탄소 원단위', 'HMB Stream · Energy · CO₂'), hint: '#stream-results', keywords: 'stream hmb 열부하 에너지 co2' },
@@ -1905,10 +2012,10 @@ function renderWorkbench() {
   const useTrain = isMulti && Boolean(state.trainResult?.summary) && !trainResultIsStale();
   const pm = state.result?.primary_metric;
   const bal = state.result?.balance || {};
-  const heroYield = useTrain ? state.trainResult!.summary.blended_primary_yield : (!resultIsStale() ? pm?.value : null);
+  const heroYield = isMulti ? (useTrain ? state.trainResult!.summary.blended_primary_yield : null) : (!resultIsStale() ? pm?.value : null);
   const heroUnit = (useTrain ? state.trainResult!.summary.unit : pm?.unit) || 'wt%';
-  const inMass = useTrain ? state.trainResult!.summary.total_inlet_mass_kg_h : (bal.inlet_mass_kg_h ?? bal.wet_inlet_mass_kg_h ?? snap.feed);
-  const massErr = useTrain ? state.trainResult!.summary.plant_mass_balance_error_pct : (!resultIsStale() ? bal.mass_balance_error_pct : null);
+  const inMass = isMulti ? (useTrain ? state.trainResult!.summary.total_inlet_mass_kg_h : null) : (bal.inlet_mass_kg_h ?? bal.wet_inlet_mass_kg_h ?? snap.feed);
+  const massErr = isMulti ? (useTrain ? state.trainResult!.summary.plant_mass_balance_error_pct : null) : (!resultIsStale() ? bal.mass_balance_error_pct : null);
   const snippetReq = _currentSnippetRequest();
   return `
     ${renderStepBar()}
@@ -1920,7 +2027,7 @@ function renderWorkbench() {
       </div>
       <div class="heading-actions">
         <button class="button primary" id="heading-pin-scenario" ${canPinScenario() ? '' : 'disabled'}>${tr('📌 시나리오 고정', '📌 Pin Scenario')}</button>
-        <button class="button" id="set-baseline" ${!state.result || resultIsStale() || calculationBusy() ? 'disabled' : ''}>${icon('compare')}${state.baseline ? tr('기준 결과 다시 저장', 'Update Baseline') : tr('현재 결과를 기준으로', 'Set as Baseline')}</button>
+        <button class="button" id="set-baseline" ${canExportResult() ? '' : 'disabled'}>${icon('compare')}${state.baseline ? tr('기준 결과 다시 저장', 'Update Baseline') : tr('현재 결과를 기준으로', 'Set as Baseline')}</button>
         <button class="button" id="export-result" ${canExportResult() ? '' : 'disabled'}>${icon('download')}${tr('결과 JSON 내보내기', 'Export JSON')}</button>
       </div>
     </header>
@@ -1930,8 +2037,8 @@ function renderWorkbench() {
         <strong>${finite(heroYield) ? fixed(heroYield, 2) : '—'}<small>${escape(heroUnit)}</small></strong>
       </div>
       <div class="tel-cell">
-        <span>${tr('반응 온도 (OUT)', 'Temp (OUT)')}</span>
-        <strong>${snap.tOut !== null ? fixed(snap.tOut, 1) : '—'}<small>°C</small></strong>
+        <span>${snap.outletRange ? tr('설비별 출구 온도 범위', 'Unit outlet range') : tr('반응 온도 (OUT)', 'Temp (OUT)')}</span>
+        <strong>${snap.outletRange || fixed(snap.tOut, 1)}<small>°C</small></strong>
       </div>
       <div class="tel-cell">
         <span>${tr('운전 압력', 'Pressure')}</span>
@@ -2412,11 +2519,7 @@ async function runPlantTrain() {
       parameters: state.params,
       topology: state.trainTopology,
       feed_scaling_mode: state.trainFeedMode,
-      units: state.trainUnits.map((u, idx) => ({
-        ...u,
-        tag: u.tag.trim() || _defaultUnitTag(idx, state.trainTopology),
-        load_pct: u.status === 'standby' && !Number.isFinite(u.load_pct) ? 0 : u.load_pct,
-      })),
+      units: trainUnitInputs(),
     };
     if (state.activeSchema.supports_composition) {
       body.composition = Object.entries(state.composition).map(([species, weight_pct]) => ({ species, weight_pct }));
@@ -2543,6 +2646,7 @@ async function runSweep() {
     render();
     return;
   }
+  const signature = sweepSignature();
   state.sweepBusy = true;
   state.sweepError = '';
   render();
@@ -2559,6 +2663,7 @@ async function runSweep() {
       body.composition = Object.entries(state.composition).map(([species, weight_pct]) => ({ species, weight_pct }));
     }
     state.sweep = await request('/api/platform/sweep', body);
+    state.sweepSignature = signature;
   } catch (err) {
     state.sweepError = err instanceof Error ? err.message : String(err);
   } finally {
@@ -2620,7 +2725,7 @@ async function runPromptCommand(rawPrompt?: string) {
   render();
   try {
     const ctx = state.view === 'workbench' && state.recommendation
-      ? { product_id: state.recommendation.product.id, reactor_type: state.activeSchema?.reactor_type || state.selectedReactorType, model_id: state.activeModelId, parameters: state.params, composition: state.composition }
+      ? { product_id: state.recommendation.product.id, reactor_type: state.activeSchema?.reactor_type || state.selectedReactorType, model_id: state.activeModelId, parameters: state.params, composition: state.composition, train_unit_count: state.trainUnits.length }
       : state.envData ? { product_id: state.envData.product.id } : undefined;
     const response = await request('/api/platform/prompt', { prompt: promptText, context: ctx });
     state.promptHistory = [response, ...state.promptHistory].slice(0, 12);
@@ -2877,7 +2982,8 @@ function sanitizeStoredScenario(raw: unknown): PinnedScenario | null {
           : (topo ? _defaultUnitTag(idx, topo) : `R-${101 + idx}`);
         const status = uo.status === 'standby' ? 'standby' as const : uo.status === 'online' ? 'online' as const : null;
         const temp_delta_c = typeof uo.temp_delta_c === 'number' && Number.isFinite(uo.temp_delta_c) ? uo.temp_delta_c : null;
-        const load_pct = typeof uo.load_pct === 'number' && Number.isFinite(uo.load_pct) ? uo.load_pct : null;
+        const load_pct = typeof uo.load_pct === 'number' && Number.isFinite(uo.load_pct)
+          ? uo.load_pct : status === 'standby' && uo.load_pct == null ? 0 : null;
         if (!status || temp_delta_c === null || load_pct === null) return null;
         return { tag, status, temp_delta_c, load_pct };
       })
@@ -2985,12 +3091,7 @@ function pinCurrentScenario() {
       total_units: state.trainUnits.length,
       online_units: Number(trSum.online_units ?? state.trainUnits.filter(u => u.status === 'online').length),
       standby_units: Number(trSum.standby_units ?? state.trainUnits.filter(u => u.status === 'standby').length),
-      units: state.trainUnits.map((u, idx) => ({
-        tag: u.tag.trim() || _defaultUnitTag(idx, state.trainTopology),
-        status: u.status,
-        temp_delta_c: u.temp_delta_c,
-        load_pct: u.load_pct,
-      })),
+      units: trainUnitInputs(),
     };
 
     snap = {
@@ -3089,6 +3190,16 @@ function pinCurrentScenario() {
 }
 
 function exportHmbCsv() {
+  if (!canExportResult()) return;
+  if (state.trainUnits.length > 1) {
+    const train = state.trainResult!;
+    downloadCsv(
+      `${train.product_id}-${train.topology}-${train.summary.total_units}u-hmb.csv`,
+      [tr('항목', 'Metric'), tr('트레인 전체', 'Plant total'), tr('단위', 'Unit')],
+      trainBalanceRows(train),
+    );
+    return;
+  }
   const hmb = state.result?.hmb_analysis;
   if (!hmb?.stream_table?.length) return;
   const mu = hmb.mass_unit || 'kg/h';
@@ -3918,19 +4029,17 @@ function bind() {
   }));
 
   document.querySelector('#set-baseline')?.addEventListener('click', () => {
-    if (state.result && !resultIsStale() && !calculationBusy()) { state.baseline = structuredClone(state.result); render(); }
+    if (!canExportResult()) return;
+    state.baseline = structuredClone(state.trainUnits.length > 1 ? state.trainResult : state.result);
+    render();
   });
   document.querySelector('#export-result')?.addEventListener('click', () => {
     if (!canExportResult()) return;
-    if (state.trainUnits.length > 1 && state.trainResult) {
-      const name = `${state.recommendation?.product.id || 'chemical'}-${state.activeModelId || 'train'}-${state.trainTopology}-${state.trainUnits.length}u.json`;
-      download(state.trainResult, name);
-      return;
-    }
-    if (state.result) {
-      const name = `${state.recommendation?.product.id || 'chemical'}-${state.activeModelId || 'result'}.json`;
-      download({ ...state.result, ...(state.baseline ? { comparison_baseline: state.baseline } : {}) }, name);
-    }
+    const multi = state.trainUnits.length > 1;
+    const result = multi ? state.trainResult : state.result;
+    const suffix = multi ? `-${state.trainTopology}-${state.trainUnits.length}u` : '';
+    const name = `${state.recommendation?.product.id || 'chemical'}-${state.activeModelId || 'result'}${suffix}.json`;
+    download({ ...result, ...(state.baseline ? { comparison_baseline: state.baseline } : {}) }, name);
   });
 
   document.querySelector<HTMLSelectElement>('#sweep-variable')?.addEventListener('change', e => {
@@ -3938,9 +4047,11 @@ function bind() {
     if (state.activeSchema) state.sweepValues = suggestedSweepValues(state.activeSchema, state.sweepVariable);
     const input = document.querySelector<HTMLInputElement>('#sweep-values');
     if (input) input.value = state.sweepValues;
+    updateSweepStatus();
   });
   document.querySelector<HTMLInputElement>('#sweep-values')?.addEventListener('input', e => {
     state.sweepValues = (e.target as HTMLInputElement).value;
+    updateSweepStatus();
   });
   document.querySelector('#sweep-form')?.addEventListener('submit', e => {
     e.preventDefault();

@@ -178,13 +178,17 @@ def check_qa_hardening(page, base):
 
     # 5. Ctrl+K Command Palette while busy never traps modal and never fires concurrent predict
     #    & Library Load Case during busy never shows contradictory green notice
+    # Wait for any single-unit preset refresh, then keep the study pending through both actions.
+    expect(page.locator("#ribbon-run-btn")).to_be_enabled()
     page.evaluate("""() => {
         const orig = window.fetch.bind(window);
         window.__origFetch = orig;
         window.fetch = (input, init) => {
             const url = typeof input === 'string' ? input : input.url;
             if (url.includes('/api/platform/case-study')) {
-                return new Promise(resolve => setTimeout(() => resolve(orig(input, init)), 1800));
+                return new Promise(resolve => {
+                    window.__releaseStudy = () => resolve(orig(input, init));
+                });
             }
             return orig(input, init);
         };
@@ -192,7 +196,8 @@ def check_qa_hardening(page, base):
     concurrent_preds = []
     page.on("request", lambda r: concurrent_preds.append(r.url) if "/api/platform/predict" in r.url else None)
     page.locator("#case-study-form button[type=submit]").click()
-    page.wait_for_timeout(150)
+    page.wait_for_function("typeof window.__releaseStudy === 'function'")
+    expect(page.locator("#ribbon-run-btn")).to_be_disabled()
     page.locator("#open-palette-btn").click()
     page.locator("#cmd-backdrop input").first.fill("암모니아")
     page.locator('[data-cmd-id="product:ammonia"]').click()
@@ -207,7 +212,10 @@ def check_qa_hardening(page, base):
         load_btn.click()
         expect(page.locator(".library-notice")).to_have_count(0)
         expect(page.locator(".error").first).to_be_visible()
-    page.wait_for_timeout(2000)
+    with page.expect_response(base + "/api/platform/case-study") as study:
+        page.evaluate("window.__releaseStudy()")
+    assert study.value.ok, study.value.status
+    expect(page.locator("#ribbon-run-btn")).to_be_enabled()
 
     # 6. refreshLibrary() in-flight race never reverts auto_train toggle
     page.evaluate("""() => {
@@ -497,6 +505,91 @@ def check_qa_hardening(page, base):
     expect(page.locator("#rc-stale-note")).to_be_visible()
 
 
+def check_train_scope_and_freshness(page, base):
+    import csv
+    import json
+
+    def open_model(query):
+        with page.expect_response(base + "/api/platform/predict") as response:
+            page.goto(base + "/?product=" + query, wait_until="domcontentloaded")
+        assert response.value.ok
+        expect(page.locator("#export-result")).to_be_enabled()
+        return response.value.json()
+
+    def train(selector):
+        with page.expect_response(base + "/api/platform/plant-train") as response:
+            page.locator(selector).click()
+        assert response.value.ok, response.value.text()
+        expect(page.locator("#train-totals")).to_be_visible()
+        return response.value.json()
+
+    # Fixed-feed models return a calculated feed, even though the UI has no editable composition.
+    for rt in ("PFR", "CSTR", "BR"):
+        mid = "propane_dehydrogenation_" + rt.lower()
+        result = open_model(f"propylene&reactor={rt}&model={mid}")
+        assert result["model_id"] == mid
+        for selector in ("#set-baseline", "#heading-pin-scenario", "#quick-measurement-form button[type=submit]"):
+            expect(page.locator(selector)).to_be_enabled()
+        page.locator("#temperature_c").fill("600")
+        expect(page.locator("#export-result")).to_be_disabled()
+
+    open_model("meg&reactor=PFR")
+    train('[data-train-preset="parallel4"]')
+    page.locator("#unit-temp-delta").fill("-30")
+    expect(page.locator("#set-baseline")).to_be_disabled()
+    expect(page.locator("#export-hmb-csv-btn")).to_be_disabled()
+    parallel = train("#unit-apply-run-btn")
+    summary = parallel["summary"]
+    expect(page.locator("#train-totals")).to_contain_text(f"{summary['total_inlet_mass_kg_h']:,.2f}")
+    page.locator("#set-baseline").click()
+    with page.expect_download() as exported:
+        page.locator("#export-result").click()
+    saved = json.loads(exported.value.path().read_text(encoding="utf-8"))
+    assert saved["comparison_baseline"]["summary"] == summary
+    with page.expect_download() as exported:
+        page.locator("#export-hmb-csv-btn").click()
+    with exported.value.path().open(encoding="utf-8-sig", newline="") as stream:
+        totals = {row[0]: row[1] for row in csv.reader(stream)}
+    assert float(totals["주 생성물 생산량"]) == summary["total_primary_product_kg_h"]
+    assert float(totals["전체 유입 질량"]) == summary["total_inlet_mass_kg_h"]
+
+    before = page.request.get(base + "/api/library/summary").json()["counts"]["measured"]
+    page.locator("#prompt-command-input").fill("현재 조건에서 실측 수율 75 mol% 등록해줘")
+    with page.expect_response(base + "/api/platform/prompt") as prompt:
+        page.locator("#prompt-command-form button[type=submit]").click()
+    assert prompt.value.request.post_data_json["context"]["train_unit_count"] == 4
+    assert prompt.value.status == 422
+    assert page.request.get(base + "/api/library/summary").json()["counts"]["measured"] == before
+    expect(page.locator("#unit-status-select")).to_be_enabled()
+
+    page.locator("#unit-status-select").select_option("standby")
+    page.locator("#unit-load-pct").fill("")
+    train("#unit-apply-run-btn")
+    page.locator("#heading-pin-scenario").click()
+    with page.expect_response(base + "/api/platform/predict"):
+        page.reload(wait_until="domcontentloaded")
+    with page.expect_response(base + "/api/platform/plant-train") as response:
+        page.locator("[data-sc-load]").last.click()
+    restored = response.value.json()
+    assert restored["summary"]["total_units"] == 4 and restored["summary"]["standby_units"] == 1
+    train('[data-train-preset="series3"]')
+    page.locator('[data-select-unit="2"]').click()
+    page.locator("#unit-temp-delta").fill("-30")
+    series = train("#unit-apply-run-btn")
+    temp = series["units"][-1]["operating_temperature_c"]
+    expect(page.locator(".telemetry-strip .tel-cell").nth(1)).to_contain_text(f"{temp:.1f}°C")
+
+    open_model("ethyl_acetate&reactor=BR")
+    page.locator("#sweep-variable").select_option("temperature_c")
+    page.locator("#sweep-values").fill("70,75")
+    with page.expect_response(base + "/api/platform/sweep"):
+        page.locator("#sweep-form button[type=submit]").click()
+    expect(page.locator("#sweep-results")).to_be_visible()
+    page.locator("#batch_time_min").fill("10")
+    with page.expect_response(base + "/api/platform/predict"):
+        page.locator("#ribbon-run-btn").click()
+    expect(page.locator("#sweep-results")).to_be_hidden()
+    expect(page.locator("#sweep-stale-note")).to_be_visible()
 
 
 def main():
@@ -534,6 +627,7 @@ def main():
                     check_scenarios(page, base)
                     check_stream_units(page, base)
                     check_qa_hardening(page, base)
+                    check_train_scope_and_freshness(page, base)
                     assert not errors, errors
                 finally:
                     browser.close()

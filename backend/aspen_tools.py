@@ -791,22 +791,19 @@ def solve_design_spec(
                 sol_y, best_res = evaluate(sol_x)
                 trace[-1]["phase"] = "solution"
                 best_x, best_y = sol_x, sol_y
-                status = "converged" if abs(best_y - target_value) <= tolerance else "partial"
-                conclusion = "수렴 완료" if status == "converged" else "허용 오차 미충족"
-                summary_ko = (
-                    f"{conclusion} ({len(trace)}회 평가): {var_label} = {best_x:.3f} {var_unit}에서 "
-                    f"{metric_label} = {best_y:.2f} {metric_unit} (목표 {target_value:.2f}, 잔차 {best_y - target_value:+.4f})."
-                )
             except (SimulationBudgetExceeded, ValueError, RuntimeError):
                 # Return closest evaluated point honestly instead of throwing 500
                 best_entry = min(trace, key=lambda t: abs(t["residual"]))
                 best_x = best_entry["x_value"]
                 best_y, best_res = evaluate(best_x)
-                status = "partial"
-                summary_ko = (
-                    f"부분 수렴: 가장 가까운 해는 {var_label} = {best_x:.3f} {var_unit} "
-                    f"({metric_label} = {best_y:.2f} {metric_unit}, 잔차 {best_y - target_value:+.4f})."
-                )
+            # Brent can run out of iterations before reaching its x tolerance
+            # even if an evaluated output already meets the requested tolerance.
+            status = "converged" if abs(best_y - target_value) <= tolerance else "partial"
+            conclusion = "수렴 완료" if status == "converged" else "허용 오차 미충족"
+            summary_ko = (
+                f"{conclusion} ({len(trace)}회 평가): {var_label} = {best_x:.3f} {var_unit}에서 "
+                f"{metric_label} = {best_y:.2f} {metric_unit} (목표 {target_value:.2f}, 잔차 {best_y - target_value:+.4f})."
+            )
 
     if len((best_res.get("chart_profile") or {}).get("points") or []) <= 1:
         try:

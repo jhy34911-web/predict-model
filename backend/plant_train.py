@@ -132,6 +132,8 @@ def simulate_plant_train(
     calibration_complete = True
     cumulative = prev_yield = 0.0
     previous_outlet = None
+    previous_enthalpy_kw = None
+    interstage_kw = 0.0
     pm: dict[str, Any] = {}
     for u in normalized_units:
         row = {
@@ -220,8 +222,8 @@ def simulate_plant_train(
             blended_conv = unit_conv
             stage_duty_method = str(hmb.get("heat_duty_method") or "")
             heat_duty_method = stage_duty_method or heat_duty_method
-            # Cantera multi-stage PFR passes stage outlet state directly to the next stage,
-            # so metrics["enthalpy_change_kw"] is the incremental stage duty and must be summed.
+            # Each Cantera stage has its own thermal profile. Include the signed
+            # heating/cooling between adjacent online stages at the same composition.
             # NIST ΔH_f,298° estimates and equilibrium stages compare each stage outlet against
             # the fresh feed, so the final online stage already equals the cumulative train duty.
             incremental_stage_duty = (
@@ -243,7 +245,13 @@ def simulate_plant_train(
                     if hmb.get("heat_duty_kw") is None:
                         has_heat_duty = False
                     else:
-                        total_heat_kw += float(hmb["heat_duty_kw"])
+                        if stage.inlet_enthalpy_kw is None or stage.outlet_enthalpy_kw is None:
+                            raise ValueError("직렬 반응기 입출구 엔탈피를 확인할 수 없습니다.")
+                        gap_kw = 0.0 if previous_enthalpy_kw is None else stage.inlet_enthalpy_kw - previous_enthalpy_kw
+                        row["interstage_heat_duty_kw"] = round(gap_kw, 6)
+                        interstage_kw += gap_kw
+                        total_heat_kw += float(hmb["heat_duty_kw"]) + gap_kw
+                        previous_enthalpy_kw = stage.outlet_enthalpy_kw
                 else:
                     has_heat_duty = hmb.get("heat_duty_kw") is not None
                     total_heat_kw = float(hmb["heat_duty_kw"]) if has_heat_duty else 0.0
@@ -323,6 +331,9 @@ def simulate_plant_train(
             "각 단의 출구 조성을 다음 단으로 전달하며 수율은 최초 원료 기준입니다."
         )
 
+    if previous_enthalpy_kw is not None:
+        modeling_note += " 총 열부하는 단간 가열·냉각을 포함한 입출구 순 엔탈피 차입니다."
+
     return {
         "product_id": spec.id,
         "product_name_ko": spec.name_ko,
@@ -356,6 +367,7 @@ def simulate_plant_train(
             "feed_to_product_t_per_t": round(feed_to_product, 4) if feed_to_product is not None else None,
             "direct_co2_kg_per_t_product": round(direct_co2_kg_per_t, 2) if direct_co2_kg_per_t is not None else None,
             "heat_duty_method": heat_duty_method,
+            "interstage_heat_duty_kw": round(interstage_kw, 6) if previous_enthalpy_kw is not None else None,
             "plant_mass_balance_error_pct": plant_mass_err,
             "unit": primary_unit,
             "unique_physics_solves": unique_solves,

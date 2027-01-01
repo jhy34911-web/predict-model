@@ -107,6 +107,9 @@ def _extract_reactors(prompt: str) -> list[str]:
 
 
 _SIGNED_NUM = r"(?<![0-9.a-zA-Z])([+\-−]?\d+(?:\.\d+)?)"
+_PRESSURE_DROP = r"(?:압력\s*차|압력\s*강하|차압|압손|pressure\s*drop|delta\s*p|δp)"
+_PRESSURE_UNITS = {"bar": 1.0, "atm": 1.01325, "기압": 1.01325, "mpa": 10.0, "kpa": 0.01}
+_PRESSURE_UNIT = r"(?:bar|기압|atm|mpa|kpa)"
 
 
 def _parse_signed_float(raw: str) -> float:
@@ -132,7 +135,7 @@ def _extract_parameters_for_schema(prompt: str, schema: dict[str, Any]) -> dict[
     # general temperature fallback never copies an inlet temperature onto outlet/COT.
     temp_scan = lower
     m_in = re.search(
-        r"(?:입구\s*온도|입구|inlet)\s*[:=]?\s*([+\-−]?\d+(?:\.\d+)?)\s*(°?\s*c|℃|도|k(?![a-z/]))?",
+        r"(?:입구(?:\s*온도)?|inlet(?:\s*temperature)?)\s*(?:은|는|을|를|[:=])?\s*([+\-−]?\d+(?:\.\d+)?)\s*(°?\s*c|℃|도|k(?![a-z/]))?",
         temp_scan,
     )
     if m_in:
@@ -144,7 +147,7 @@ def _extract_parameters_for_schema(prompt: str, schema: dict[str, Any]) -> dict[
         temp_scan = _mask_span(temp_scan, m_in)
 
     m_out = re.search(
-        r"(?:출구\s*온도|출구|cot|outlet)\s*[:=]?\s*([+\-−]?\d+(?:\.\d+)?)\s*(°?\s*c|℃|도|k(?![a-z/]))?",
+        r"(?:출구(?:\s*온도)?|cot|outlet(?:\s*temperature)?)\s*(?:은|는|을|를|[:=])?\s*([+\-−]?\d+(?:\.\d+)?)\s*(°?\s*c|℃|도|k(?![a-z/]))?",
         temp_scan,
     )
     if m_out:
@@ -175,21 +178,19 @@ def _extract_parameters_for_schema(prompt: str, schema: dict[str, Any]) -> dict[
     # 3. Pressure drop (extract & mask BEFORE operating pressure so "압력차 1 bar" never sets pressure_bar)
     pressure_scan = lower
     m_dp = re.search(
-        r"(?:압력차|압력\s*강하|차압|압손|pressure\s*drop|delta\s*p|Δp)\s*(?:을|를|이|가|은|는|[:=])?\s*([+\-−]?\d+(?:\.\d+)?)\s*(bar|기압|atm)?",
+        _PRESSURE_DROP + r"\s*(?:을|를|이|가|은|는|만|[:=])?\s*([+\-−]?\d+(?:\.\d+)?)\s*(" + _PRESSURE_UNIT + r")?",
         pressure_scan,
     )
     if m_dp:
         val = _parse_signed_float(m_dp.group(1))
-        unit = (m_dp.group(2) or "bar").lower()
-        if unit in ("atm", "기압"):
-            val = round(val * 1.01325, 3)
+        val *= _PRESSURE_UNITS[m_dp.group(2) or "bar"]
         if "pressure_drop_bar" in bounds and "pressure_drop_bar" not in params:
             params["pressure_drop_bar"] = val
         pressure_scan = _mask_span(pressure_scan, m_dp)
 
     # 3b. Operating pressure (bar / atm / 기압)
     if "pressure_bar" in bounds and "pressure_bar" not in params:
-        m_p = re.search(_SIGNED_NUM + r"\s*(bar|기압|atm)", pressure_scan)
+        m_p = re.search(_SIGNED_NUM + r"\s*(" + _PRESSURE_UNIT + r")", pressure_scan)
         if not m_p:
             m_p = re.search(
                 r"(?:압력|pressure)\s*(?:을|를|이|가|은|는|[:=])?\s*([+\-−]?\d+(?:\.\d+)?)\s*(bar|기압|atm)?",
@@ -197,10 +198,7 @@ def _extract_parameters_for_schema(prompt: str, schema: dict[str, Any]) -> dict[
             )
         if m_p:
             val = _parse_signed_float(m_p.group(1))
-            unit = (m_p.group(2) or "bar").lower()
-            if unit in ("atm", "기압"):
-                val = round(val * 1.01325, 3)
-            params["pressure_bar"] = val
+            params["pressure_bar"] = val * _PRESSURE_UNITS[m_p.group(2) or "bar"]
 
     # 4. Time (compound "1시간 30분" / "1 hr 30 min", or single hour / min / sec)
     m_hr_min = re.search(
@@ -209,7 +207,7 @@ def _extract_parameters_for_schema(prompt: str, schema: dict[str, Any]) -> dict[
     )
     m_min = re.search(_SIGNED_NUM + r"\s*(?:분|min(?:utes?)?)", lower)
     m_hr = re.search(_SIGNED_NUM + r"\s*(?:시간|hrs?|hours?)", lower)
-    m_sec = re.search(_SIGNED_NUM + r"\s*(?:초(?!산)|sec(?:onds?)?(?![a-z]))", lower)
+    m_sec = re.search(_SIGNED_NUM + r"\s*(?:초(?!산)|s(?:ec(?:onds?)?)?(?![a-z]))", lower)
     mins: float | None = None
     if m_hr_min:
         hr_val = _parse_signed_float(m_hr_min.group(1))
@@ -223,13 +221,15 @@ def _extract_parameters_for_schema(prompt: str, schema: dict[str, Any]) -> dict[
         mins = _parse_signed_float(m_min.group(1))
     elif m_hr:
         mins = _parse_signed_float(m_hr.group(1)) * 60.0
-    if mins is not None:
-        for k in ("batch_time_min", "residence_time_min"):
+    if mins is not None or m_sec:
+        seconds = _parse_signed_float(m_sec.group(1)) if m_sec else 0.0
+        if mins is not None and mins < 0:
+            seconds = -abs(seconds)
+        seconds += (mins or 0.0) * 60.0
+        for k in ("batch_time_min", "residence_time_min", "residence_time_s"):
             if k in bounds and k not in params:
-                params[k] = mins
+                params[k] = seconds if k == "residence_time_s" else seconds / 60.0
                 break
-    if m_sec and "residence_time_s" in bounds and "residence_time_s" not in params:
-        params["residence_time_s"] = _parse_signed_float(m_sec.group(1))
 
     # 5. GHSV / WHSV
     m_ghsv = re.search(r"ghsv\s*[:=]?\s*([+\-−]?\d+(?:\.\d+)?)", lower)
@@ -266,8 +266,13 @@ def _extract_parameters_for_schema(prompt: str, schema: dict[str, Any]) -> dict[
     return params
 
 
-_SWEEP_ITEM_UNIT = r"(?:°\s*c|℃|도|bar|기압|atm|시간|hrs?|hours?|분|min(?:utes?)?|초(?!산)|sec(?:onds?)?|mol\s*%|wt\s*%|%|kg/h)"
+_SWEEP_ITEM_UNIT = (
+    r"(?:°\s*c|℃|도|" + _PRESSURE_UNIT +
+    r"|시간|hrs?|hours?|분|min(?:utes?)?|초(?!산)|s(?:ec(?:onds?)?)?(?![a-z])|mol\s*%|wt\s*%|%|kg/h)"
+)
 _SWEEP_ITEM = r"[+\-−]?\d+(?:\.\d+)?(?:\s*" + _SWEEP_ITEM_UNIT + r")?"
+_SWEEP_STEP = re.compile(_SIGNED_NUM + r"\s*(" + _SWEEP_ITEM_UNIT + r")?\s*간격")
+_SWEEP_COUNT_ERROR = "민감도 분석은 2~7개 조건을 지원합니다. 조건 수나 간격을 조정해 주세요."
 
 
 def _classify_sweep_unit(unit: str | None) -> tuple[str | None, float]:
@@ -277,16 +282,14 @@ def _classify_sweep_unit(unit: str | None) -> tuple[str | None, float]:
     u = re.sub(r"\s+", "", unit.lower())
     if u in ("°c", "℃", "도"):
         return "temp", 1.0
-    if u == "bar":
-        return "pressure", 1.0
-    if u in ("atm", "기압"):
-        return "pressure", 1.01325
+    if u in _PRESSURE_UNITS:
+        return "pressure", _PRESSURE_UNITS[u]
     if u in ("분", "min", "minute", "minutes"):
         return "time_min", 1.0
     if u in ("시간", "hr", "hrs", "hour", "hours"):
         return "time_min", 60.0
-    if u in ("초", "sec", "second", "seconds"):
-        return "time_sec", 1.0
+    if u in ("초", "s", "sec", "second", "seconds"):
+        return "time_min", 1.0 / 60.0
     if u == "kg/h":
         return "flow", 1.0
     if "%" in u:
@@ -302,26 +305,27 @@ def _resolve_sweep_variable(
 ) -> str | None:
     """Resolve the swept variable prioritizing attached value units and preceding variable nouns over fixed conditions."""
     before = lower[max(0, span[0] - 28):span[0]]
+    # A value belonging to an earlier qualifier (e.g. 입구 400도 고정) is
+    # outside the noun phrase immediately introducing the sweep.
+    qualifier = re.split(r"[\d,;]|고정|유지|\bfixed\b", before)[-1]
 
     # 1. Unit directly attached to the sweep list/range (e.g. "50,60,70분", "140도, 170도, 190도", "100, 150, 200 bar")
     if unit_family == "temp":
-        if re.search(r"입구|inlet", before) and "inlet_temperature_c" in bounds:
+        if re.search(r"입구|inlet", qualifier) and "inlet_temperature_c" in bounds:
             return "inlet_temperature_c"
         for k in ("cot_c", "temperature_c", "outlet_temperature_c", "inlet_temperature_c"):
             if k in bounds:
                 return k
     elif unit_family == "pressure":
-        if re.search(r"압력차|압력\s*강하|차압|압손|pressure\s*drop", before) and "pressure_drop_bar" in bounds:
+        if re.search(_PRESSURE_DROP, qualifier) and "pressure_drop_bar" in bounds:
             return "pressure_drop_bar"
         if "pressure_bar" in bounds:
             return "pressure_bar"
     elif unit_family == "time_min":
-        for k in ("batch_time_min", "residence_time_min"):
+        for k in ("batch_time_min", "residence_time_min", "residence_time_s"):
             if k in bounds:
                 return k
-    elif unit_family == "time_sec":
-        if "residence_time_s" in bounds:
-            return "residence_time_s"
+        raise ValueError("선택한 모델에서 반응 시간을 직접 변경할 수 없습니다.")
     elif unit_family == "flow":
         for k in ("feed_rate_kg_h", "eo_feed_kg_h"):
             if k in bounds:
@@ -335,7 +339,7 @@ def _resolve_sweep_variable(
             return "inert_mole_pct"
 
     var_candidates = [
-        (r"압력차|압력\s*강하|차압|압손|pressure\s*drop", ("pressure_drop_bar",)),
+        (_PRESSURE_DROP, ("pressure_drop_bar",)),
         (r"입구\s*온도|inlet", ("inlet_temperature_c",)),
         (r"온도|(?<![a-z])cot(?![a-z])|(?<![a-z])temp(?:erature)?(?![a-z])|°\s*c|℃|\d\s*도", ("cot_c", "temperature_c", "outlet_temperature_c", "inlet_temperature_c")),
         (r"압력|(?<![a-z])bar(?![a-z])|기압|pressure", ("pressure_bar",)),
@@ -400,12 +404,12 @@ def _extract_sweep_spec_with_span(prompt: str, schema: dict[str, Any]) -> tuple[
     # (e.g. "100, 150, 200 bar", "150,170,190도", "140도, 170도, 190도", "50,60,70분")
     item_re = re.compile(r"([+\-−]?\d+(?:\.\d+)?)\s*(" + _SWEEP_ITEM_UNIT + r")?")
     for m_list in re.finditer(
-        r"(?<![0-9.a-zA-Z])(" + _SWEEP_ITEM + r"(?:\s*,\s*" + _SWEEP_ITEM + r"){1,6})",
+        r"(?<![0-9.a-zA-Z])(" + _SWEEP_ITEM + r"(?:\s*,\s*" + _SWEEP_ITEM + r")+)",
         cleaned_lower,
     ):
         parts = [p.strip() for p in m_list.group(1).split(",")]
-        if not 2 <= len(parts) <= 7:
-            continue
+        if len(parts) > 7:
+            raise ValueError(_SWEEP_COUNT_ERROR)
         parsed_items: list[tuple[float, str | None, float]] = []
         valid_list = True
         for part in parts:
@@ -424,13 +428,14 @@ def _extract_sweep_spec_with_span(prompt: str, schema: dict[str, Any]) -> tuple[
             continue
         unit_family = next(iter(families), None)
         trailing_mult = next((mult for _, fam, mult in reversed(parsed_items) if fam is not None), 1.0)
-        vals = [
-            round(num * (mult if fam is not None else trailing_mult), 4)
-            for num, fam, mult in parsed_items
-        ]
         span = (m_list.start(), m_list.end())
         var_key = _resolve_sweep_variable(lower, bounds, span, unit_family)
         if var_key is not None:
+            scale = 60.0 if unit_family == "time_min" and var_key == "residence_time_s" else 1.0
+            vals = [
+                num * ((mult if fam is not None else trailing_mult) * scale)
+                for num, fam, mult in parsed_items
+            ]
             return var_key, vals, span
 
     # Pattern B: signed range with step or count: "-150~170도", "150에서 190까지 10 간격", "150~190 5단계"
@@ -448,26 +453,34 @@ def _extract_sweep_spec_with_span(prompt: str, schema: dict[str, Any]) -> tuple[
         families = {f for f in (fam1, fam2) if f is not None}
         if len(families) <= 1:
             unit_family = next(iter(families), None)
-            lo = round(lo_raw * (mult1 if fam1 is not None else mult2), 4)
-            hi = round(hi_raw * (mult2 if fam2 is not None else mult1), 4)
             span = (m_range.start(), m_range.end())
             var_key = _resolve_sweep_variable(lower, bounds, span, unit_family)
-            if var_key is not None and hi > lo:
-                m_step = re.search(r"(\d+(?:\.\d+)?)\s*(?:도|°c|bar|분|초|시간)?\s*간격", lower)
+            if var_key is not None:
+                scale = 60.0 if unit_family == "time_min" and var_key == "residence_time_s" else 1.0
+                lo = lo_raw * ((mult1 if fam1 is not None else mult2) * scale)
+                hi = hi_raw * ((mult2 if fam2 is not None else mult1) * scale)
+                if not (math.isfinite(lo) and math.isfinite(hi)) or lo == hi:
+                    raise ValueError("민감도 분석에는 서로 다른 유한한 시작값과 끝값이 필요합니다.")
+                m_step = _SWEEP_STEP.search(lower)
                 m_cnt = re.search(r"(\d+)\s*(?:단계|개|점)", lower)
                 if m_step:
-                    step = float(m_step.group(1))
-                    if step > 0:
-                        vals = []
-                        cur = lo
-                        while cur <= hi + 1e-9 and len(vals) < 7:
-                            vals.append(round(cur, 4))
-                            cur += step
-                        if len(vals) >= 2:
-                            return var_key, vals, span
-                cnt = int(m_cnt.group(1)) if m_cnt else 5
-                cnt = max(2, min(7, cnt))
-                vals = [round(lo + (hi - lo) * i / (cnt - 1), 4) for i in range(cnt)]
+                    step_family, step_mult = _classify_sweep_unit(m_step.group(2))
+                    if step_family and unit_family and step_family != unit_family:
+                        raise ValueError("분석 범위와 간격의 단위가 일치하지 않습니다.")
+                    step = _parse_signed_float(m_step.group(1)) * (step_mult if step_family else mult2 if fam2 else mult1) * scale
+                    if not math.isfinite(step) or step <= 0:
+                        raise ValueError("분석 간격은 양수여야 합니다.")
+                    intervals = abs(hi - lo) / step
+                    if not math.isfinite(intervals) or intervals > 6 + 1e-9:
+                        raise ValueError(_SWEEP_COUNT_ERROR)
+                    if not math.isclose(intervals, round(intervals), abs_tol=1e-9):
+                        raise ValueError("시작값과 끝값의 차이를 나누어떨어지게 하는 간격을 입력해 주세요.")
+                    cnt = round(intervals) + 1
+                else:
+                    cnt = int(m_cnt.group(1)) if m_cnt else 5
+                if not 2 <= cnt <= 7:
+                    raise ValueError(_SWEEP_COUNT_ERROR)
+                vals = [lo, *(lo + (hi - lo) * i / (cnt - 1) for i in range(1, cnt - 1)), hi]
                 return var_key, vals, span
 
     return None
@@ -483,6 +496,8 @@ def _is_question(text: str) -> bool:
     """Detect Korean/English interrogative or permission-seeking phrasing that must never mutate state."""
     return bool(re.search(
         r"[?？]|"
+        r"어떻게|어떤|무엇|뭐가|왜\s|하면\s*(?:돼|되|될|어때)|해\s*본\s*적|"
+        r"\b(?:what|why|how|when|whether|what\s+if)\b|"
         r"(?:해도|꺼도|켜도|써도|바꿔도|돌려도|불러와도|실행해도|등록해도|저장해도|학습해도|재학습해도)\s*(?:돼|되|될|괜찮)|"
         r"(?:되나요|될까요|할까요|인가요|건가요|가능한가요|가능할까요|가능해요|괜찮나요|괜찮을까요)|"
         r"(?:나요|까요|을까요|는지|할지|인지)\s*[.!?？]?$|"
@@ -494,7 +509,8 @@ def _is_question(text: str) -> bool:
 def _skip_library_save(text: str) -> bool:
     """Detect explicit instructions not to persist simulation outputs to the internal data library."""
     return bool(re.search(
-        r"(?:저장|기록|등록|보존|남기)\s*(?:하지\s*(?:마|말|않)|해서는\s*안|하면\s*안|해선\s*안|말고|안\s*(?:해|함|하|할)|없이|제외|금지|불가)|"
+        r"(?:저장|기록|등록|보존|남기)(?:은|는|을|를)?\s*(?:(?:하)?지(?:는)?\s*(?:마|말|않)|해서는\s*안|하면\s*안|해선\s*안|말고|안\s*(?:해|함|하|할)|없이|제외|금지|불가)|"
+        r"안\s*(?:저장|기록|등록)|"
         r"(?:라이브러리|db|기록)(?:에|에는)?\s*(?:저장|기록|남기)(?:지\s*(?:마|말|않)|하지\s*(?:마|말|않)|안)|"
         r"(?:저장|기록)\s*없[이은]|"
         r"\b(?:do\s+not|don['’]?t|never|no|without|skip)\s+(?:save|store|persist|record|log)\b|"
@@ -516,7 +532,7 @@ def _read_only(text: str) -> bool:
 
 
 def _measurement_write_requested(text: str) -> bool:
-    if _read_only(text) or _is_question(text) or re.search(r"비교|차이|조회|보여|가능|방법|어떻게|\b(?:compare|difference|show|how)\b", text):
+    if _read_only(text) or _skip_library_save(text) or _is_question(text) or re.search(r"비교|차이|조회|보여|가능|방법|어떻게|\b(?:compare|difference|show|how)\b", text):
         return False
     return bool(re.search(
         r"(?:등록|저장|기록|추가)\s*(?:해|시켜|하고|후|및|부탁|요청|[.!]?$)|"
@@ -524,9 +540,16 @@ def _measurement_write_requested(text: str) -> bool:
     ))
 
 
+_CONDITION_PERCENT = re.compile(
+    r"(?:불활성(?:\s*(?:성분|가스|기체))?(?:\s*(?:비율|함량|농도|분율|몰분율))?|아르곤|촉매량?|"
+    r"inert(?:\s*(?:gas|mole|fraction|pct|content|level))?|catalyst)"
+    r"\s*(?:을|를|이|가|은|는|[:=])?\s*[+\-−]?\d+(?:\.\d+)?\s*(?:wt|mol|mass|mole|질량|중량|몰)?\s*[%％]"
+)
+
+
 def _extract_observed_measurement(prompt: str, expected_unit: str) -> tuple[float, str]:
     """Pair the number with its own unit. Bare % uses the model's yield basis."""
-    lower = prompt.lower()
+    lower = _CONDITION_PERCENT.sub(" ", prompt.lower())
     marker = r"(?:실측|측정|실험|관측|observed|measured|measurement)\s*(?:수율|값|yield)?"
     amount = r"(?<![\d.,+\-−])([+\-−]?\s*\d+(?:\.\d+)?)\s*((?:[a-z]+|질량|중량|몰)?\s*[%％])"
     matches = re.findall(marker + r"\s*[:=]?\s*" + amount, lower)
@@ -809,26 +832,29 @@ def execute_prompt(
         if not product_id:
             raise ValueError("실측 데이터를 등록할 화학 물질을 함께 말씀해 주세요 (예: '초산에틸 BR 75도 60분 실측 수율 <실측값>% 그룹 <실험군ID>로 등록하고 재학습해줘').")
         spec = resolve_product(product_id)
-        active = context if context and context.get("product_id") == spec.id else {}
-        req_rt = reactors[0] if reactors else active.get("reactor_type")
-        rec = recommend_model(spec.id, reactor_type=req_rt, library=library)
-        actions.append(f"recommend_model({spec.id}, reactor_type={req_rt or 'auto'})")
-        chosen = next((c for c in rec["candidates"] if c["model_id"] == active.get("model_id")), rec["recommended"])
+        write_requested = product_source != "local_gpu_llm" and _measurement_write_requested(lower)
+        if write_requested and (
+            (context or {}).get("train_unit_count", 1) != 1
+            or re.search(
+                r"병렬|직렬|다중\s*반응기|(?:[2-9]|\d{2,})\s*기(?!압)|"
+                r"\b(?:parallel|series|multi[- ]?(?:reactor|unit)|\d+\s*reactors)\b", lower,
+            )
+        ):
+            raise ValueError("다중 반응기 운전 실측은 단일 반응기 학습 자료로 등록할 수 없습니다. 1기 모드에서 등록하세요.")
+        rec, chosen = _resolve_active_model(spec.id, reactors, context, library)
+        actions.append(f"recommend_model({spec.id}, reactor_type={chosen['reactor_type']})")
         model = get_model(chosen["model_id"])
         target = measurement_target(spec.id, chosen["model_id"])
         obs_val, group_id = _extract_observed_measurement(text, target.unit)
         schema = chosen["schema"]
         extracted_params = _extract_parameters_for_schema(text, schema)
-        # Only carry over inputs for the same product and model.
-        inputs = active if active.get("model_id") == chosen["model_id"] else {}
-        merged_params = {**schema["defaults"], **(inputs.get("parameters") or {}), **extracted_params}
-        comp = inputs.get("composition") or schema.get("default_composition") or None
+        merged_params, comp = _merge_context_inputs(context, spec.id, chosen["model_id"], schema, extracted_params)
         baseline = model.predict(merged_params, comp, product_id=spec.id)
         pm = baseline["primary_metric"]
         primary_key, primary_unit = pm["key"], pm["unit"]
         if (primary_key, primary_unit) != (target.key, target.unit):
             raise ValueError("실측 대상과 예측 지표가 일치하지 않습니다.")
-        if product_source == "local_gpu_llm" or not _measurement_write_requested(lower):
+        if not write_requested:
             delta = obs_val - pm["value"]
             return {
                 "intent": "compare_measurement",
@@ -850,7 +876,7 @@ def execute_prompt(
             "product_id": spec.id,
             "model_id": chosen["model_id"],
             "parameters": merged_params,
-            "composition": baseline.get("composition") or {},
+            "composition": (baseline.get("composition") or {}) if schema.get("supports_composition") else {},
             "observed_yields": {primary_key: obs_val},
             "group_id": group_id,
             "source": f"prompt_user_measurement ({text[:80]})",
@@ -1080,7 +1106,7 @@ def execute_prompt(
     # ------------------------------------------------------------------
     # Intent 5: Internal Library Query
     # ------------------------------------------------------------------
-    if re.search(r"라이브러리|저장\s*현황|최근\s*기록|계산\s*이력|library", lower):
+    if re.search(r"라이브러리|저장\s*현황|최근\s*기록|계산\s*이력|library", lower) and not _skip_library_save(lower):
         summary = library.summary()
         recent = library.list_records(limit=8, product_id=product_id)
         actions.append(f"library.summary() + list_records(product_id={product_id or 'all'})")
@@ -1135,10 +1161,11 @@ def execute_prompt(
         extracted_params = _extract_parameters_for_schema(text, schema)
         merged_params, comp = _merge_context_inputs(context, spec.id, chosen["model_id"], schema, extracted_params)
 
-        m_purge = re.search(r"(?:퍼지|purge)\s*(?:율|비율)?\s*[:=]?\s*(\d+(?:\.\d+)?)\s*%?", lower)
-        m_sep = re.search(r"(?:분리\s*효율|회수율|sep(?:aration)?)\s*[:=]?\s*(\d+(?:\.\d+)?)\s*%?", lower)
-        purge_pct = float(m_purge.group(1)) if m_purge else 5.0
-        sep_pct = float(m_sep.group(1)) if m_sep else 98.0
+        pct_value = r"\s*[을를이가은는:=]?\s*([+\-−]?\s*\d+(?:\.\d+)?)\s*%?"
+        m_purge = re.search(r"(?:퍼지|purge)\s*(?:율|비율|fraction)?" + pct_value, lower)
+        m_sep = re.search(r"(?:분리\s*효율|회수율|sep(?:aration)?(?:\s*efficiency)?)" + pct_value, lower)
+        purge_pct = _parse_signed_float(m_purge.group(1)) if m_purge else 5.0
+        sep_pct = _parse_signed_float(m_sep.group(1)) if m_sep else 98.0
 
         loop_res = solve_recycle_loop(
             service=service,
@@ -1196,11 +1223,7 @@ def execute_prompt(
             or re.search(target_num_unit + r"\s*(?:로|으로|까지)?\s*(?:만들|달성|맞추|목표)", lower)
         )
         if not m_target:
-            masked_pct_scan = re.sub(
-                r"(?:불활성(?:\s*(?:성분|가스|기체))?(?:\s*(?:비율|함량|농도|분율|몰분율))?|아르곤|촉매량?|inert(?:\s*(?:gas|mole|fraction|pct|content|level))?|catalyst)\s*(?:을|를|이|가|은|는|[:=])?\s*[+\-−]?\d+(?:\.\d+)?\s*(?:wt|mol|mass|mole|질량|중량|몰)?\s*[%％]",
-                " ",
-                lower,
-            )
+            masked_pct_scan = _CONDITION_PERCENT.sub(" ", lower)
             all_pcts = list(re.finditer(target_num_unit, masked_pct_scan))
             m_target = all_pcts[-1] if all_pcts else None
         if m_target:
@@ -1360,7 +1383,7 @@ def execute_prompt(
     # ------------------------------------------------------------------
     rec, chosen = _resolve_active_model(spec.id, reactors, context, library)
     schema = chosen["schema"]
-    wants_sweep = bool(re.search(r"비교|민감도|스윕|sweep|바꿔|변화|간격|단계|~|～|에서.*까지", lower))
+    wants_sweep = bool(re.search(r"비교|민감도|스윕|sweep|compare|바꿔|변화|간격|단계|~|～|에서.*까지", lower))
     sweep_spec = _extract_sweep_spec_with_span(text, schema) if wants_sweep else None
     if sweep_spec:
         var_key, vals, sweep_span = sweep_spec
@@ -1370,13 +1393,15 @@ def execute_prompt(
                 raise ValueError(f"{var_key} 허용 범위({low:g}~{high:g})를 벗어난 스윕 값이 있습니다: {v}")
         model = get_model(chosen["model_id"])
         masked_text = text[:sweep_span[0]] + (" " * (sweep_span[1] - sweep_span[0])) + text[sweep_span[1]:]
+        masked_text = _SWEEP_STEP.sub(" ", masked_text.lower())
         base_params, comp = _merge_context_inputs(
             context, spec.id, chosen["model_id"], schema, _extract_parameters_for_schema(masked_text, schema)
         )
+        # Validate the entire sweep, including cross-field constraints, before
+        # persisting any individual simulation.
+        predictions = [model.predict({**base_params, var_key: v}, comp, product_id=spec.id) for v in vals]
         rows = []
-        for v in vals:
-            p = {**base_params, var_key: v}
-            res = model.predict(p, comp, product_id=spec.id)
+        for v, res in zip(vals, predictions):
             if skip_save:
                 saved_id = None
             else:

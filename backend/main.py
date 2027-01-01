@@ -566,6 +566,7 @@ def platform_sweep(request: PlatformSweepRequest):
                 raise ValueError(f"{request.variable} 허용 범위({low:g}~{high:g})를 벗어난 값이 있습니다: {value}")
 
         rows, start = [], time.monotonic()
+        pending = []
         for value in request.values:
             if time.monotonic() - start >= 40:
                 rows.append({"value": value, "status": "not_run_time_budget", "primary_metric": None, "metrics": None})
@@ -573,20 +574,24 @@ def platform_sweep(request: PlatformSweepRequest):
             params = {**request.parameters, request.variable: value}
             try:
                 res = model.predict(params, request.composition, product_id=spec.id)
-                rec = service.library.save_process_simulation(
-                    res,
-                    label=f"{spec.name_ko} · {model.short_name} ({request.variable}={value:g})",
-                    source="platform_condition_sweep",
-                )
                 rows.append({
                     "value": value,
                     "status": "completed",
                     "primary_metric": res["primary_metric"],
                     "metrics": res["metrics"],
-                    "library_record_id": rec["id"],
                 })
+                pending.append((rows[-1], res))
             except SimulationBudgetExceeded as exc:
                 rows.append({"value": value, "status": "solver_time_budget", "primary_metric": None, "metrics": None, "message": str(exc)})
+        # Validate every operating point before recording the first result.
+        # A solver timeout is explicitly represented in the returned partial sweep.
+        for row, prediction in pending:
+            rec = service.library.save_process_simulation(
+                prediction,
+                label=f"{spec.name_ko} · {model.short_name} ({request.variable}={row['value']:g})",
+                source="platform_condition_sweep",
+            )
+            row["library_record_id"] = rec["id"]
         return {
             "product_id": spec.id,
             "model_id": selected_model_id,
@@ -703,9 +708,9 @@ def platform_library_import(request: MeasurementImport):
         result = service.library.import_process_measurements(request.records)
         if service.status()["settings"]["auto_train"]:
             pairs = sorted({
-                (str(row["product_id"]), str(row["model_id"]))
+                # Use the same trimmed identifiers accepted by validate_process_measurement.
+                (row["product_id"].strip(), row["model_id"].strip())
                 for row in request.records
-                if isinstance(row, dict) and row.get("product_id") and row.get("model_id")
             })
             if pairs:
                 result["continual_learning"] = train_all_continual_models(service.library, target_pairs=pairs)
@@ -736,6 +741,8 @@ def platform_quick_measurement(request: QuickMeasurementRequest):
         model = get_model(selected_model_id)
         schema = model.schema(product_id=spec.id)
         merged_params = {**schema["defaults"], **request.parameters}
+        if request.composition and not schema.get("supports_composition"):
+            raise ValueError(f"모델 '{selected_model_id}'은(는) composition 입력을 지원하지 않습니다.")
         comp = request.composition or (schema.get("default_composition") or {})
         baseline = model.predict(merged_params, comp if comp else None, product_id=spec.id)
         pm = baseline["primary_metric"]
@@ -746,7 +753,7 @@ def platform_quick_measurement(request: QuickMeasurementRequest):
             "product_id": spec.id,
             "model_id": selected_model_id,
             "parameters": merged_params,
-            "composition": baseline.get("composition") or {},
+            "composition": (baseline.get("composition") or {}) if schema.get("supports_composition") else {},
             "observed_yields": {pm["key"]: float(request.observed_yield)},
             "group_id": request.group_id.strip(),
             "source": request.source.strip(),
@@ -775,26 +782,40 @@ def platform_quick_measurement(request: QuickMeasurementRequest):
     return _calculate(run)
 
 
+def _learning_scope(product_id: str | None, model_id: str | None) -> tuple[str | None, str | None]:
+    """Only omitted filters mean all models. Resolve names consistently across learning APIs."""
+    from .model_selector import resolve_product
+    from .process_models import get_model
+
+    pid = resolve_product(product_id).id if product_id is not None else None
+    mid = model_id.strip() if model_id is not None else None
+    if mid == "":
+        raise ValueError("모델 ID를 입력하거나 전체 모델을 대상으로 할 때는 필드를 생략하세요.")
+    if mid:
+        model = get_model(mid)
+        if pid and pid not in model.supported_products:
+            raise ValueError(f"모델 '{mid}'은 물질 '{pid}'을 지원하지 않습니다.")
+    return pid, mid
+
+
 @app.get("/api/platform/learning/status")
 def platform_learning_status(product_id: str | None = None, model_id: str | None = None):
     from .continual_learning import continual_learning_status
-    return _library_call(lambda: continual_learning_status(learning_service().library, product_id=product_id, model_id=model_id))
+
+    def run():
+        pid, mid = _learning_scope(product_id, model_id)
+        return continual_learning_status(learning_service().library, product_id=pid, model_id=mid)
+
+    return _library_call(run)
 
 
 @app.post("/api/platform/learning/train")
 def platform_learning_train(request: ContinualTrainRequest):
     from .continual_learning import train_all_continual_models, train_continual_model
-    from .model_selector import resolve_product
-    from .process_models import get_model
 
     def run():
+        pid, mid = _learning_scope(request.product_id, request.model_id)
         service = learning_service()
-        pid = resolve_product(request.product_id).id if request.product_id else None
-        mid = request.model_id.strip() if isinstance(request.model_id, str) and request.model_id.strip() else None
-        if mid:
-            model = get_model(mid)
-            if pid and pid not in model.supported_products:
-                raise ValueError(f"모델 '{mid}'은 물질 '{pid}'을 지원하지 않습니다.")
         if pid and mid:
             return train_continual_model(service.library, pid, mid)
         return train_all_continual_models(service.library, product_id=pid, model_id=mid)
@@ -814,11 +835,8 @@ def platform_learning_import_literature(request: ContinualTrainRequest):
 
     def run():
         service = learning_service()
-        res = import_and_train_literature_dataset(
-            service.library,
-            product_id=request.product_id,
-            model_id=request.model_id,
-        )
+        pid, mid = _learning_scope(request.product_id, request.model_id)
+        res = import_and_train_literature_dataset(service.library, product_id=pid, model_id=mid)
         from .continual_learning import continual_learning_status
         res["status_summary"] = continual_learning_status(service.library)
         return res
