@@ -253,14 +253,14 @@ class NaphthaCrackingModel:
                 raise ValueError("PFR 적분이 물리적 허용오차 내에서 완료되지 않았습니다.")
             if time.monotonic() - started > budget:
                 raise SimulationBudgetExceeded(budget, time.monotonic() - started)
-            result = self._result(p, feed, inlet, outlet, balance, solution, attempts, time.monotonic() - started)
+            result = self._result(p, feed, inlet, outlet, balance, solution, attempts, time.monotonic() - started, stage=_stage)
             if _stage is not None:
                 _stage.outlet = outlet
             return result
 
     simulate = predict
 
-    def _result(self, p, feed, inlet, outlet, balance, solution, attempts, elapsed):
+    def _result(self, p, feed, inlet, outlet, balance, solution, attempts, elapsed, *, stage=None):
         gas, n = self.gas, self.gas.n_species
         dry_mass = p["feed_rate_kg_h"] / 3600
         mass_yields = 100 * outlet * self._mw / dry_mass
@@ -292,6 +292,9 @@ class NaphthaCrackingModel:
         enthalpy_in = float(inlet @ gas.partial_molar_enthalpies)
         gas.TPX = p["cot_c"] + 273.15, p["pressure_bar"] * 1e5, outlet
         enthalpy_out = float(outlet @ gas.partial_molar_enthalpies)
+        if stage is not None:
+            stage.inlet_enthalpy_kw = enthalpy_in / 1000.0
+            stage.outlet_enthalpy_kw = enthalpy_out / 1000.0
         species = [{"species": name, "yield_pct": float(value), "mass_flow_kg_h": float(outlet[i] * self._mw[i] * 3600), "mole_fraction": float(outlet[i] / outlet.sum())}
                    for i, (name, value) in enumerate(zip(gas.species_names, mass_yields)) if value > 1e-7]
         species.sort(key=lambda row: row["yield_pct"], reverse=True)

@@ -365,17 +365,8 @@ def _collect_process_measurements(
     """Return deduplicated, training-eligible multi-chemical measurements from DataLibrary."""
     from .data_library import validate_process_measurement
 
-    records = library.all_measured_records(product_id=product_id, model_id=model_id)
-    seen: set[str] = set()
     accepted: list[dict[str, Any]] = []
-    for rec in records:
-        prov = rec.get("provenance") or {}
-        if prov.get("origin") != "chemical_process_measurement":
-            continue
-        identity = prov.get("measurement_identity") or rec["id"]
-        if identity in seen:
-            continue
-        seen.add(identity)
+    for rec in library.current_process_declarations(product_id=product_id, model_id=model_id):
         if rec.get("training_eligible") is True and rec.get("compatible") is True:
             try:
                 validate_stored_target(rec)
@@ -539,9 +530,23 @@ def _pair_and_collapse_samples(
     return samples, feature_names, domain_dim, required_reactor_basis, primary_key, primary_unit, excluded
 
 
+def _unseen_components(samples, records, incumbent) -> set[str]:
+    """An old condition or campaign makes its entire connected component seen."""
+    old_ids = set((incumbent or {}).get("train_record_ids", []))
+    if not old_ids:
+        return set()
+    campaigns = {r["id"]: r["group_id"] for r in records}
+    seen_groups = {campaigns[rid] for rid in old_ids if rid in campaigns}
+    seen = {
+        sample["component"] for sample in samples
+        if any(campaigns[rid] in seen_groups for rid in sample["record_ids"])
+    }
+    return {sample["component"] for sample in samples} - seen
+
+
 def _evaluate_incumbent_unseen(
     incumbent: dict[str, Any] | None,
-    samples: list[dict[str, Any]],
+    unseen: list[dict[str, Any]],
     fp: dict[str, str],
 ) -> tuple[float | None, int, int]:
     """Evaluate incumbent model strictly out-of-sample on samples not in its training set.
@@ -550,8 +555,6 @@ def _evaluate_incumbent_unseen(
     """
     if not incumbent or incumbent.get("status") != "approved" or incumbent.get("fingerprints") != fp:
         return None, 0, 0
-    old_ids = set(incumbent.get("train_record_ids") or [])
-    unseen = [s for s in samples if not set(s["record_ids"]).issubset(old_ids)]
     if not unseen:
         return None, 0, 0
 
@@ -620,8 +623,7 @@ def train_continual_model(library, product_id: str, model_id: str) -> dict[str, 
     reports_map: dict[str, Any] = dict(library.get_setting(SETTINGS_REPORTS_KEY, {}) or {})
     history_list: list[dict[str, Any]] = list(library.get_setting(SETTINGS_HISTORY_KEY, []) or [])
     previous = active_map.get(key)
-    # Older or consent-withdrawn calibrations retain their version sequence in
-    # `previous`, but are immediately revoked and never kept active.
+    # Revoke obsolete models without resetting the per-pair version sequence.
     incumbent = (
         previous
         if previous and _active_model_evidence_valid(library, previous, expected_fp=fp, eligible_ids=eligible_ids)
@@ -672,7 +674,7 @@ def train_continual_model(library, product_id: str, model_id: str) -> dict[str, 
 
     # Leave-One-Group-Out Cross-Validation across independent campaigns
     # Applies the exact same operating-domain & physical [0, 100] guard used during live inference
-    old_ids = set(incumbent.get("train_record_ids") or []) if incumbent else set()
+    unseen_components = _unseen_components(samples, records, incumbent)
     baseline_errors: list[float] = []
     candidate_errors: list[float] = []
     candidate_unseen_errors: list[float] = []
@@ -713,7 +715,7 @@ def train_continual_model(library, product_id: str, model_id: str) -> dict[str, 
                 in_domain_candidate_errors.append(err)
             else:
                 out_of_domain_val_count += 1
-            if old_ids and not set(v["record_ids"]).issubset(old_ids):
+            if held_group in unseen_components:
                 candidate_unseen_errors.append(err)
 
     cv_total_samples = len(candidate_errors)
@@ -730,7 +732,8 @@ def train_continual_model(library, product_id: str, model_id: str) -> dict[str, 
         if in_domain_baseline_mae is not None and in_domain_candidate_mae is not None and in_domain_baseline_mae > 1e-12
         else None
     )
-    incumbent_unseen_mae, unseen_count, ood_new_count = _evaluate_incumbent_unseen(incumbent, samples, fp)
+    unseen = [s for s in samples if s["component"] in unseen_components]
+    incumbent_unseen_mae, unseen_count, ood_new_count = _evaluate_incumbent_unseen(incumbent, unseen, fp)
     incumbent_prev_cv_mae = (
         float(incumbent["validation"]["candidate_mae"])
         if incumbent and isinstance(incumbent.get("validation"), dict) and incumbent["validation"].get("candidate_mae") is not None
@@ -750,10 +753,8 @@ def train_continual_model(library, product_id: str, model_id: str) -> dict[str, 
     )
 
     prev_version = int(previous["version"]) if previous else 0
-    next_version = prev_version + 1
     record_ids = sorted({rid for s in samples for rid in s["record_ids"]})
     data_sig = _digest({"record_ids": record_ids, "fp": fp})
-    cand_id = f"continual_{product_id}_{model_id}_v{next_version}_{data_sig[:10]}"
 
     # Promotion gate (strictly out-of-sample, domain-guarded, with minimum in-domain coverage)
     reasons: list[str] = []
@@ -806,6 +807,18 @@ def train_continual_model(library, product_id: str, model_id: str) -> dict[str, 
     status = "approved" if approved else "rejected"
     decision = "promote" if approved else "keep_incumbent"
 
+    already_current = approved and incumbent is not None and incumbent.get("data_signature") == data_sig
+    if already_current:
+        next_version = prev_version
+    else:
+        # The active map is cleared on revocation and history is capped at 100.
+        # Seed older libraries from the retained history, then reserve atomically.
+        previous_numbers = [
+            h["version"] for h in history_list
+            if h["product_id"] == product_id and h["model_id"] == model_id
+        ]
+        next_version = library.reserve_continual_version(key, max([prev_version, *previous_numbers]))
+    cand_id = f"continual_{product_id}_{model_id}_v{next_version}_{data_sig[:10]}"
     candidate_doc = {
         "id": cand_id,
         "version": next_version,
@@ -848,6 +861,7 @@ def train_continual_model(library, product_id: str, model_id: str) -> dict[str, 
             "in_domain_baseline_mae": round(in_domain_baseline_mae, 4) if in_domain_baseline_mae is not None else None,
             "in_domain_candidate_mae": round(in_domain_candidate_mae, 4) if in_domain_candidate_mae is not None else None,
             "in_domain_relative_improvement_pct": round(in_domain_rel_improv_pct, 2) if in_domain_rel_improv_pct is not None else None,
+            "incumbent_unseen_count": unseen_count,
             "incumbent_unseen_mae": round(incumbent_unseen_mae, 4) if incumbent_unseen_mae is not None else None,
             "absolute_improvement": round(abs_improv, 4),
             "relative_improvement_pct": round(rel_improv * 100.0, 2),
@@ -857,7 +871,7 @@ def train_continual_model(library, product_id: str, model_id: str) -> dict[str, 
 
     if approved:
         # Skip duplicate promotion if exact same data_signature is already active
-        if incumbent and incumbent.get("data_signature") == data_sig:
+        if already_current:
             candidate_doc = incumbent
             decision = "already_current"
         else:

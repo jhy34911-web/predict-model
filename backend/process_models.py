@@ -93,6 +93,8 @@ class _TrainStage:
     fraction: float = 1.0
     inlet: np.ndarray | None = None
     outlet: np.ndarray | None = None
+    inlet_enthalpy_kw: float | None = None
+    outlet_enthalpy_kw: float | None = None
 
     def segment(self, fresh: np.ndarray, extent: float) -> tuple[np.ndarray, float]:
         return fresh if self.inlet is None else self.inlet, extent * self.fraction
@@ -600,6 +602,8 @@ class EthaneCrackingPFRModel:
         enthalpy_in = float(stage_inlet @ gas.partial_molar_enthalpies)
         gas.TPX = t_out, p_out, outlet / float(outlet.sum())
         enthalpy_out = float(outlet @ gas.partial_molar_enthalpies)
+        stage.inlet_enthalpy_kw = enthalpy_in / 1000.0
+        stage.outlet_enthalpy_kw = enthalpy_out / 1000.0
 
         metrics = {
             "ethylene_yield_pct": c2h4_y,
@@ -1265,21 +1269,40 @@ def _meoh_inlet(p: dict[str, Any]) -> np.ndarray:
 
 
 def _meoh_equilibrium_outlet(inlet: np.ndarray, temp_k: float, pres_bar: float) -> np.ndarray:
-    k1_star, k_rwgs = _meoh_keq(temp_k)
+    """Solve both Graaf equilibria on the physically feasible feed interval."""
+    k1, k2 = _meoh_keq(temp_k)
     scale = float(inlet.sum())
+    co2, co, h2, _, _, methane = inlet / scale
 
-    def pseudo_rhs(_, f):
-        pos = np.maximum(f, 0.0)
-        tot = float(pos.sum())
-        p_co2, p_co, p_h2, p_meoh, p_h2o = (pres_bar * pos[i] / tot for i in range(5))
-        r1 = 100.0 * (p_co2 * (p_h2 ** 3) * k1_star - p_meoh * p_h2o) / (1.0 + p_h2 ** 2)
-        r2 = 100.0 * (p_co2 * p_h2 * k_rwgs - p_co * p_h2o)
-        return np.array([-r1 - r2, r2, -3.0 * r1 - r2, r1, r1 + r2, 0.0], dtype=float) * scale
+    # Per mole of fresh feed, x is methanol formed and w is water formed.
+    # The two reaction extents are x and w-x. Nonnegative species bound both.
+    def water(x):
+        lo, hi = max(0.0, x - co), min(co2, h2 - 2 * x)
+        if hi <= lo:
+            return lo
 
-    sol = solve_ivp(pseudo_rhs, (0.0, 40.0), inlet, method="BDF", rtol=1e-7, atol=1e-12)
-    if not sol.success:
-        raise ValueError("메탄올 합성 열역학 평형 계산이 수렴하지 않았습니다.")
-    return np.maximum(sol.y[:, -1], 0.0)
+        def rwgs(w):
+            return (co - x + w) * w - k2 * (co2 - w) * (h2 - 2 * x - w)
+
+        return brentq(rwgs, lo, hi, xtol=1e-16)
+
+    def residual(x):
+        w = water(x)
+        # Divide K1 by K2 to avoid a spurious zero when H2 and H2O vanish
+        # together at the hydrogen-limited endpoint. Total moles = 1 - 2*x.
+        return x * (1 - 2 * x)**2 - (k1 / k2) * pres_bar**2 * (co - x + w) * (h2 - 2 * x - w)**2
+
+    upper = min(co2 + co, h2 / 2, (h2 + co) / 3)
+    x = brentq(residual, 0.0, upper, xtol=1e-16)
+    w = water(x)
+    out = np.array([co2 - w, co - x + w, h2 - 2 * x - w, x, w, methane])
+    if not np.isfinite(out).all() or np.any(out[:5] <= 0):
+        raise ValueError("메탄올 평형 계산에서 유효한 출구 조성을 구하지 못했습니다.")
+    a, b, c, d, e, _ = pres_bar * out / out.sum()
+    q1, q2 = d * e / (a * c**3), b * e / (a * c)
+    if not (math.isclose(q1, k1, rel_tol=1e-7) and math.isclose(q2, k2, rel_tol=1e-7)):
+        raise ValueError("메탄올 합성과 역수성가스전환 평형식의 허용 오차를 충족하지 못했습니다.")
+    return out * scale
 
 
 class MethanolSynthesisPFRModel:
@@ -1531,7 +1554,7 @@ class MethanolEquilibriumModel:
                 "points": points,
             },
             "balance": balance,
-            "solver": {"method": "Coupled Equilibrium Relaxation (Graaf)", "completed": True, "runtime_s": time.monotonic() - started},
+            "solver": {"method": "Coupled Equilibrium (Graaf, Brent)", "completed": True, "runtime_s": time.monotonic() - started},
             "equations": self.equation_summary,
             "reference": self.reference,
             "limitations": self.schema()["limitations"],
